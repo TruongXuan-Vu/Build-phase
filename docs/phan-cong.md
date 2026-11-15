@@ -54,12 +54,12 @@ Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần �
 | T-032 | Đóng gói 10 deliverables + báo cáo + slide Demo Day | S4 · W6 | P0 | 8 | 6 | 6 | 6 |  |
 | T-033 | Điều phối: standup tổng hợp, báo cáo tuần cho mentor | W1–W6 | P0 | 12 | – | – | – | 2 giờ/tuần |
 | T-034 | Review chéo PR (mục tiêu ≥ 10 PR merged trước G2) | W1–W6 | P0 | 6 | 6 | 6 | 6 | Bắt buộc ≥ 1 reviewer |
-| T-035 | S-08 (P1): đề xuất điều chỉnh TKB khi phát sinh | S3–S4 · W5–W6 | P1 | – | 4 | 12 | 6 | Chỉ điều chỉnh; lập TKB cả kỳ ở backlog. Bắt đầu nếu G2 đúng tiến độ; cắt đầu tiên nếu trễ |
-| | **Tổng giờ việc** | | | **128** | **122** | **132** | **134** | |
+| T-035 | S-08 (P1): điều chỉnh TKB khi phát sinh (GĐ1); lập TKB cả kỳ (GĐ2, nếu GĐ1 xong sớm) | S3–S4 · W5–W6 | P1 | – | 6 | 14 | 8 | Chỉ bắt đầu nếu G2 đúng tiến độ; GĐ2 cắt đầu tiên nếu trễ |
+| | **Tổng giờ việc** | | | **128** | **124** | **134** | **136** | |
 
 ## Ghi chú
-- Mỗi người cam kết 40 giờ/tuần × 6 tuần = 240 giờ. Bảng chỉ tính các việc đã liệt kê (~122–134 giờ/người); phần còn lại là dự phòng cho debug, làm lại, họp, học công cụ và tích hợp. Nếu một người sớm hết việc, kéo từ backlog (S-05, C-10, C-12, C-14, C-16).
+- Mỗi người cam kết 40 giờ/tuần × 6 tuần = 240 giờ. Bảng chỉ tính các việc đã liệt kê (~124–136 giờ/người); phần còn lại là dự phòng cho debug, làm lại, họp, học công cụ và tích hợp. Nếu một người sớm hết việc, kéo từ backlog (S-05, C-10, C-12, C-14, C-16).
 - Cân bằng đã kiểm tra: chênh lệch giữa người nhiều nhất và ít nhất khoảng 12 giờ.
 - Thứ tự cắt nếu G1 trễ (> 2 tuần): **bỏ S-08 (P1) trước**, rồi S-06 → gộp HITL còn 1 cấp → thu hẹp S-04.
-- S-08 (T-035) chỉ bắt đầu sau cổng G2 nếu đúng tiến độ; chỉ làm phần điều chỉnh khi phát sinh; lập TKB cả kỳ nằm ở backlog.
+- S-08 (T-035) chỉ bắt đầu sau cổng G2 nếu đúng tiến độ; làm 2 giai đoạn: GĐ1 điều chỉnh khi phát sinh, GĐ2 lập TKB cả kỳ chỉ khi GĐ1 xong sớm.
 - Tên M2–M4 sẽ điền khi nhóm xác nhận.

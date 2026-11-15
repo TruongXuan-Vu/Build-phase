@@ -16,7 +16,7 @@ Một agent quản lý ca vắng mặt từ lúc nhận đơn tới lúc chốt 
 - Trả lời chính sách nghỉ kèm trích dẫn nguyên văn; không có thì nói "không tìm thấy".
 - Mã nguồn (không phải LLM) tính số dư phép, trùng lịch, số tiết thiếu.
 - Đề xuất 2–3 giáo viên dạy thay, kèm lý do xếp hạng và cảnh báo tiết kiểm tra.
-- Đề xuất điều chỉnh thời khóa biểu khi có phát sinh ngoài ý muốn (S-08, ưu tiên P1). Lập thời khóa biểu cả kỳ không nằm trong cam kết 6 tuần.
+- Hỗ trợ thời khóa biểu (S-08, ưu tiên P1): giai đoạn 1 đề xuất điều chỉnh khi có phát sinh ngoài ý muốn; giai đoạn 2 đề xuất lập thời khóa biểu cả kỳ theo ràng buộc, chỉ làm khi giai đoạn 1 xong sớm.
 - Duyệt nhiều cấp, mọi bước ghi audit log; thông báo trong ứng dụng.
 
 ## Vì sao cần AI
@@ -28,7 +28,6 @@ Một agent quản lý ca vắng mặt từ lúc nhận đơn tới lúc chốt 
 - Không làm pack UBND xã hay bất kỳ pack thứ ba nào.
 - Không chấm công, quyết toán công tác phí, HRMS, tích hợp hệ thống thật (dùng dữ liệu mẫu).
 - Không gửi email/Zalo; thông báo chỉ trong ứng dụng.
-- Không lập thời khóa biểu cả kỳ từ đầu (chỉ điều chỉnh khi có phát sinh).
 - Không theo dõi tiến độ bài giảng so với phân phối chương trình hay việc tiết dạy thay đã diễn ra thật (hệ thống không có dữ liệu này).
 - Không tự phê duyệt: mọi ca đều qua người duyệt.
 

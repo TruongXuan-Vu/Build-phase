@@ -143,5 +143,5 @@ flowchart LR
 ## Ghi chú thiết kế
 - S3 phục vụ cả hai điểm xác nhận: gửi đơn (giáo viên) và duyệt (tổ trưởng, hiệu trưởng).
 - Mọi màn hình kết quả hiển thị câu "đề xuất, cần người duyệt" và nêu giới hạn.
-- S-08 (P1, điều chỉnh TKB khi phát sinh) cần thêm màn hình cho giáo vụ; sẽ vẽ sau cổng G2 nếu S-08 được bắt đầu.
+- S-08 (P1, điều chỉnh TKB khi phát sinh và lập TKB cả kỳ nếu còn thời gian) cần thêm màn hình cho giáo vụ; sẽ vẽ sau cổng G2 nếu S-08 được bắt đầu.
 - Pack doanh nghiệp (BO-07 gốc) dùng lại S1, S3, S4, S5; không có S2 và S7.
