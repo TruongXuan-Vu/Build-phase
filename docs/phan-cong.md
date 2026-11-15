@@ -1,0 +1,65 @@
+# Phân công M1–M4 (sau khi bỏ pack UBND xã)
+
+**Đội:** P-069 (G18 / T069)   **Cập nhật:** 15/11/2026   **Trạng thái:** DRAFT chờ nhóm xác nhận
+
+## Thay đổi so với v0.3
+- Bỏ toàn bộ việc của pack UBND xã (X-01..X-07). Việc cũ của M4 (pack Xã) chuyển thành: compute tools, dữ liệu eval, config pack doanh nghiệp, màn hình HITL, deploy/CI.
+- Lead (M1) không còn kiêm HITL UI và deploy/CI nữa, để dành thời gian cho lõi backend, điều phối và báo cáo mentor.
+- Thêm các việc Gate 1 mà backlog cũ thiếu: đưa brief/PRD/ui-flow vào repo qua PR, nhánh `develop`, hook AI log, review chéo PR (G2 cần ≥ 10 PR đã merge).
+
+## Vai trò
+| Vai | Người | Vertical chính (BE → UI) | Trách nhiệm chung |
+|---|---|---|---|
+| M1 — Lead | Vũ Văn Trường | Lõi: state machine duyệt đa cấp, audit, RBAC, `tenant_id`, thông báo in-app | Điều phối, báo cáo mentor, gặp đối tác, review PR của M4 |
+| M2 | [chưa điền] | AI layer: intake, Policy RAG + citation verifier, guardrail, chat UI | Eval harness, KPI, chi phí LLM; review PR của M1 |
+| M3 | [chưa điền] | Pack Trường: S-01..S-04, S-06 (+ S-08 mức P1), UI giáo vụ + impact view, wireframe | Dẫn research ở trường; review PR của M4 |
+| M4 | [chưa điền] | Compute tools (C-03, C-04, lịch nghỉ lễ), C-15 cấu hình, dữ liệu T2, màn hình HITL, deploy/CI, config pack DN | Desk research, user testing; review PR của M2 |
+
+Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần ≥ 1 người khác review.
+
+## Bảng việc (giờ ước lượng của từng người)
+| Mã | Công việc | Tuần | Ưu tiên | Lead | M2 | M3 | M4 | Ghi chú |
+|---|---|---|---|---|---|---|---|---|
+| T-001 | Project Charter + quy chế nội bộ | S1 · W1 | P0 | 6 | – | – | – |  |
+| T-002 | Repo: nhánh `develop`, bảo vệ `main`, CI, hook AI log, README | S1 · W1 | P0 | 2 | – | – | 8 | M4 làm, Lead review |
+| T-003 | Kiến trúc + ontology YAML + API contract | S1 · W1 | P0 | 6 | 4 | 4 | 4 | Cả nhóm |
+| T-004 | Chốt tên LLM model (pin) + embedding local 384 dim | S1 · W1 | P0 | – | 4 | – | – | Trước khi tạo bảng pgvector |
+| T-005 | Gặp trường Mậu Lâm + xin giấy giới thiệu từ mentor | S1 · W1 | P0 | 6 | – | 2 | – | Lead dẫn |
+| T-006 | Mẫu đồng ý + lịch phỏng vấn | S1 · W1 | P0 | – | – | 3 | 3 |  |
+| T-007 | Phỏng vấn dự phòng 3–4 GV qua người quen | S1 · W1 | P0 | – | – | 6 | 6 | Đường găng G0 |
+| T-008 | Bộ câu hỏi phỏng vấn (3 Forms) + desk research | S1 · W1 | P0 | – | – | 4 | 4 |  |
+| T-009 | Đặt ngưỡng X + gửi survey (≥ 50 phản hồi) | S1 · W2 | P0 | – | – | 3 | 5 | Đặt ngưỡng TRƯỚC khi gửi |
+| T-010 | Đăng ký tài khoản free + `.env` | S1 · W1 | P0 | 3 | 3 | 3 | 3 | Không commit `.env` |
+| T-011 | Gate 1: brief, PRD, ui-flow vào repo qua PR đã merge | S1 · W2 | P0 | 6 | 2 | 6 | 2 | M3 viết wireframe |
+| T-012 | Cổng G0: chốt phạm vi | S1 · W2 | P0 | 2 | 2 | 2 | 2 |  |
+| T-013 | Langfuse + khung eval harness | S1 · W2 | P1 | – | 8 | – | – |  |
+| T-014 | Slice BO-07: lõi BE (state machine, RBAC, audit cơ bản) | S2 · W3 | P0 | 24 | – | – | – |  |
+| T-015 | Slice BO-07: intake + RAG trích dẫn + chat UI | S2 · W3 | P0 | – | 32 | – | – |  |
+| T-016 | Slice BO-07: compute số dư (C-03) + pack DN config | S2 · W3 | P0 | – | – | – | 12 |  |
+| T-017 | Slice BO-07: màn hình HITL v1 | S2 · W3 | P0 | – | – | – | 12 | Chuyển từ Lead sang M4 |
+| T-018 | Deploy staging (Render + Vercel) | S2 · W3 | P0 | 2 | 4 | – | 2 | M2 làm, M4 hỗ trợ |
+| T-019 | Cổng G1: demo BO-07 + đo tốc độ | S2 · W3 | P0 | 4 | 4 | 4 | 4 | Slice > 2 tuần → cắt tiếp |
+| T-020 | Lõi: C-06 đa cấp, C-08, C-09 in-app, `tenant_id` | S3 · W4 | P0 | 24 | – | – | – |  |
+| T-021 | C-11 verifier đầy đủ + guardrail trong code | S3 · W4 | P0 | – | 12 | – | – | Chặn ở code, không chỉ prompt |
+| T-022 | Compute: C-04 trùng lịch, lịch nghỉ lễ, C-15 cấu hình | S3 · W4 | P0 | – | – | – | 14 |  |
+| T-023 | Pack Trường: S-01..S-04 (đề xuất thay, cảnh báo gián đoạn) | S3 · W4 | P0 | – | – | 28 | – |  |
+| T-024 | S-06 xác nhận người thay + UI giáo vụ + impact view | S3 · W4–W5 | P0 | – | – | 20 | – |  |
+| T-025 | Dữ liệu T2: TKB 20 lớp, 30 GV, lịch kiểm tra | S3 · W4 | P0 | – | – | 6 | 8 | File mẫu nội bộ |
+| T-026 | XD-01 pack YAML + đo K9 | S3 · W5 | P0 | 6 | – | 4 | 6 | Không sửa code lõi |
+| T-027 | Bộ test ~60 ca có nhãn (40 Trường + 20 BO-07) | S3 · W4 | P0 | – | 10 | 6 | 4 |  |
+| T-028 | Cổng G2: rà tiến độ | S3 · W4 | P0 | 3 | 1 | 1 | 1 |  |
+| T-029 | Cổng G3: feature freeze + Demo 2 + eval vòng 1 + user testing | S3 · W5 | P0 | 4 | 6 | 6 | 6 | K2 dùng nhãn nhóm nếu không có người thật |
+| T-030 | Tối ưu chi phí/độ trễ + eval vòng 2 + KPI report | S4 · W6 | P0 | – | 14 | – | 4 | Ghi tên model đã pin |
+| T-031 | Production deploy | S4 · W6 | P0 | 4 | – | – | 6 |  |
+| T-032 | Đóng gói 10 deliverables + báo cáo + slide Demo Day | S4 · W6 | P0 | 8 | 6 | 6 | 6 |  |
+| T-033 | Điều phối: standup tổng hợp, báo cáo tuần cho mentor | W1–W6 | P0 | 12 | – | – | – | 2 giờ/tuần |
+| T-034 | Review chéo PR (mục tiêu ≥ 10 PR merged trước G2) | W1–W6 | P0 | 6 | 6 | 6 | 6 | Bắt buộc ≥ 1 reviewer |
+| T-035 | S-08 (P1): điều chỉnh TKB khi phát sinh (GĐ1); lập TKB cả kỳ (GĐ2, nếu GĐ1 xong sớm) | S3–S4 · W5–W6 | P1 | – | 6 | 14 | 8 | Chỉ bắt đầu nếu G2 đúng tiến độ; GĐ2 cắt đầu tiên nếu trễ |
+| | **Tổng giờ việc** | | | **128** | **124** | **134** | **136** | |
+
+## Ghi chú
+- Mỗi người cam kết 40 giờ/tuần × 6 tuần = 240 giờ. Bảng chỉ tính các việc đã liệt kê (~124–136 giờ/người); phần còn lại là dự phòng cho debug, làm lại, họp, học công cụ và tích hợp. Nếu một người sớm hết việc, kéo từ backlog (S-05, C-10, C-12, C-14, C-16).
+- Cân bằng đã kiểm tra: chênh lệch giữa người nhiều nhất và ít nhất khoảng 12 giờ.
+- Thứ tự cắt nếu G1 trễ (> 2 tuần): **bỏ S-08 (P1) trước**, rồi S-06 → gộp HITL còn 1 cấp → thu hẹp S-04.
+- S-08 (T-035) chỉ bắt đầu sau cổng G2 nếu đúng tiến độ; làm 2 giai đoạn: GĐ1 điều chỉnh khi phát sinh, GĐ2 lập TKB cả kỳ chỉ khi GĐ1 xong sớm.
+- Tên M2–M4 sẽ điền khi nhóm xác nhận.
