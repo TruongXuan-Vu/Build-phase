@@ -37,7 +37,7 @@ Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần �
 | T-015 | Slice BO-07: intake + RAG trích dẫn + chat UI | S2 · W3 | P0 | – | 32 | – | – |  |
 | T-016 | Slice BO-07: compute số dư (C-03) + pack DN config | S2 · W3 | P0 | – | – | – | 12 |  |
 | T-017 | Slice BO-07: màn hình HITL v1 | S2 · W3 | P0 | – | – | – | 12 | Chuyển từ Lead sang M4 |
-| T-018 | Deploy staging (Render + Vercel) | S2 · W3 | P0 | 2 | – | – | 6 |  |
+| T-018 | Deploy staging (Render + Vercel) | S2 · W3 | P0 | 2 | 4 | – | 2 | M2 làm, M4 hỗ trợ |
 | T-019 | Cổng G1: demo BO-07 + đo tốc độ | S2 · W3 | P0 | 4 | 4 | 4 | 4 | Slice > 2 tuần → cắt tiếp |
 | T-020 | Lõi: C-06 đa cấp, C-08, C-09 in-app, `tenant_id` | S3 · W4 | P0 | 24 | – | – | – |  |
 | T-021 | C-11 verifier đầy đủ + guardrail trong code | S3 · W4 | P0 | – | 12 | – | – | Chặn ở code, không chỉ prompt |
@@ -46,7 +46,7 @@ Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần �
 | T-024 | S-06 xác nhận người thay + UI giáo vụ + impact view | S3 · W4–W5 | P0 | – | – | 20 | – |  |
 | T-025 | Dữ liệu T2: TKB 20 lớp, 30 GV, lịch kiểm tra | S3 · W4 | P0 | – | – | 6 | 8 | File mẫu nội bộ |
 | T-026 | XD-01 pack YAML + đo K9 | S3 · W5 | P0 | 6 | – | 4 | 6 | Không sửa code lõi |
-| T-027 | Bộ test ~60 ca có nhãn (40 Trường + 20 BO-07) | S3 · W4 | P0 | – | 6 | 6 | 8 |  |
+| T-027 | Bộ test ~60 ca có nhãn (40 Trường + 20 BO-07) | S3 · W4 | P0 | – | 10 | 6 | 4 |  |
 | T-028 | Cổng G2: rà tiến độ | S3 · W4 | P0 | 3 | 1 | 1 | 1 |  |
 | T-029 | Cổng G3: feature freeze + Demo 2 + eval vòng 1 + user testing | S3 · W5 | P0 | 4 | 6 | 6 | 6 | K2 dùng nhãn nhóm nếu không có người thật |
 | T-030 | Tối ưu chi phí/độ trễ + eval vòng 2 + KPI report | S4 · W6 | P0 | – | 14 | – | 4 | Ghi tên model đã pin |
@@ -54,12 +54,12 @@ Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần �
 | T-032 | Đóng gói 10 deliverables + báo cáo + slide Demo Day | S4 · W6 | P0 | 8 | 6 | 6 | 6 |  |
 | T-033 | Điều phối: standup tổng hợp, báo cáo tuần cho mentor | W1–W6 | P0 | 12 | – | – | – | 2 giờ/tuần |
 | T-034 | Review chéo PR (mục tiêu ≥ 10 PR merged trước G2) | W1–W6 | P0 | 6 | 6 | 6 | 6 | Bắt buộc ≥ 1 reviewer |
-| T-035 | S-08 (P1): đề xuất điều chỉnh TKB khi phát sinh; lập TKB cả kỳ nếu còn thời gian | S3–S4 · W5–W6 | P1 | – | 6 | 14 | 8 | Chỉ bắt đầu nếu G2 đúng tiến độ; cắt đầu tiên nếu trễ |
-| | **Tổng giờ việc** | | | **128** | **116** | **134** | **144** | |
+| T-035 | S-08 (P1): đề xuất điều chỉnh TKB khi phát sinh | S3–S4 · W5–W6 | P1 | – | 4 | 12 | 6 | Chỉ điều chỉnh; lập TKB cả kỳ ở backlog. Bắt đầu nếu G2 đúng tiến độ; cắt đầu tiên nếu trễ |
+| | **Tổng giờ việc** | | | **128** | **122** | **132** | **134** | |
 
 ## Ghi chú
-- Mỗi người cam kết 40 giờ/tuần × 6 tuần = 240 giờ. Bảng chỉ tính các việc đã liệt kê (~116–144 giờ/người); phần còn lại là dự phòng cho debug, làm lại, họp, học công cụ và tích hợp. Nếu một người sớm hết việc, kéo từ backlog (S-05, C-10, C-12, C-14, C-16).
-- Cân bằng đã kiểm tra: chênh lệch giữa người nhiều nhất và ít nhất khoảng 28 giờ.
+- Mỗi người cam kết 40 giờ/tuần × 6 tuần = 240 giờ. Bảng chỉ tính các việc đã liệt kê (~122–134 giờ/người); phần còn lại là dự phòng cho debug, làm lại, họp, học công cụ và tích hợp. Nếu một người sớm hết việc, kéo từ backlog (S-05, C-10, C-12, C-14, C-16).
+- Cân bằng đã kiểm tra: chênh lệch giữa người nhiều nhất và ít nhất khoảng 12 giờ.
 - Thứ tự cắt nếu G1 trễ (> 2 tuần): **bỏ S-08 (P1) trước**, rồi S-06 → gộp HITL còn 1 cấp → thu hẹp S-04.
-- S-08 (T-035) chỉ bắt đầu sau cổng G2 nếu đúng tiến độ; mặc định chỉ làm phần điều chỉnh khi phát sinh.
+- S-08 (T-035) chỉ bắt đầu sau cổng G2 nếu đúng tiến độ; chỉ làm phần điều chỉnh khi phát sinh; lập TKB cả kỳ nằm ở backlog.
 - Tên M2–M4 sẽ điền khi nhóm xác nhận.

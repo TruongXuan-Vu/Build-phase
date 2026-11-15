@@ -39,7 +39,7 @@ RBAC: giáo viên chỉ thấy đơn của mình; tổ trưởng thấy đơn c�
 | US-007 | Là giáo viên, tôi muốn báo nghỉ đột xuất cùng ngày và được xử lý ưu tiên (C-15 dạng cấu hình) | P0 |
 | US-008 | Là nhân viên doanh nghiệp (pack config), tôi muốn tạo đơn và được quản lý duyệt 2 cấp, để nghiệm thu BO-07 gốc ở G1 | P0 |
 | US-009 | Là người duyệt, tôi muốn xem thông báo và audit trail trong ứng dụng (C-08, C-09 in-app) | P0 |
-| US-010 | Là giáo vụ, tôi muốn hệ thống đề xuất điều chỉnh thời khóa biểu khi có phát sinh (giáo viên nghỉ dài, đổi tiết), và nếu còn thời gian thì đề xuất lập thời khóa biểu cả kỳ theo ràng buộc, để giảm việc xếp lại bằng tay (S-08) | P1 |
+| US-010 | Là giáo vụ, tôi muốn hệ thống đề xuất điều chỉnh thời khóa biểu khi có phát sinh (giáo viên nghỉ dài, đổi tiết), để giảm việc xếp lại bằng tay (S-08). Phạm vi cam kết chỉ là điều chỉnh; lập TKB cả kỳ nằm ngoài cam kết 6 tuần | P1 |
 
 | Mã | Tiêu chí nghiệm thu |
 |---|---|
@@ -117,6 +117,6 @@ Bộ test: ~60 ca có nhãn (40 Trường + 20 BO-07). Báo cáo ghi rõ T1/T2/T
 | 5 | Ngày bắt đầu/kết thúc chính thức của 6 tuần | Chờ BTC/mentor |
 | 6 | Hiệu lực một số văn bản chính sách (một số mốc cuối 2026) | Rà từng văn bản trước khi vào corpus, W2 |
 | 7 | Vertical slice BO-07 có xong trong 2 tuần không | Điểm đo tốc độ cuối W3; nếu trễ cắt S-08 trước, rồi S-06, gộp HITL 1 cấp, thu hẹp S-04 |
-| 8 | Phạm vi S-08: chỉ điều chỉnh khi phát sinh hay cả lập TKB cả kỳ; có cần thêm nguồn dữ liệu (số tiết/môn, phòng học) | Quyết ở G0 (cuối W2) sau khi có kết quả phỏng vấn giáo vụ; mặc định là điều chỉnh khi phát sinh |
+| 8 | S-08 điều chỉnh TKB có cần thêm nguồn dữ liệu (số tiết/môn, phòng học) ngoài TKB mẫu không | Quyết ở G0 (cuối W2) sau khi có kết quả phỏng vấn giáo vụ. Phạm vi đã chốt: chỉ điều chỉnh; lập TKB cả kỳ ở backlog, chỉ xem lại nếu G3 xong sớm |
 
-**Phạm vi (tóm tắt):** In-scope gồm C-01..C-09, C-11, C-15 (dạng cấu hình), XD-01, XD-02 rút gọn (`tenant_id`), pack Trường S-01..S-04 và S-06. **S-08 (điều chỉnh TKB khi phát sinh; lập TKB cả kỳ nếu còn thời gian) ở mức P1**: chỉ bắt đầu sau khi G2 (cuối W4) đúng tiến độ, và là việc đầu tiên bị cắt nếu G1/G2 trễ. Backlog: S-05, S-07, C-10, C-12..C-14, C-16, XD-03, NF-05.
+**Phạm vi (tóm tắt):** In-scope gồm C-01..C-09, C-11, C-15 (dạng cấu hình), XD-01, XD-02 rút gọn (`tenant_id`), pack Trường S-01..S-04 và S-06. **S-08 chỉ gồm điều chỉnh TKB khi có phát sinh, ở mức P1**: chỉ bắt đầu sau khi G2 (cuối W4) đúng tiến độ, và là việc đầu tiên bị cắt nếu G1/G2 trễ. Backlog: lập TKB cả kỳ (phần còn lại của S-08), S-05, S-07, C-10, C-12..C-14, C-16, XD-03, NF-05.
