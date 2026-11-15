@@ -11,9 +11,9 @@
 | Vai | Người | Vertical chính (BE → UI) | Trách nhiệm chung |
 |---|---|---|---|
 | M1 — Lead | Vũ Văn Trường | Lõi: state machine duyệt đa cấp, audit, RBAC, `tenant_id`, thông báo in-app | Điều phối, báo cáo mentor, gặp đối tác, review PR của M4 |
-| M2 | [chưa điền] | AI layer: intake, Policy RAG + citation verifier, guardrail, chat UI | Eval harness, KPI, chi phí LLM; review PR của M1 |
-| M3 | [chưa điền] | Pack Trường: S-01..S-04, S-06 (+ S-08 mức P1), UI giáo vụ + impact view, wireframe | Dẫn research ở trường; review PR của M4 |
-| M4 | [chưa điền] | Compute tools (C-03, C-04, lịch nghỉ lễ), C-15 cấu hình, dữ liệu T2, màn hình HITL, deploy/CI, config pack DN | Desk research, user testing; review PR của M2 |
+| M2 | Vũ Xuân Trường | AI layer: intake, Policy RAG + citation verifier, guardrail, chat UI | Eval harness, KPI, chi phí LLM; review PR của M1 |
+| M3 | Lê Huy Anh | Pack Trường: S-01..S-04, S-06 (+ S-08 mức P1), UI giáo vụ + impact view, wireframe | Dẫn research ở trường; review PR của M4 |
+| M4 | Nguyễn Tấn Dũng | Compute tools (C-03, C-04, lịch nghỉ lễ), C-15 cấu hình, dữ liệu T2, màn hình HITL, deploy/CI, config pack DN | Desk research, user testing; review PR của M2 |
 
 Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần ≥ 1 người khác review.
 
