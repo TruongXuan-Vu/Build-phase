@@ -58,6 +58,9 @@ python eval/run_eval.py
 - PRD: [docs/prd.md](docs/prd.md)
 - Wireframe / UI Flow: [docs/ui-flow.md](docs/ui-flow.md)
 - Kiến trúc: [docs/architecture_diagram.md](docs/architecture_diagram.md)
+- Ontology: [docs/ontology.md](docs/ontology.md)
+- API contract: [docs/api-contract.md](docs/api-contract.md)
+- Schema pack YAML: [docs/pack-schema.md](docs/pack-schema.md)
 - Phân công: [docs/phan-cong.md](docs/phan-cong.md)
 
 ## Quy trình làm việc
