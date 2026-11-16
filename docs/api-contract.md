@@ -8,7 +8,7 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 - Tiền tố `/api/v1`, JSON UTF-8, thời gian ISO 8601, ngày `YYYY-MM-DD`.
 - Xác thực: `Authorization: Bearer <JWT>`. JWT chứa `user_id`, `tenant_id`, `role`.
 - Mọi truy vấn tự lọc theo `tenant_id` trong JWT; client không gửi `tenant_id`.
-- Hành động ghi trên `Case` gửi kèm `version` (khóa lạc quan); lệch thì trả `409`.
+- **Mọi** hành động ghi trên `Case` (`PATCH`, `submit`, `decision`, `assignment`, `substitute-response`, `DELETE`) gửi kèm `version` (khóa lạc quan): trong body với POST/PATCH, và trong header `If-Match` với DELETE. Lệch `version` thì trả `409 version_conflict`. Mỗi lần ghi thành công tăng `version` và trả về giá trị mới.
 - Chạy lâu (5–20 giây): trả `202` kèm `job_id`, client hỏi lại hoặc nhận qua `/cases/{id}`.
 
 ## Định dạng lỗi
@@ -48,9 +48,9 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 | POST | `/cases` | teacher | Tạo `draft` từ `parsed_leave` |
 | GET | `/cases` | mọi vai trò | Danh sách ca được phép xem; lọc `state`, `from`, `to`, `department` |
 | GET | `/cases/{id}` | theo quyền | Chi tiết: đơn, `impact`, `substitutes`, `approval_steps`, `citations` |
-| PATCH | `/cases/{id}` | teacher | Sửa khi `draft` hoặc `request_changes` |
-| POST | `/cases/{id}/submit` | teacher | Gửi duyệt (hành động rủi ro số 1, cần người bấm) |
-| DELETE | `/cases/{id}` | teacher, người duyệt | Hủy ca; sau khi duyệt cần cả hai bên (PRD §5) |
+| PATCH | `/cases/{id}` | teacher | Sửa khi `draft` hoặc `changes_requested`; body có `version` |
+| POST | `/cases/{id}/submit` | teacher | Gửi duyệt hoặc gửi lại sau khi sửa (hành động rủi ro số 1, cần người bấm); body `{version}` |
+| DELETE | `/cases/{id}` | teacher, người duyệt | Hủy ca (header `If-Match: <version>`); sau khi duyệt cần cả hai bên (PRD §5) |
 
 ### Duyệt (HITL) — US-003, US-004
 | Method | Path | Vai trò | Mô tả |
@@ -62,7 +62,7 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 |---|---|---|---|
 | GET | `/cases/{id}/substitutes` | registrar | 2–3 đề xuất kèm `reason`, `violations[]`, lịch người thay |
 | POST | `/cases/{id}/assignment` | registrar | Chốt người thay `{teacher_id, version}` |
-| POST | `/cases/{id}/substitute-response` | teacher được đề xuất | `{action: "accept" \| "decline"}`; từ chối thì tự chuyển người kế tiếp |
+| POST | `/cases/{id}/substitute-response` | teacher được đề xuất | `{action: "accept" \| "decline", version}`; từ chối thì tự chuyển người kế tiếp |
 
 ### Thông báo và audit — US-009
 | Method | Path | Mô tả |

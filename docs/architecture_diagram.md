@@ -112,10 +112,11 @@ stateDiagram-v2
     L1_review --> L2_review: approve — vượt ngưỡng
     L1_review --> awaiting_substitute: approve — dưới ngưỡng
     L1_review --> rejected: reject
-    L1_review --> submitted: request_changes
+    L1_review --> changes_requested: request_changes
     L2_review --> awaiting_substitute: approve duyệt cuối
     L2_review --> rejected: reject
-    L2_review --> submitted: request_changes
+    L2_review --> changes_requested: request_changes
+    changes_requested --> submitted: giáo viên sửa và gửi lại
     awaiting_substitute --> awaiting_substitute: S-06 từ chối → đề xuất kế tiếp
     awaiting_substitute --> completed: S-06 chấp nhận → chốt phân công
     awaiting_substitute --> submitted: hết đề xuất / quá hạn phản hồi

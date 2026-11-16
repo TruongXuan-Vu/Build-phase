@@ -34,7 +34,8 @@ Khớp sơ đồ FSM trong `docs/architecture_diagram.md` §3.
 | Trạng thái | Nghĩa | Ai chuyển |
 |---|---|---|
 | `draft` | Đơn đang soạn, chưa gửi | Giáo viên |
-| `submitted` | Đã gửi, chờ định tuyến | Giáo viên bấm Gửi duyệt |
+| `submitted` | Đã gửi, chờ định tuyến | Giáo viên bấm Gửi duyệt (hoặc gửi lại sau khi sửa) |
+| `changes_requested` | Người duyệt yêu cầu sửa; giáo viên được sửa đơn | Người duyệt (`request_changes`) |
 | `urgent_review` | Nghỉ đột xuất, rút gọn bước duyệt | Hệ thống theo cấu hình pack (C-15) |
 | `L1_review` | Chờ tổ trưởng | Hệ thống định tuyến theo ngưỡng số ngày |
 | `L2_review` | Chờ hiệu trưởng (vượt ngưỡng) | Tổ trưởng duyệt |
@@ -45,9 +46,9 @@ Khớp sơ đồ FSM trong `docs/architecture_diagram.md` §3.
 Quy tắc bất biến:
 - Không có chuyển trạng thái nào xảy ra mà không có hành động của người (HITL). Kiểm tra bằng code ở state machine, không chỉ trong prompt.
 - Mọi chuyển trạng thái ghi một dòng `AuditLog` trong cùng giao dịch.
-- `request_changes` đưa ca về `submitted`.
+- `request_changes` đưa ca sang `changes_requested`. Giáo viên sửa đơn ở trạng thái này rồi gửi lại, ca về `submitted` và được định tuyến lại từ cấp 1. Giáo viên chỉ sửa được đơn ở `draft` hoặc `changes_requested`.
 - Hết đề xuất hoặc quá hạn phản hồi ở `awaiting_substitute` đưa ca về `submitted` và báo giáo vụ.
-- Dùng `version` (khóa lạc quan) để hai người duyệt cùng lúc không ghi đè nhau.
+- Mọi thao tác ghi trên `Case` đều mang `version` (khóa lạc quan): `submit`, `PATCH`, `decision`, `assignment`, `substitute-response`, hủy. Lệch `version` thì trả `409`, để hai người thao tác cùng lúc không ghi đè nhau.
 
 ## 3. Vai trò và quyền
 
