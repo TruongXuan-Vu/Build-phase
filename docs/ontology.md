@@ -70,7 +70,7 @@ erDiagram
     TENANT ||--o{ TEACHER : has
     TENANT ||--|| PACK : uses
     TEACHER ||--o{ TIMETABLE_SLOT : teaches
-    CLASS ||--o{ TIMETABLE_SLOT : attends
+    SCHOOL_CLASS ||--o{ TIMETABLE_SLOT : attends
     TEACHER ||--o{ LEAVE_BALANCE : owns
     TEACHER ||--o{ CASE : requests
     CASE ||--o{ APPROVAL_STEP : has
