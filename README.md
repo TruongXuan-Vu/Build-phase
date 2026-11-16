@@ -11,9 +11,9 @@ Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy th
 | Họ tên | Vai trò | GitHub |
 |---|---|---|
 | Vũ Văn Trường | Team Lead, M1: lõi backend (duyệt đa cấp, audit, RBAC) | Sz3RO |
-| [chưa điền] | M2: AI layer (intake, Policy RAG, citation verifier, eval) | |
-| [chưa điền] | M3: Pack Trường (S-01..S-04, S-06), UI giáo vụ | |
-| [chưa điền] | M4: Compute tools, dữ liệu eval, màn hình HITL, deploy/CI | |
+| Vũ Xuân Trường | M2: AI layer (intake, Policy RAG, citation verifier, eval) | |
+| Lê Huy Anh | M3: Pack Trường (S-01..S-04, S-06, S-08 mức P1), UI giáo vụ | |
+| Nguyễn Tấn Dũng | M4: Compute tools, dữ liệu eval, màn hình HITL, deploy/CI | |
 
 Phân công chi tiết: [docs/phan-cong.md](docs/phan-cong.md)
 
