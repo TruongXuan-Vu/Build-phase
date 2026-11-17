@@ -196,6 +196,34 @@ describe('createApi: 401', () => {
     expect(t.onUnauthorizedMock).toHaveBeenCalledTimes(1)
   })
 
+  it('nhiều lời gọi song song cùng 401 chỉ gọi onUnauthorized một lần', async () => {
+    const t = setup(() => jsonResponse({ error: { code: 'unauthenticated', message: 'Token đã hết hạn' } }, 401))
+    t.setToken('expired')
+    const results = await Promise.allSettled([t.api.listCases(), t.api.me(), t.api.getCase('c1')])
+    expect(results.every((r) => r.status === 'rejected' && (r.reason as ApiError).status === 401)).toBe(true)
+    expect(t.onUnauthorizedMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('đăng nhập lại (token mới) thì 401 sau đó được báo lại', async () => {
+    const t = setup(() => jsonResponse({ error: { code: 'unauthenticated', message: 'Token đã hết hạn' } }, 401))
+    t.setToken('old')
+    await expect(t.api.me()).rejects.toMatchObject({ status: 401 })
+    t.setToken('new')
+    await expect(t.api.me()).rejects.toMatchObject({ status: 401 })
+    expect(t.onUnauthorizedMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('401 muộn của lời gọi dùng token cũ không xóa phiên mới sau khi đã đăng nhập lại', async () => {
+    let release: (r: Response) => void = () => {}
+    const t = setup(() => new Promise<Response>((resolve) => (release = resolve)))
+    t.setToken('old')
+    const pending = t.api.me()
+    t.setToken('new') // người dùng đăng nhập lại trong lúc lời gọi cũ còn treo
+    release(jsonResponse({ error: { code: 'unauthenticated', message: 'Token cũ hết hạn' } }, 401))
+    await expect(pending).rejects.toMatchObject({ status: 401 })
+    expect(t.onUnauthorizedMock).not.toHaveBeenCalled()
+  })
+
   it('đăng nhập sai (401 trên /auth/login) KHÔNG xóa phiên', async () => {
     const t = setup(() => jsonResponse({ error: { code: 'unauthenticated', message: 'Email hoặc mật khẩu không đúng' } }, 401))
     await expect(t.api.login('a@x.vn', 'sai')).rejects.toMatchObject({ code: 'unauthenticated' })

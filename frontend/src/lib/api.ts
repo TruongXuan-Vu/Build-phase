@@ -61,6 +61,10 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
 }
 
 export function createApi(deps: ApiDeps) {
+  // Token đã bị server từ chối (401) và đã báo giao diện. Nhiều lời gọi chạy song song cùng dùng token hết hạn
+  // chỉ báo MỘT lần; token mới (đăng nhập lại) khác giá trị nên tự động hết hiệu lực của cờ này.
+  let expiredToken: string | null = null
+
   async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     const auth = opts.auth !== false
     const url = new URL(`${deps.getBaseUrl()}${PREFIX}${path}`)
@@ -72,6 +76,7 @@ export function createApi(deps: ApiDeps) {
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
     const token = auth ? deps.getToken() : null
     if (token) headers.Authorization = `Bearer ${token}`
+    if (token !== expiredToken) expiredToken = null // đã có token khác: bắt đầu phiên mới
 
     let res: Response
     try {
@@ -95,7 +100,16 @@ export function createApi(deps: ApiDeps) {
     }
 
     if (!res.ok) {
-      if (res.status === 401 && auth) deps.onUnauthorized()
+      if (res.status === 401 && auth) {
+        // Bỏ qua 401 muộn của lời gọi dùng token cũ khi người dùng đã đăng nhập lại (không được xóa phiên mới),
+        // và 401 trùng của cùng một token đã báo rồi.
+        const stale = token !== null && deps.getToken() !== token
+        const duplicate = token !== null && token === expiredToken
+        if (!stale && !duplicate) {
+          expiredToken = token
+          deps.onUnauthorized()
+        }
+      }
       if (isErrorBody(data)) {
         throw new ApiError(res.status, data.error.code, data.error.message, data.error.fields ?? [])
       }
