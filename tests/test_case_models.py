@@ -1,0 +1,91 @@
+from datetime import date
+
+import pytest
+from sqlalchemy import create_engine, inspect, select
+from sqlalchemy.orm import Session
+
+from src.db.base import Base
+from src.db.models import ApprovalStep, Case, User
+
+
+@pytest.fixture
+def engine():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    return engine
+
+
+def _case(**kw):
+    base = {
+        "id": "c1",
+        "tenant_id": "t1",
+        "requester_id": "u1",
+        "leave_type": "annual",
+        "date_from": date(2026, 11, 23),
+        "date_to": date(2026, 11, 24),
+        "reason": "Việc gia đình",
+    }
+    return Case(**{**base, **kw})
+
+
+def test_case_defaults_follow_ontology(engine):
+    with Session(engine) as s:
+        s.add(User(id="u1", tenant_id="t1", email="a@x.vn", name="A", role="teacher", password_hash="h"))
+        s.add(_case())
+        s.commit()
+        c = s.get(Case, "c1")
+        assert (c.state, c.version, c.urgent) == ("draft", 1, False)
+        assert c.created_at is not None
+        assert c.date_from == date(2026, 11, 23)
+
+
+def test_approval_step_roundtrip(engine):
+    with Session(engine) as s:
+        s.add(User(id="u1", tenant_id="t1", email="a@x.vn", name="A", role="teacher", password_hash="h"))
+        s.add(_case())
+        s.flush()
+        s.add(ApprovalStep(case_id="c1", level=1, approver_id="u1", decision="approve", note=None))
+        s.commit()
+        step = s.scalars(select(ApprovalStep)).one()
+        assert (step.case_id, step.level, step.decision) == ("c1", 1, "approve")
+        assert step.decided_at is not None and step.id is not None
+
+
+def test_tenant_id_and_foreign_keys_are_indexed(engine):
+    insp = inspect(engine)
+    assert any(i["column_names"] == ["tenant_id"] for i in insp.get_indexes("cases"))
+    assert any(i["column_names"] == ["case_id"] for i in insp.get_indexes("approval_steps"))
+    fks = {(fk["constrained_columns"][0], fk["referred_table"]) for fk in insp.get_foreign_keys("cases")}
+    assert fks == {("requester_id", "users"), ("campus_id", "campuses")}
+
+
+def test_campus_delegation_and_campus_columns(engine):
+    from datetime import date
+
+    from src.db.models import Campus, Delegation
+
+    with Session(engine) as s:
+        s.add(Campus(id="ca", tenant_id="t1", name="Cơ sở A"))
+        s.flush()
+        s.add_all(
+            [
+                User(id="p", tenant_id="t1", email="p@x.vn", name="P", role="principal", password_hash="h"),
+                User(id="b", tenant_id="t1", email="b@x.vn", name="B", role="bgh", campus_id="ca", password_hash="h"),
+            ]
+        )
+        s.flush()
+        s.add(_case(requester_id="b", campus_id="ca"))
+        s.add(
+            Delegation(
+                id="d1", tenant_id="t1", principal_id="p", delegate_id="b", campus_id="ca",
+                valid_from=date(2026, 11, 1), valid_to=date(2026, 12, 31),
+            )
+        )  # fmt: skip
+        s.commit()
+        d = s.get(Delegation, "d1")
+        assert d.revoked_at is None and d.valid_to == date(2026, 12, 31)
+        assert s.get(Case, "c1").campus_id == "ca" and s.get(User, "b").campus_id == "ca"
+    insp = inspect(engine)
+    assert any(i["column_names"] == ["tenant_id"] for i in insp.get_indexes("delegations"))
+    assert any(i["column_names"] == ["tenant_id"] for i in insp.get_indexes("campuses"))
+    assert any(i["column_names"] == ["campus_id"] for i in insp.get_indexes("cases"))

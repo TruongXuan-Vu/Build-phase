@@ -1,10 +1,10 @@
-"""Model DB: Campus, User, Delegation, AuditLog (docs/ontology.md). Các bảng khác thêm ở các nhánh sau."""
+"""Model DB: Campus, User, Delegation, Case, ApprovalStep, AuditLog (docs/ontology.md). SubstituteProposal thêm ở nhánh sau."""
 
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, BigInteger, Date, DateTime, ForeignKey, Integer, String, event
+from sqlalchemy import JSON, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, event
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.db.base import Base
@@ -66,6 +66,43 @@ class Delegation(Base):
     valid_from: Mapped[date] = mapped_column(Date)
     valid_to: Mapped[date] = mapped_column(Date)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Case(Base):
+    """Một ca xin nghỉ (ontology §1). `state` do engine src/core/fsm.py quyết định.
+
+    `version` là khóa lạc quan: bắt đầu từ 1, mỗi lần ghi thành công tăng 1 (docs/api-contract.md).
+    """
+
+    __tablename__ = "cases"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    requester_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), index=True)
+    # Cơ sở của người tạo lúc tạo đơn; quyết định ai duyệt được (hiệu trưởng, hoặc BGH được ủy quyền cho cơ sở này)
+    campus_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("campuses.id"), index=True)
+    leave_type: Mapped[str] = mapped_column(String(32))
+    date_from: Mapped[date] = mapped_column(Date)
+    date_to: Mapped[date] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(Text)
+    urgent: Mapped[bool] = mapped_column(Boolean, default=False)
+    state: Mapped[str] = mapped_column(String(32), default="draft")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ApprovalStep(Base):
+    """Một quyết định của người duyệt trên một ca. Không có tenant_id: luôn truy cập qua Case đã lọc tenant."""
+
+    __tablename__ = "approval_steps"
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    case_id: Mapped[str] = mapped_column(String(64), ForeignKey("cases.id"), index=True)
+    level: Mapped[int] = mapped_column(Integer)
+    approver_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
+    decision: Mapped[str] = mapped_column(String(32))  # approve | reject | request_changes
+    note: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class AuditLog(Base):

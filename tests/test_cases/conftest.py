@@ -40,6 +40,8 @@ USERS = {
 
 CAMPUSES = [("campus-a", "t1", "Cơ sở A"), ("campus-b", "t1", "Cơ sở B"), ("campus-t2", "t2", "Cơ sở t2")]
 
+MON, TUE, FRI = "2026-11-23", "2026-11-24", "2026-11-27"  # T2, T3, T6
+
 
 @pytest.fixture
 def engine():
@@ -120,3 +122,88 @@ def grant(engine):
             return d.id
 
     return _grant
+
+
+@pytest.fixture
+def new_case(client, auth):
+    """Tạo một draft qua API, trả về JSON của ca."""
+
+    async def _create(owner="u-teacher", date_from=MON, date_to=TUE, urgent=False, **extra):
+        body = {"leave_type": "annual", "date_from": date_from, "date_to": date_to, "reason": "Việc gia đình",
+                "urgent": urgent, **extra}  # fmt: skip
+        r = await client.post("/api/v1/cases", json=body, headers=auth(owner))
+        assert r.status_code == 201, r.text
+        return r.json()
+
+    return _create
+
+
+class Flow:
+    """Gói các lời gọi API để test đọc như kịch bản. Mọi hàm nhận `case` (dict có id, version) và trả JSON mới."""
+
+    API = "/api/v1/cases"
+
+    def __init__(self, client, auth):
+        self.c, self.auth = client, auth
+
+    async def _post(self, case, path, who, body, expect, version=None):
+        r = await self.c.post(
+            f"{self.API}/{case['id']}{path}",
+            json={**body, "version": version or case["version"]},
+            headers=self.auth(who),
+        )
+        assert r.status_code == expect, f"{path} by {who}: {r.status_code} {r.text}"
+        return r.json()
+
+    async def get(self, case, who="u-principal", expect=200):
+        r = await self.c.get(f"{self.API}/{case['id']}", headers=self.auth(who))
+        assert r.status_code == expect, r.text
+        return r.json()
+
+    async def submit(self, case, who="u-teacher", expect=200, version=None):
+        return await self._post(case, "/submit", who, {}, expect, version)
+
+    async def decide(self, case, who, action="approve", note=None, expect=200, version=None):
+        return await self._post(case, "/decision", who, {"action": action, "note": note}, expect, version)
+
+    async def patch(self, case, who="u-teacher", expect=200, **fields):
+        r = await self.c.patch(
+            f"{self.API}/{case['id']}", json={"version": case["version"], **fields}, headers=self.auth(who)
+        )
+        assert r.status_code == expect, r.text
+        return r.json()
+
+    async def cancel(self, case, who="u-teacher", expect=200):
+        r = await self.c.delete(
+            f"{self.API}/{case['id']}", headers={**self.auth(who), "If-Match": str(case["version"])}
+        )
+        assert r.status_code == expect, r.text
+        return r.json()
+
+    async def audit(self, case, who="u-principal"):
+        r = await self.c.get(f"{self.API}/{case['id']}/audit", headers=self.auth(who))
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    async def to_awaiting_substitute(self, owner="u-teacher", approver="u-principal", **create):
+        """Dựng nhanh: tạo -> gửi -> duyệt, trả ca đang awaiting_substitute."""
+        case = await self._create(owner, **create)
+        case = await self.submit(case, owner)
+        return await self.decide(case, approver)
+
+    async def _create(self, owner, date_from=MON, date_to=TUE, urgent=False):
+        body = {
+            "leave_type": "annual",
+            "date_from": date_from,
+            "date_to": date_to,
+            "reason": "Việc gia đình",
+            "urgent": urgent,
+        }
+        r = await self.c.post(self.API, json=body, headers=self.auth(owner))
+        assert r.status_code == 201, r.text
+        return r.json()
+
+
+@pytest.fixture
+def flow(client, auth):
+    return Flow(client, auth)
