@@ -4,7 +4,19 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, event
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    event,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.db.base import Base
@@ -116,6 +128,8 @@ class SubstituteProposal(Base):
     """
 
     __tablename__ = "substitute_proposals"
+    # Mỗi ca chỉ có một bản ghi cho mỗi `rank`: chặn hai người ghi đồng thời cùng tính ra một rank (max + 1)
+    __table_args__ = (UniqueConstraint("case_id", "rank", name="uq_substitute_proposals_case_rank"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(64), index=True)

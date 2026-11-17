@@ -35,6 +35,7 @@ def upgrade() -> None:
             ["users.id"],
         ),
         sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("case_id", "rank", name="uq_substitute_proposals_case_rank"),
     )
     op.create_index(op.f("ix_substitute_proposals_case_id"), "substitute_proposals", ["case_id"], unique=False)
     op.create_index(op.f("ix_substitute_proposals_teacher_id"), "substitute_proposals", ["teacher_id"], unique=False)
