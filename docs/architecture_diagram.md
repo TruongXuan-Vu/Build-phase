@@ -7,7 +7,7 @@
 ## 1. System Overview
 ```mermaid
 graph TB
-    subgraph Frontend["Frontend (Next.js + Tailwind)"]
+    subgraph Frontend["Frontend (React + Vite + Tailwind)"]
         UI["Chat UI"]
         HITL["HITL Approval Dashboard"]
         IMPACT["Impact Dashboard"]
@@ -129,7 +129,7 @@ stateDiagram-v2
 ```mermaid
 graph LR
     subgraph Local["Local dev (Docker Compose)"]
-        LFE["Next.js dev localhost:3000"]
+        LFE["Vite dev localhost:3000"]
         LBE["FastAPI localhost:8000"]
         LDB[("PostgreSQL + pgvector")]
         LRED[("Redis")]
@@ -139,7 +139,7 @@ graph LR
     end
 
     subgraph Prod["Production"]
-        FE["Next.js (Vercel)"]
+        FE["React SPA (Vercel)"]
         BE["FastAPI (Render)"]
         DB[("Supabase PostgreSQL + pgvector")]
         R[("Redis cloud — Upstash/Railway")]
