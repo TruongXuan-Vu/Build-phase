@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     )
 
     # App
-    app_name: str = "AI20K Agent"
+    app_name: str = "P-069 Absence Agent"
     app_env: Literal["development", "production", "test"] = "development"
     app_port: int = Field(default=8000, ge=1, le=65535)
     app_host: str = "0.0.0.0"
@@ -34,8 +34,9 @@ class Settings(BaseSettings):
     # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
     agent_max_iterations: int = Field(default=8, ge=1, le=50)
 
-    # Database
-    database_url: str = "sqlite:///./data/app.db"
+    # Database — PostgreSQL (pgvector cho Policy RAG) + Redis (job nền, nhắc lại S-06)
+    database_url: str = "postgresql+psycopg://p069:p069@localhost:5432/p069"
+    redis_url: str = "redis://localhost:6379/0"
 
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"

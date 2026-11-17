@@ -1,6 +1,30 @@
-version: "3.8"
-
 services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: p069
+      POSTGRES_PASSWORD: p069
+      POSTGRES_DB: p069
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U p069 -d p069"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   backend:
     build:
       context: .
@@ -9,6 +33,15 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      # Trong mạng compose, host là tên service chứ không phải localhost
+      DATABASE_URL: postgresql+psycopg://p069:p069@db:5432/p069
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ./data:/app/data
     restart: unless-stopped
@@ -17,3 +50,6 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+volumes:
+  pgdata:

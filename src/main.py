@@ -16,8 +16,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="AI20K Agent",
-    description="AI Agent built with LangGraph",
+    title="P-069 Absence Agent",
+    description="Trợ lý điều phối vắng mặt và dạy thay (LangGraph + FastAPI)",
     version="1.0.0",
     lifespan=lifespan,
 )
