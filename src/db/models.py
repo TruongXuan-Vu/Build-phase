@@ -1,4 +1,4 @@
-"""Model DB: AuditLog (docs/ontology.md). Các bảng khác thêm ở các nhánh sau."""
+"""Model DB: User, AuditLog (docs/ontology.md). Các bảng khác thêm ở các nhánh sau."""
 
 from __future__ import annotations
 
@@ -12,6 +12,32 @@ from src.db.base import Base
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+class User(Base):
+    """Tài khoản đăng nhập (ontology §1).
+
+    - `role` là chuỗi tự do (vai trò chưa chốt); quyền khai báo ở route qua `require_roles(...)`.
+    - `tenant_id` cùng kiểu và có index như `audit_log.tenant_id`. Chưa có FK vì bảng
+      `tenant` chưa tồn tại; thêm FK cùng migration tạo bảng đó.
+    - `email` duy nhất toàn hệ thống vì login chỉ nhận {email, password} (client không gửi tenant_id).
+      Lưu chữ thường.
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    role: Mapped[str] = mapped_column(String(32))
+    teacher_id: Mapped[str | None] = mapped_column(String(64))
+    # Tổ chuyên môn (ontology: Teacher.department). Tổ trưởng chỉ thấy/duyệt đơn cùng tổ.
+    department: Mapped[str | None] = mapped_column(String(64))
+    # Cơ sở làm việc; đơn của người này mang campus_id này. Hiệu trưởng thường để trống (cấp trường).
+    # Chưa có FK vì bảng `campuses` thêm ở nhánh campuses-delegations (migration thêm khóa ngoại ở đó).
+    campus_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
 
 
 class AuditLog(Base):

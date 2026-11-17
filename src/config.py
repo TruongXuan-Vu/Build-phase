@@ -1,8 +1,14 @@
+import logging
+import secrets
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+_MIN_PROD_SECRET_LEN = 32
 
 
 class Settings(BaseSettings):
@@ -38,8 +44,25 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://p069:p069@localhost:5432/p069"
     redis_url: str = "redis://localhost:6379/0"
 
+    # Auth (JWT) — khóa KHÔNG có giá trị mặc định cố định.
+    # Dev/test để trống: mỗi tiến trình tự sinh khóa ngẫu nhiên (token mất hiệu lực khi restart).
+    # Production bắt buộc đặt JWT_SECRET (>= 32 ký tự) nếu không thì từ chối khởi động.
+    jwt_secret: str = ""
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"  # chỉ HMAC; không cho phép "none"
+    jwt_expire_minutes: int = Field(default=60, ge=1, le=60 * 24 * 7)
+
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"
+
+    @model_validator(mode="after")
+    def _check_jwt_secret(self) -> "Settings":
+        if self.app_env == "production":
+            if len(self.jwt_secret) < _MIN_PROD_SECRET_LEN:
+                raise ValueError(f"JWT_SECRET bắt buộc khi APP_ENV=production (tối thiểu {_MIN_PROD_SECRET_LEN} ký tự)")
+        elif not self.jwt_secret:
+            self.jwt_secret = secrets.token_urlsafe(48)
+            logger.warning("JWT_SECRET trống: dùng khóa ngẫu nhiên theo tiến trình (chỉ cho dev/test)")
+        return self
 
 
 @lru_cache
