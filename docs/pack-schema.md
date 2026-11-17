@@ -92,11 +92,13 @@ notifications:
 | `urgent.notify_priority` | chuỗi | (không dùng) | Ưu tiên thông báo cho đơn `urgent`; chưa làm |
 
 ## Khóa đã bỏ và khóa trung gian
-Bộ đọc cấu hình **từ chối** các khóa cũ và nêu rõ lý do, để pack cũ không chạy sai âm thầm:
-- `approval.levels` (kể cả `level`, `role`, `required_if_days_over`, `scope`) và `approval.urgent.skip_levels`, `same_day_cutoff`, `enabled`: Quy trình v2 chỉ có một bước duyệt, không còn cấp 2, ngưỡng số ngày hay lộ trình đột xuất. (`scope: tenant|department` từng được thêm ở phiên bản trung gian của code để tổ trưởng chỉ thấy đơn cùng tổ; nay phạm vi xem suy ra từ `coordinator_roles`.)
+Bộ đọc cấu hình **từ chối** (ném lỗi nêu rõ lý do) ba khóa cũ, để pack cũ không chạy sai âm thầm:
+- `approval.levels` (kể cả `level`, `role`, `required_if_days_over`, `scope`): Quy trình v2 chỉ có một bước duyệt, không còn cấp 2 hay ngưỡng số ngày. (`scope: tenant|department` từng được thêm ở phiên bản trung gian của code để tổ trưởng chỉ thấy đơn cùng tổ; nay phạm vi xem suy ra từ `coordinator_roles`.)
 - `approval.assigner_role` (giáo vụ chốt người thay): thay bằng `coordinator_roles`.
 - `approval.substitute_role` (một vai trò): thay bằng `substitute_roles`.
 - Vai trò `registrar` (giáo vụ) không còn trong luồng; tên vai trò vẫn là chuỗi nên có thể giữ nếu cần tương thích.
+
+Các khóa `approval.urgent.enabled`, `same_day_cutoff` và `skip_levels` của bản cũ **không bị từ chối nhưng không còn được đọc**: nghỉ đột xuất chỉ là cờ `urgent` trên đơn, không đổi luồng (bộ đọc hiện bỏ qua cả khối `urgent`).
 
 ## Việc chưa chốt
 - Tên và đường dẫn thư mục `packs/`, `data/` (đề xuất như trên).
