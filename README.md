@@ -3,22 +3,24 @@
 Đội G18 / T069 · AI20K Build Phase Cohort 5 · Mentor: Nguyễn Thành Công
 
 ## Mô tả
-Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy thay tại trường THCS: tiếp nhận đơn nghỉ → kiểm tra số dư và chính sách (có trích dẫn) → phân tích hệ quả → đề xuất người dạy thay → cảnh báo gián đoạn → người duyệt quyết định (HITL) → theo dõi sau duyệt. Mở rộng từ đề BO-07. Một lõi dùng chung, cấu hình bằng domain pack (YAML); pack doanh nghiệp tối thiểu chỉ là file cấu hình để nghiệm thu G1.
+Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy thay tại trường THCS: tiếp nhận đơn nghỉ → kiểm tra số dư và chính sách (có trích dẫn) → phân tích hệ quả → người duyệt quyết định (HITL) → tổ trưởng bố trí người dạy thay hoặc dạy bù (hệ thống chỉ gợi ý, cảnh báo gián đoạn) → theo dõi sau duyệt. Mở rộng từ đề BO-07. Một lõi dùng chung, cấu hình bằng domain pack (YAML); pack doanh nghiệp tối thiểu chỉ là file cấu hình để nghiệm thu G1.
+
+**Quy trình duyệt (Quy trình v2, ý kiến thành viên nhóm, đã xác nhận, chưa kiểm chứng với trường):** duyệt MỘT bước theo cơ sở của người tạo đơn, do hiệu trưởng hoặc thành viên BGH được hiệu trưởng ủy quyền cho cơ sở đó (một người duyệt là đủ). Giáo viên, tổ trưởng và BGH đều tạo đơn; đơn của BGH chỉ hiệu trưởng duyệt; chỉ hiệu trưởng xin nghỉ ngoài hệ thống. Tổ trưởng không duyệt, mà sau khi đơn được duyệt thì bố trí người dạy thay hoặc dạy bù (cùng hiệu trưởng và BGH được ủy quyền). Người dạy thay không từ chối tùy ý: báo hoàn thành, hoặc xin miễn kèm lý do. Không còn vai trò giáo vụ. Chi tiết: `docs/ontology.md`, `docs/api-contract.md` (đã có trên `develop`).
 
 > **Dữ liệu:** toàn bộ dữ liệu demo/đánh giá là dữ liệu mẫu có nhãn (~60 ca: 40 Trường + 20 BO-07) cộng phỏng vấn quy trình; không phải dữ liệu thật của trường. Kết quả chưa phản ánh triển khai thực tế.
 
 ## Thành viên
 | Họ tên | Vai trò | GitHub |
 |---|---|---|
-| Vũ Văn Trường | Team Lead, M1: lõi backend (duyệt đa cấp, audit, RBAC) | Sz3RO |
-| Vũ Xuân Trường | M2: AI layer (intake, Policy RAG, citation verifier, eval) | |
-| Lê Huy Anh | M3: Pack Trường (S-01..S-04, S-06, S-08 mức P1), UI giáo vụ | |
-| Nguyễn Tấn Dũng | M4: Compute tools, dữ liệu eval, màn hình HITL, deploy/CI | |
+| Vũ Văn Trường | Team Lead, M1: lõi backend (duyệt một bước theo cơ sở + ủy quyền BGH, bố trí/xin miễn/dạy bù, audit, RBAC), nền frontend (API client, đăng nhập, phân quyền trang, mock) | Sz3RO |
+| Vũ Xuân Trường | M2: AI layer (intake, Policy RAG, citation verifier, eval), màn chat tạo đơn (S1), màn đang xử lý và lỗi (S4, S5) | |
+| Lê Huy Anh | M3: Pack Trường (S-01..S-04, S-06, S-08 mức P1), màn điều phối dạy thay (S2), trạng thái rỗng (S6), màn người thay báo hoàn thành/xin miễn (S7), màn ủy quyền duyệt (S8) | |
+| Nguyễn Tấn Dũng | M4: Compute tools, dữ liệu eval, màn duyệt HITL (S3), khung giao diện chung và thông báo in-app, deploy/CI | |
 
 Phân công chi tiết: [docs/phan-cong.md](docs/phan-cong.md)
 
 ## Tech stack
-Python 3.12 · FastAPI · LangGraph · Next.js + Tailwind · PostgreSQL (Supabase + pgvector) · embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều) · Redis · Langfuse
+Python 3.12 · FastAPI · LangGraph · React + Vite + TypeScript + Tailwind · PostgreSQL (Supabase + pgvector) · embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều) · Redis · Langfuse
 
 > Python 3.12 là phiên bản đích; CI của template hiện chạy 3.11 và sẽ được cập nhật trong một PR riêng.
 

@@ -103,7 +103,7 @@ Chỉ dùng dữ liệu **công khai, mô phỏng hoặc ẩn danh**.
 Bộ test: ~60 ca có nhãn (40 Trường + 20 BO-07). Báo cáo ghi rõ T1/T2/T3 và không tuyên bố triển khai thực tế.
 
 ## 8. Tech stack (dự kiến)
-- **Backend:** Python 3.12, FastAPI, LangGraph. **Frontend:** Next.js + Tailwind.
+- **Backend:** Python 3.12, FastAPI, LangGraph. **Frontend:** React + Vite + TypeScript + Tailwind (không dùng Next.js).
 - **LLM:** Mistral (chính), Gemini (dự phòng + judge), Groq (demo). **Pin tên model cụ thể ở W1**, không dùng alias `-latest`.
 - **RAG:** PostgreSQL + pgvector (Supabase); embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều), chốt trước khi tạo bảng.
 - **Khác:** Redis, Langfuse, RAGAS. **Deploy:** Render (BE) + Vercel (FE). **Auth:** JWT + RBAC.
@@ -118,7 +118,7 @@ Bộ test: ~60 ca có nhãn (40 Trường + 20 BO-07). Báo cáo ghi rõ T1/T2/T
 | 5 | Ngày bắt đầu/kết thúc chính thức của 6 tuần | Chờ BTC/mentor |
 | 6 | Hiệu lực một số văn bản chính sách (một số mốc cuối 2026) | Rà từng văn bản trước khi vào corpus, W2 |
 | 7 | Vertical slice BO-07 có xong trong 2 tuần không | Điểm đo tốc độ cuối W3; nếu trễ cắt S-08 trước, rồi S-06 (xin miễn, dạy bù), thu hẹp S-04; duyệt đã chỉ còn một bước |
-| 8 | S-08 điều chỉnh TKB có cần thêm nguồn dữ liệu (số tiết/môn, phòng học) ngoài TKB mẫu không | Quyết ở G0 (cuối W2) sau khi có kết quả phỏng vấn giáo vụ. Phạm vi đã chốt gồm cả hai giai đoạn; giai đoạn 2 (lập TKB cả kỳ) khó hơn nhiều so với thay giáo viên nên là việc cắt đầu tiên, và cần định nghĩa ràng buộc cứng/mềm trước khi làm |
+| 8 | S-08 điều chỉnh TKB có cần thêm nguồn dữ liệu (số tiết/môn, phòng học) ngoài TKB mẫu không | Quyết ở G0 (cuối W2) sau khi có kết quả phỏng vấn người lo thời khóa biểu. Phạm vi đã chốt gồm cả hai giai đoạn; giai đoạn 2 (lập TKB cả kỳ) khó hơn nhiều so với thay giáo viên nên là việc cắt đầu tiên, và cần định nghĩa ràng buộc cứng/mềm trước khi làm |
 | 9 | Quy trình v2 (một bước duyệt theo cơ sở, hiệu trưởng ủy quyền cho BGH, người thay không từ chối tùy ý, tổ trưởng không duyệt) chưa kiểm chứng với trường; hiệu trưởng là cấp trường hay theo cơ sở (đang giả định cấp trường) | Phỏng vấn nhà trường, trước G1 |
 | 10 | Giới hạn số lần xin miễn: luồng xin miễn, người điều phối chọn "giữ phân công", ca quay lại S7 có thể lặp vô hạn. Đề xuất: sau 1 lần xin miễn chỉ còn đổi người hoặc dạy bù | Phỏng vấn nhà trường, trước G1 (cùng mục 9) |
 
