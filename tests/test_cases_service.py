@@ -232,6 +232,46 @@ def test_compare_and_swap_catches_a_concurrent_writer(session):
         _cas_update(session, c, 1, state="awaiting_approval")
 
 
+def test_two_concurrent_approvals_with_the_same_version_second_gets_409_and_writes_nothing(session, monkeypatch):
+    """Hai người cùng duyệt với version 2: cả hai qua bước kiểm version, nhưng chỉ người ghi trước thắng.
+
+    Dựng đúng thời điểm tranh chấp: ngay trước khi người thứ hai (BGH được ủy quyền) gọi engine, người thứ nhất
+    (hiệu trưởng, phiên khác) đã duyệt xong và commit. Người thứ hai thua ở `_cas_update` (UPDATE ... WHERE version = 2
+    không khớp dòng nào) nên ném VersionConflict TRƯỚC khi ghi ApprovalStep và audit; không có dòng nào của người thua.
+    """
+    grant(session)
+    c = draft(session)
+    svc.submit(session, TEACHER, c.id, 1)
+    session.commit()
+    engine = session.get_bind()
+    real_apply, raced = svc.apply_action, []
+
+    def apply_after_rival_commits(*args, **kwargs):
+        if not raced:  # chỉ lần đầu: người thứ nhất duyệt và commit ở phiên riêng giữa lúc người thứ hai đang xử lý
+            raced.append(True)
+            with Session(engine) as rival:
+                svc.decide(rival, PRINCIPAL, c.id, action="approve", version=2, note="người thắng")
+                rival.commit()
+        return real_apply(*args, **kwargs)
+
+    monkeypatch.setattr(svc, "apply_action", apply_after_rival_commits)
+    with pytest.raises(VersionConflict):
+        svc.decide(session, BGH_A, c.id, action="approve", version=2, note="người thua")
+    session.rollback()  # tầng gọi (route) không commit khi có lỗi
+    assert raced  # đã thật sự dựng được tranh chấp
+
+    session.refresh(c)
+    assert (c.state, c.version) == ("awaiting_substitute", 3)  # chỉ một lần chuyển
+    steps = svc.list_steps(session, c)
+    assert [(s.approver_id, s.note) for s in steps] == [("u-principal", "người thắng")]
+    approvals = [r for r in svc.audit_trail(session, PRINCIPAL, c.id) if r.action == "case.approve"]
+    assert [(r.actor_id, r.tool_result["version"]) for r in approvals] == [
+        ("u-principal", 3)
+    ]  # không có audit của người thua
+    with pytest.raises(VersionConflict):  # người thua thử lại với version cũ vẫn bị từ chối
+        svc.decide(session, BGH_A, c.id, action="approve", version=2)
+
+
 def test_audit_and_state_roll_back_together(session):
     c = draft(session)
     svc.submit(session, TEACHER, c.id, 1)  # đã flush, chưa commit
