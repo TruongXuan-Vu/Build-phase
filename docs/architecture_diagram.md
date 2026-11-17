@@ -1,7 +1,7 @@
 # Architecture Diagram (Mermaid)
 
 > **Trạng thái:** bản dùng cho Gate 1. Khi kiến trúc đổi, sửa file này trong cùng PR với code.
-> Phiên bản 0.5: FSM đồng bộ với code (thêm `cancelled`, `submit` định tuyến ngay, chờ người dạy thay gồm assignment, chấp nhận, từ chối). Phiên bản 0.4: chỉ còn 1 pack mở rộng (Trường THCS) + pack DN dạng config; thông báo chỉ in-app; embedding cục bộ (384 dim); sửa các cạnh còn thiếu (INTAKE→ASM, ASM→AUDIT, NOTIF→REDIS); FSM bổ sung S-06 (chờ người thay thế xác nhận) và C-15 (luồng nghỉ đột xuất).
+> Phiên bản 0.6: FSM theo Quy trình v2 (một bước duyệt theo cơ sở, ủy quyền cho BGH, bố trí/xin miễn/dạy bù; bỏ cấp 2 và giáo vụ). Phiên bản 0.5: FSM đồng bộ với code (thêm `cancelled`, `submit` định tuyến ngay, chờ người dạy thay gồm assignment, chấp nhận, từ chối). Phiên bản 0.4: chỉ còn 1 pack mở rộng (Trường THCS) + pack DN dạng config; thông báo chỉ in-app; embedding cục bộ (384 dim); sửa các cạnh còn thiếu (INTAKE→ASM, ASM→AUDIT, NOTIF→REDIS); FSM bổ sung S-06 (chờ người thay thế xác nhận) và C-15 (luồng nghỉ đột xuất).
 > Cú pháp Mermaid: mọi nhãn node bọc trong dấu ngoặc kép (tránh lỗi `(` `)` trần).
 
 ## 1. System Overview
@@ -101,40 +101,35 @@ graph TD
 
 > **Lưu ý (C-12):** điều kiện rẽ nhánh `assess` là kiểm tra xác định bằng code (schema, trường bắt buộc, validate, mâu thuẫn ngày) — **không** dùng điểm tự tin do LLM tự chấm. Trường không hợp lệ/thiếu → chuyển người xử lý.
 
-## 3. Approval State Machine (C-06 + S-06 + C-15)
+## 3. Approval State Machine (Quy trình v2: một bước duyệt theo cơ sở)
 ```mermaid
 stateDiagram-v2
     [*] --> draft
-    draft --> L1_review: submit qua HITL gate — định tuyến ngay, dưới ngưỡng chỉ cấp 1
-    draft --> urgent_review: submit — C-15 đơn đột xuất và pack bật urgent, rút gọn bước duyệt
-    draft --> cancelled: giáo viên hủy
-    urgent_review --> awaiting_substitute: approve — bỏ cấp theo skip_levels, thông báo in-app ưu tiên
-    urgent_review --> rejected: reject
-    urgent_review --> changes_requested: request_changes
-    L1_review --> L2_review: approve — vượt ngưỡng số ngày
-    L1_review --> awaiting_substitute: approve — dưới ngưỡng
-    L1_review --> rejected: reject
-    L1_review --> changes_requested: request_changes
-    L1_review --> cancelled: giáo viên hủy
-    L2_review --> awaiting_substitute: approve duyệt cuối
-    L2_review --> rejected: reject
-    L2_review --> changes_requested: request_changes
-    L2_review --> cancelled: giáo viên hủy
-    changes_requested --> L1_review: giáo viên sửa và gửi lại — định tuyến lại từ cấp 1
-    changes_requested --> urgent_review: gửi lại khi đơn đột xuất
-    changes_requested --> cancelled: giáo viên hủy
-    awaiting_substitute --> awaiting_substitute: assignment giáo vụ chốt người thay, hoặc S-06 người thay từ chối — giáo vụ chốt lại, chưa tự chuyển người kế tiếp
-    awaiting_substitute --> completed: S-06 người thay chấp nhận — chốt phân công
-    awaiting_substitute --> submitted: hết đề xuất / quá hạn phản hồi — CHƯA LÀM
-    submitted --> L1_review: định tuyến lại từ cấp 1 — CHƯA LÀM, chỉ cho đường quay về
+    draft --> awaiting_approval: submit qua HITL gate — một bước duyệt, định tuyến theo cơ sở của người tạo
+    draft --> cancelled: người tạo hủy
+    awaiting_approval --> awaiting_substitute: approve — hiệu trưởng hoặc BGH có ủy quyền hiệu lực cho cơ sở
+    awaiting_approval --> rejected: reject
+    awaiting_approval --> changes_requested: request_changes
+    awaiting_approval --> cancelled: người tạo hủy
+    changes_requested --> awaiting_approval: người tạo sửa và gửi lại
+    changes_requested --> cancelled: người tạo hủy
+    awaiting_substitute --> substitute_assigned: assign — tổ trưởng cùng tổ, hiệu trưởng, BGH ủy quyền
+    awaiting_substitute --> makeup_pending: schedule_makeup — không tìm được người thay
+    substitute_assigned --> completed: report_done — người thay báo hoàn thành
+    substitute_assigned --> exemption_requested: request_exemption — người thay gửi lý do chính đáng
+    exemption_requested --> substitute_assigned: resolve_exemption keep giữ phân công hoặc replace chọn người khác
+    exemption_requested --> makeup_pending: resolve_exemption makeup xếp lịch dạy bù
+    makeup_pending --> completed: report_done — người điều phối xác nhận đã dạy bù
+    awaiting_substitute --> submitted: hết đề xuất hoặc quá hạn — CHƯA LÀM
+    submitted --> awaiting_approval: định tuyến lại — CHƯA LÀM, chỉ cho đường quay về
     completed --> [*]
     rejected --> [*]
     cancelled --> [*]
 ```
 
-> **Đồng bộ với code (`src/core/fsm.py`):** `submit` định tuyến ngay trong cùng thao tác của giáo viên, nên ca đi thẳng `draft` sang `L1_review` hoặc `urgent_review`; `submitted` chỉ còn cho đường quay về từ `awaiting_substitute` (chưa làm). `cancelled` (hủy ca) là trạng thái cuối thêm mới: chỉ người tạo đơn hủy được và chỉ trước khi duyệt xong; người duyệt dùng `reject`. Số cấp, vai trò mỗi cấp, ngưỡng số ngày và `skip_levels` đến từ cấu hình pack, không viết cứng L1/L2 trong code. Tổ trưởng (cấp 1) chỉ thấy và duyệt đơn của người tạo cùng tổ (`department`); hiệu trưởng duyệt cấp 2 xuyên tổ.
+> **Đồng bộ với code (`src/core/fsm.py`):** duyệt chỉ còn MỘT bước; người duyệt là hiệu trưởng (mọi cơ sở) hoặc BGH có ủy quyền hiệu lực cho `campus_id` của đơn (bảng `delegations`), một người đủ, người đến sau nhận 409. Tổ trưởng không duyệt; đơn của BGH chỉ hiệu trưởng duyệt; không ai tự duyệt đơn của mình; hiệu trưởng không tạo đơn (xin nghỉ ngoài hệ thống). Không còn ngưỡng số ngày, cấp 2, `L1_review`/`L2_review`/`urgent_review`; nghỉ đột xuất chỉ là cờ ưu tiên, không đổi luồng. `submit` định tuyến ngay nên ca đi thẳng `draft` sang `awaiting_approval` (`submitted` chỉ còn cho đường quay về, chưa làm). Người điều phối (tổ trưởng cùng tổ, hiệu trưởng, BGH ủy quyền) bố trí người thay, xử lý xin miễn và xếp dạy bù; người thay không được từ chối tùy ý, chỉ báo hoàn thành hoặc xin miễn kèm lý do. `cancelled` chỉ người tạo đơn, chỉ trước khi duyệt xong. Số cấp, vai trò và các khóa định tuyến đến từ cấu hình pack (`docs/pack-schema.md`), không viết cứng trong code. Quy trình v2 là ý kiến của thành viên nhóm, **chưa kiểm chứng với trường**.
 
-> **Lưu ý:** HITL bắt buộc — mọi case qua ít nhất 1 người duyệt; case vượt ngưỡng qua duyệt đa cấp (PRD §7.1). S-06 (người thay thế xác nhận) là trạng thái chờ riêng, không gộp vào `approved → completed`. C-15 (nghỉ đột xuất) là **cấu hình ưu tiên trong pack**, không phải luồng code riêng. State lưu bền vững: LangGraph checkpoint + PostgreSQL (NF-07).
+> **Lưu ý:** HITL bắt buộc — mọi case qua ít nhất 1 người duyệt (PRD §7.1). C-15 (nghỉ đột xuất) là **cờ ưu tiên**, không phải luồng code riêng. Chờ người thay (S-06) là các trạng thái riêng `awaiting_substitute`, `substitute_assigned`, `exemption_requested`, `makeup_pending`, không gộp vào `approved → completed`. State lưu bền vững: LangGraph checkpoint + PostgreSQL (NF-07).
 
 ## 4. Deployment
 ```mermaid
