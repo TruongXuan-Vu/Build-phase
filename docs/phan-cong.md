@@ -68,7 +68,7 @@ Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần �
 | T-036 | Nền frontend: khung React + Vite, API client, đăng nhập (S0), phiên, chặn trang theo vai trò, chế độ mock | S2 · W3 | P0 | 12 | – | – | – | Xong về code, đang chờ review (PR #9, #10); các màn nghiệp vụ dùng lại |
 | T-037 | Màn trạng thái đang xử lý (S4) + lỗi / không trả lời được (S5) | S2 · W3 | P0 | – | 6 | – | – | Ngoài T-015 (S1 đã tính trong T-015) |
 | T-038 | Màn người thay báo hoàn thành / xin miễn (S7) + trạng thái rỗng (S6) | S3 · W4 | P0 | – | – | 6 | – | UI của S-06; S2 đã tính trong T-024 |
-| T-039 | Khung giao diện chung (component dùng lại, hộp thoại xác nhận) + trung tâm thông báo in-app | S2–S3 · W3–W4 | P0 | – | – | – | 10 | Phụ thuộc API thông báo (Lead bổ sung nếu kịp); S3 đã tính trong T-017 |
+| T-039 | Khung giao diện chung (component dùng lại, hộp thoại xác nhận) + trung tâm thông báo in-app | S2–S3 · W3–W4 | P0 | – | – | – | 10 | Phụ thuộc API thông báo (Lead bổ sung nếu kịp); M4 làm phần khung giao diện chung trước, trung tâm thông báo làm sau nếu API `/notifications` chưa có; S3 đã tính trong T-017 |
 | T-040 | Màn ủy quyền duyệt (S8): hiệu trưởng tạo, xem, thu hồi ủy quyền theo cơ sở; BGH xem của mình | S3 · W4 | P0 | – | – | 8 | – | Giao M3 (M4 gần đầy việc); API `/delegations` đã có |
 | T-041 | Backend Quy trình v2: cơ sở (campus), ủy quyền duyệt, duyệt một bước, bố trí / xin miễn / dạy bù | S3 · W4 | P0 | 8 | – | – | – | Xong về code, chờ review; ngoài T-014 và T-020 (tính phần cơ sở, ủy quyền, xin miễn, dạy bù) |
 | | **Tổng giờ việc** | | | **148** | **130** | **148** | **146** | |
