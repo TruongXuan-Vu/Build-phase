@@ -79,7 +79,7 @@ Sau duyệt ca vào `awaiting_substitute`. **Người điều phối** là tổ 
 
 | Method | Path | Vai trò | Mô tả |
 |---|---|---|---|
-| GET | `/cases/{id}/substitutes` | dept_head, principal, bgh | Các lần bố trí người thay của ca (`id`, `teacher_id`, `rank`, `reason`, `violations[]`, `status`, `exemption_reason`). **Chưa có xếp hạng**: chưa trả 2–3 đề xuất kèm lịch người thay; chỗ nối thuật toán ở `src/services/substitutes.py` |
+| GET | `/cases/{id}/substitutes` | dept_head, principal, bgh | Các lần bố trí người thay của ca (`id`, `teacher_id`, `rank`, `reason`, `violations[]`, `status`, `exemption_reason`). **Chưa có xếp hạng**: chưa trả 2–3 đề xuất kèm lịch người thay (khi làm: lọc điều kiện cứng trước rồi mới xếp hạng, tiêu chí và trọng số bổ sung sau; chỉ gợi ý, người điều phối quyết định); chỗ nối thuật toán ở `src/services/substitutes.py` |
 | POST | `/cases/{id}/assignment` | dept_head, principal, bgh | Bố trí người thay `{teacher_id, version}`; chỉ khi ca ở `awaiting_substitute`. `teacher_id` phải là người dùng cùng tenant, vai trò `teacher` hoặc `dept_head`, không phải người xin nghỉ (sai: `400`, `fields: ["teacher_id"]`). Ca sang `substitute_assigned`, bản ghi `status: assigned` |
 | POST | `/cases/{id}/report-done` | người thay được bố trí; hoặc người điều phối khi ca ở `makeup_pending` | `{version}`. `substitute_assigned` → `completed` (người thay báo xong, bản ghi `done`); `makeup_pending` → `completed` (người điều phối xác nhận đã dạy bù). Người khác: `403` (người không liên quan không thấy ca: `404`) |
 | POST | `/cases/{id}/exemption` | người thay được bố trí | `{reason, version}` (`reason` bắt buộc). `substitute_assigned` → `exemption_requested`, bản ghi `status: exemption_requested` kèm `exemption_reason` |

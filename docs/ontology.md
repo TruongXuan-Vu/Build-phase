@@ -121,6 +121,8 @@ erDiagram
 - **Hiệu trưởng cấp trường hay theo cơ sở?** Code đang giả định MỘT hiệu trưởng cấp trường duyệt mọi cơ sở (`principal` không gắn `campus_id`). Nếu mỗi cơ sở có hiệu trưởng riêng thì phải gắn `campus_id` cho `principal` và giới hạn phạm vi duyệt theo cơ sở; chưa làm.
 - **Quy trình v2 chưa kiểm chứng với trường.** Cần phỏng vấn để xác nhận: một bước duyệt, BGH duyệt theo ủy quyền, tổ trưởng không duyệt, người thay không được từ chối, và các tên vai trò. Code đọc từ cấu hình nên đổi vai trò không cần sửa code.
 - Ai duyệt khi hiệu trưởng vắng mà chưa ủy quyền cho cơ sở nào? Hiện đơn chờ đến khi có người duyệt hợp lệ.
+- **Department nên là thực thể** (quan hệ giáo viên–tổ, đổi tổ trưởng; hiệu trưởng hoặc BGH được ủy quyền phân giáo viên vào tổ và chỉ định tổ trưởng), thay vì chuỗi `users.department` như hiện tại. Chuỗi chỉ đủ khi tổ ít đổi; chuyển tổ và đổi tổ trưởng cần lịch sử và quyền riêng. Đề xuất: giữ chuỗi cho MVP, chuyển thành thực thể sau phỏng vấn (T-007/T-008).
+- **Gợi ý người thay**: lọc điều kiện cứng trước (có tiết trống, đúng chuyên môn), rồi mới xếp hạng cho người điều phối chọn. Tiêu chí xếp hạng sẽ bổ sung sau nên **chưa cố định trọng số trong schema**. Hệ thống chỉ gợi ý, không tự phân công; người điều phối quyết định (HITL).
 - Cho phép nhiều bản ghi bố trí chờ cùng lúc (khi có xếp hạng đề xuất 2–3 người) hay chỉ một? Hiện chỉ một bản ghi đang hiệu lực mỗi ca.
 - Hủy ca đã duyệt (cần cả người tạo và người duyệt) chưa có luồng.
 - `Teacher.max_periods_week` và `max_periods_day`: lấy từ pack hay từ dữ liệu từng giáo viên? Đề xuất: giá trị mặc định ở pack, ghi đè theo giáo viên.

@@ -49,11 +49,11 @@ approval:                            # Quy trình v2: MỘT bước duyệt, đ�
 
 substitute:                          # S-02..S-04 (chỉ pack Trường)
   top_n: 3
-  hard_constraints:                  # vi phạm = loại, 0% cho phép
+  hard_constraints:                  # lọc TRƯỚC: vi phạm = loại, 0% cho phép (đề xuất thêm: đúng chuyên môn; chốt sau phỏng vấn)
     - no_timetable_conflict
     - max_periods_per_day: 5
     - max_periods_per_week: 18
-  soft_preferences:                  # chỉ để xếp hạng
+  soft_preferences:                  # chỉ để xếp hạng SAU khi lọc; danh sách tạm, chưa có trọng số (tiêu chí bổ sung sau); hệ thống chỉ gợi ý, không tự phân công
     - same_department
     - same_subject
     - balance_workload
