@@ -1,19 +1,24 @@
 # Phân công M1–M4 (sau khi bỏ pack UBND xã)
 
-**Đội:** P-069 (G18 / T069)   **Cập nhật:** 15/11/2026   **Trạng thái:** DRAFT chờ nhóm xác nhận
+**Đội:** P-069 (G18 / T069)   **Cập nhật:** 17/11/2026   **Trạng thái:** DRAFT chờ nhóm xác nhận   **Hạn G2:** 22/11/2026
+
+## Thay đổi ngày 17/11 (frontend)
+- Frontend dùng **React + Vite + TypeScript + Tailwind** (không dùng Next.js, xem `docs/prd.md` §8). Nền đã làm xong (đang chờ review ở PR #9, #10): khung dự án, API client, đăng nhập, phiên, chặn trang theo vai trò, chế độ mock (xem `frontend/README.md`).
+- Thêm việc T-036 (nền frontend, M1, đã làm xong, chờ review) và T-037..T-039 (các màn còn thiếu); chia các màn S0–S7 theo người ở mục "Phân công màn hình frontend".
+- Màn Đăng nhập (S0) thêm vào `docs/ui-flow.md`.
 
 ## Thay đổi so với v0.3
 - Bỏ toàn bộ việc của pack UBND xã (X-01..X-07). Việc cũ của M4 (pack Xã) chuyển thành: compute tools, dữ liệu eval, config pack doanh nghiệp, màn hình HITL, deploy/CI.
-- Lead (M1) không còn kiêm HITL UI và deploy/CI nữa, để dành thời gian cho lõi backend, điều phối và báo cáo mentor.
+- Lead (M1) không còn kiêm HITL UI và deploy/CI nữa, để dành thời gian cho lõi backend, điều phối và báo cáo mentor. Riêng nền frontend (T-036) do Lead làm trước để mọi người dùng chung API client và đăng nhập.
 - Thêm các việc Gate 1 mà backlog cũ thiếu: đưa brief/PRD/ui-flow vào repo qua PR, nhánh `develop`, hook AI log, review chéo PR (G2 cần ≥ 10 PR đã merge).
 
 ## Vai trò
 | Vai | Người | Vertical chính (BE → UI) | Trách nhiệm chung |
 |---|---|---|---|
-| M1 — Lead | Vũ Văn Trường | Lõi: state machine duyệt đa cấp, audit, RBAC, `tenant_id`, thông báo in-app | Điều phối, báo cáo mentor, gặp đối tác, review PR của M4 |
-| M2 | Vũ Xuân Trường | AI layer: intake, Policy RAG + citation verifier, guardrail, chat UI | Eval harness, KPI, chi phí LLM; review PR của M1 |
-| M3 | Lê Huy Anh | Pack Trường: S-01..S-04, S-06 (+ S-08 mức P1), UI giáo vụ + impact view, wireframe | Dẫn research ở trường; review PR của M4 |
-| M4 | Nguyễn Tấn Dũng | Compute tools (C-03, C-04, lịch nghỉ lễ), C-15 cấu hình, dữ liệu T2, màn hình HITL, deploy/CI, config pack DN | Desk research, user testing; review PR của M2 |
+| M1 — Lead | Vũ Văn Trường | Lõi: state machine duyệt đa cấp, audit, RBAC, `tenant_id`, thông báo in-app; nền frontend (API client, đăng nhập, phân quyền trang, mock) | Điều phối, báo cáo mentor, gặp đối tác, review PR của M4 |
+| M2 | Vũ Xuân Trường | AI layer: intake, Policy RAG + citation verifier, guardrail, chat UI (S1) + trạng thái xử lý/lỗi (S4, S5) | Eval harness, KPI, chi phí LLM; review PR của M1 |
+| M3 | Lê Huy Anh | Pack Trường: S-01..S-04, S-06 (+ S-08 mức P1), UI giáo vụ (S2) + impact view + phản hồi dạy thay (S7) + trạng thái rỗng (S6), wireframe | Dẫn research ở trường; review PR của M4 |
+| M4 | Nguyễn Tấn Dũng | Compute tools (C-03, C-04, lịch nghỉ lễ), C-15 cấu hình, dữ liệu T2, màn hình HITL (S3), khung giao diện chung + thông báo in-app, deploy/CI, config pack DN | Desk research, user testing; review PR của M2 |
 
 Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần ≥ 1 người khác review.
 
@@ -55,11 +60,31 @@ Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần �
 | T-033 | Điều phối: standup tổng hợp, báo cáo tuần cho mentor | W1–W6 | P0 | 12 | – | – | – | 2 giờ/tuần |
 | T-034 | Review chéo PR (mục tiêu ≥ 10 PR merged trước G2) | W1–W6 | P0 | 6 | 6 | 6 | 6 | Bắt buộc ≥ 1 reviewer |
 | T-035 | S-08 (P1): điều chỉnh TKB khi phát sinh (GĐ1); lập TKB cả kỳ (GĐ2, nếu GĐ1 xong sớm) | S3–S4 · W5–W6 | P1 | – | 6 | 14 | 8 | Chỉ bắt đầu nếu G2 đúng tiến độ; GĐ2 cắt đầu tiên nếu trễ |
-| | **Tổng giờ việc** | | | **128** | **124** | **134** | **136** | |
+| T-036 | Nền frontend: khung React + Vite, API client, đăng nhập (S0), phiên, chặn trang theo vai trò, chế độ mock | S2 · W3 | P0 | 12 | – | – | – | Xong về code, đang chờ review (PR #9, #10); các màn nghiệp vụ dùng lại |
+| T-037 | Màn trạng thái đang xử lý (S4) + lỗi / không trả lời được (S5) | S2 · W3 | P0 | – | 6 | – | – | Ngoài T-015 (S1 đã tính trong T-015) |
+| T-038 | Màn phản hồi đề nghị dạy thay (S7) + trạng thái rỗng (S6) | S3 · W4 | P0 | – | – | 6 | – | UI của S-06; S2 đã tính trong T-024 |
+| T-039 | Khung giao diện chung (component dùng lại, hộp thoại xác nhận) + trung tâm thông báo in-app | S2–S3 · W3–W4 | P0 | – | – | – | 10 | Phụ thuộc API thông báo (Lead bổ sung nếu kịp); S3 đã tính trong T-017 |
+| | **Tổng giờ việc** | | | **140** | **130** | **140** | **146** | |
+
+## Phân công màn hình frontend
+Màn hình lấy từ `docs/ui-flow.md`. API là các endpoint trong `docs/api-contract.md`; làm khi backend chưa sẵn sàng thì dùng `npm run dev:mock`.
+
+| Màn | Người dùng | Người làm | Task | API chính |
+|---|---|---|---|---|
+| S0 Đăng nhập | Tất cả | M1 | T-036 | `POST /auth/login`, `GET /me` |
+| S1 Chat tạo đơn nghỉ | Giáo viên | M2 | T-015 | `POST /chat`, `POST /cases`, `POST /cases/{id}/submit` |
+| S2 Bảng điều phối dạy thay | Giáo vụ | M3 | T-024 | `GET /cases`, `GET /cases/{id}/substitutes`, `POST /cases/{id}/assignment` |
+| S3 Xác nhận / duyệt (HITL) | Tổ trưởng, hiệu trưởng | M4 | T-017 | `GET /cases/{id}`, `POST /cases/{id}/decision` |
+| S4 Đang xử lý, S5 Lỗi | Tất cả | M2 | T-037 | polling `GET /cases/{id}`, lỗi chuẩn `{"error": {...}}` |
+| S6 Trạng thái rỗng | Tất cả | M3 | T-038 | – |
+| S7 Phản hồi đề nghị dạy thay | Giáo viên được đề xuất | M3 | T-038 | `POST /cases/{id}/substitute-response` |
+| Thông báo in-app, khung chung | Tất cả | M4 | T-039 | `GET /notifications` (chưa có) |
+
+Quy ước: mỗi màn một PR nhỏ, review chéo M1↔M2 và M3↔M4 như trên; không commit `.env`; thêm trang mới thì khai báo ở `frontend/src/auth/access.ts`.
 
 ## Ghi chú
-- Mỗi người cam kết 40 giờ/tuần × 6 tuần = 240 giờ. Bảng chỉ tính các việc đã liệt kê (~124–136 giờ/người); phần còn lại là dự phòng cho debug, làm lại, họp, học công cụ và tích hợp. Nếu một người sớm hết việc, kéo từ backlog (S-05, C-10, C-12, C-14, C-16).
-- Cân bằng đã kiểm tra: chênh lệch giữa người nhiều nhất và ít nhất khoảng 12 giờ.
+- Mỗi người cam kết 40 giờ/tuần × 6 tuần = 240 giờ. Bảng chỉ tính các việc đã liệt kê (~130–146 giờ/người); phần còn lại là dự phòng cho debug, làm lại, họp, học công cụ và tích hợp. Nếu một người sớm hết việc, kéo từ backlog (S-05, C-10, C-12, C-14, C-16).
+- Cân bằng đã kiểm tra: chênh lệch giữa người nhiều nhất và ít nhất khoảng 16 giờ (M4 cao nhất; nếu quá tải, chuyển trung tâm thông báo trong T-039 sang M2).
 - Thứ tự cắt nếu G1 trễ (> 2 tuần): **bỏ S-08 (P1) trước**, rồi S-06 → gộp HITL còn 1 cấp → thu hẹp S-04.
 - S-08 (T-035) chỉ bắt đầu sau cổng G2 nếu đúng tiến độ; làm 2 giai đoạn: GĐ1 điều chỉnh khi phát sinh, GĐ2 lập TKB cả kỳ chỉ khi GĐ1 xong sớm.
 - Tên M2–M4 sẽ điền khi nhóm xác nhận.

@@ -1,12 +1,13 @@
 # UI Flow & Wireframe — Trợ lý điều phối vắng mặt & dạy thay
 
-**Đội:** P-069   **Ngày:** 15/11/2026   **Trạng thái:** DRAFT (wireframe dạng ASCII; bản Figma/Excalidraw sẽ bổ sung ở W2)
+**Đội:** P-069   **Ngày:** 15/11/2026 (cập nhật 17/11/2026: thêm S0)   **Trạng thái:** DRAFT (wireframe dạng ASCII; bản Figma/Excalidraw sẽ bổ sung ở W2)
 
 Hai vai trò chính: **Giáo viên** (người xin nghỉ / dạy thay) và **Giáo vụ**. Người duyệt (Tổ trưởng, Hiệu trưởng) dùng màn hình S3.
 
 ## Danh sách màn hình
 | # | Màn hình | Vai trò | Ghi chú |
 |---|---|---|---|
+| S0 | Đăng nhập | Tất cả | Vào ứng dụng; sau đó điều hướng theo vai trò |
 | S1 | Chat tạo đơn nghỉ | Giáo viên | Màn hình chính vai trò 1 |
 | S2 | Bảng điều phối dạy thay | Giáo vụ | Màn hình chính vai trò 2 |
 | S3 | Xác nhận / duyệt (HITL) | Tổ trưởng, Hiệu trưởng, Giáo viên (gửi đơn) | Hành động rủi ro |
@@ -18,7 +19,7 @@ Hai vai trò chính: **Giáo viên** (người xin nghỉ / dạy thay) và **Gi
 ## UI Flow
 ```mermaid
 flowchart LR
-    A[Đăng nhập] --> B{Vai trò?}
+    A[S0 Đăng nhập] --> B{Vai trò?}
     B -->|Giáo viên| C[S1 Chat tạo đơn]
     B -->|Giáo vụ| D[S2 Bảng điều phối]
     B -->|Tổ trưởng / Hiệu trưởng| H0[Danh sách chờ duyệt]
@@ -46,6 +47,20 @@ flowchart LR
 ```
 
 ## Wireframe
+
+### S0 — Đăng nhập
+```
++------------------------------------------------------+
+| Trường Mậu Lâm — Trợ lý điều phối vắng mặt           |
+|------------------------------------------------------|
+| Email    [ ________________________ ]                |
+| Mật khẩu [ ________________________ ]                |
+| [Đăng nhập]                                          |
+| Sai thông tin: "Email hoặc mật khẩu không đúng"      |
+| (không nói rõ sai email hay mật khẩu)                |
++------------------------------------------------------+
+```
+Sau khi đăng nhập, điều hướng theo vai trò (giáo viên vào S1, giáo vụ vào S2, tổ trưởng và hiệu trưởng vào danh sách chờ duyệt). Khi phiên hết hạn hoặc tải lại trang (F5, MVP chưa lưu phiên bền vững), người dùng quay về S0.
 
 ### S1 — Chat tạo đơn nghỉ (Giáo viên)
 ```
@@ -141,6 +156,7 @@ flowchart LR
 ```
 
 ## Ghi chú thiết kế
+- S0 dùng chung cho mọi vai trò; trang nào người dùng được vào do bảng trang theo vai trò quyết định (`frontend/src/auth/access.ts`), không viết cứng trong từng màn.
 - S3 phục vụ cả hai điểm xác nhận: gửi đơn (giáo viên) và duyệt (tổ trưởng, hiệu trưởng).
 - Mọi màn hình kết quả hiển thị câu "đề xuất, cần người duyệt" và nêu giới hạn.
 - S-08 (P1, điều chỉnh TKB khi phát sinh và lập TKB cả kỳ nếu còn thời gian) cần thêm màn hình cho giáo vụ; sẽ vẽ sau cổng G2 nếu S-08 được bắt đầu.
