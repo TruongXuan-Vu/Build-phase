@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.routes import router
 from src.config import get_settings
+from src.core.errors import register_error_handlers
 
 
 @asynccontextmanager
@@ -31,6 +32,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+register_error_handlers(app)
 app.include_router(router, prefix="/api/v1")
 
 

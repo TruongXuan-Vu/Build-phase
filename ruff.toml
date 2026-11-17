@@ -8,3 +8,7 @@ ignore = ["E501"]
 [format]
 quote-style = "double"
 indent-style = "space"
+
+[lint.per-file-ignores]
+# Tên lớp lỗi khớp `code` trong docs/api-contract.md (VersionConflict, NotFound...)
+"src/core/errors.py" = ["N818"]
