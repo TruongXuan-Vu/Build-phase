@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.auth import router as auth_router
+from src.api.delegations import router as delegations_router
 from src.api.routes import router
 from src.config import get_settings
 from src.core.errors import register_error_handlers
@@ -35,6 +36,7 @@ app.add_middleware(
 
 register_error_handlers(app)
 app.include_router(auth_router, prefix="/api/v1")
+app.include_router(delegations_router, prefix="/api/v1")
 app.include_router(router, prefix="/api/v1")
 
 

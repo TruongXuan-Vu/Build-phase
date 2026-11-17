@@ -1,10 +1,10 @@
-"""Model DB: User, AuditLog (docs/ontology.md). Các bảng khác thêm ở các nhánh sau."""
+"""Model DB: Campus, User, Delegation, AuditLog (docs/ontology.md). Các bảng khác thêm ở các nhánh sau."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, BigInteger, DateTime, Integer, String, event
+from sqlalchemy import JSON, BigInteger, Date, DateTime, ForeignKey, Integer, String, event
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.db.base import Base
@@ -12,6 +12,16 @@ from src.db.base import Base
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+class Campus(Base):
+    """Cơ sở của trường (Quy trình v2): đơn được định tuyến duyệt theo cơ sở của người tạo."""
+
+    __tablename__ = "campuses"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    name: Mapped[str] = mapped_column(String(200))
 
 
 class User(Base):
@@ -35,9 +45,27 @@ class User(Base):
     # Tổ chuyên môn (ontology: Teacher.department). Tổ trưởng chỉ thấy/duyệt đơn cùng tổ.
     department: Mapped[str | None] = mapped_column(String(64))
     # Cơ sở làm việc; đơn của người này mang campus_id này. Hiệu trưởng thường để trống (cấp trường).
-    # Chưa có FK vì bảng `campuses` thêm ở nhánh campuses-delegations (migration thêm khóa ngoại ở đó).
-    campus_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    campus_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("campuses.id"), index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+
+
+class Delegation(Base):
+    """Ủy quyền duyệt đơn: hiệu trưởng ủy cho một thành viên BGH, theo cơ sở, trong một khoảng ngày.
+
+    Hiệu lực khi `revoked_at` trống và valid_from <= hôm nay <= valid_to (tính cả hai đầu).
+    Thu hồi bằng cách đặt `revoked_at` (không xóa dòng, để còn dấu vết).
+    """
+
+    __tablename__ = "delegations"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    principal_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
+    delegate_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), index=True)
+    campus_id: Mapped[str] = mapped_column(String(64), ForeignKey("campuses.id"), index=True)
+    valid_from: Mapped[date] = mapped_column(Date)
+    valid_to: Mapped[date] = mapped_column(Date)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AuditLog(Base):
