@@ -1,11 +1,11 @@
-"""Luồng gửi -> duyệt một bước qua HTTP (Quy trình v2): duyệt, ủy quyền, sửa lại, từ chối, hủy."""
+"""Luồng đầu đến cuối qua HTTP (Quy trình v2): gửi -> duyệt một bước -> bố trí -> hoàn thành / xin miễn / dạy bù."""
 
 from tests.test_cases.conftest import FRI, TUE
 
 API = "/api/v1/cases"
 
 
-async def test_happy_path_teacher_submits_and_principal_approves_in_one_step(flow, new_case):
+async def test_happy_path_principal_approves_dept_head_assigns_substitute_reports_done(flow, new_case):
     case = await new_case(date_to=FRI)  # số ngày không ảnh hưởng đường đi
     assert (case["state"], case["version"], case["campus_id"]) == ("draft", 1, "campus-a")
 
@@ -13,6 +13,12 @@ async def test_happy_path_teacher_submits_and_principal_approves_in_one_step(flo
     assert (case["state"], case["version"]) == ("awaiting_approval", 2)
     case = await flow.decide(case, "u-principal", note="Đồng ý")
     assert (case["state"], case["version"]) == ("awaiting_substitute", 3)  # MỘT bước duyệt là đủ
+    case = await flow.assign(case, "u-teacher2", "u-head")  # tổ trưởng cùng tổ bố trí
+    assert (case["state"], case["version"]) == ("substitute_assigned", 4)
+    assert [(s["teacher_id"], s["status"]) for s in case["substitutes"]] == [("u-teacher2", "assigned")]
+    case = await flow.done(case, "u-teacher2")  # người thay báo hoàn thành
+    assert (case["state"], case["version"]) == ("completed", 5)
+    assert [s["status"] for s in case["substitutes"]] == ["done"]
 
     detail = await flow.get(case)
     assert [(s["level"], s["approver_id"], s["decision"], s["note"]) for s in detail["approval_steps"]] == [
@@ -23,9 +29,17 @@ async def test_happy_path_teacher_submits_and_principal_approves_in_one_step(flo
         ("case.create", "u-teacher"),
         ("case.submit", "u-teacher"),
         ("case.approve", "u-principal"),
+        ("case.assign", "u-head"),
+        ("case.report_done", "u-teacher2"),
     ]
-    assert [a["tool_result"]["to"] for a in trail] == ["draft", "awaiting_approval", "awaiting_substitute"]
-    assert [a["tool_result"]["version"] for a in trail] == [1, 2, 3]  # mỗi lần ghi đúng một dòng audit
+    assert [a["tool_result"]["to"] for a in trail] == [
+        "draft",
+        "awaiting_approval",
+        "awaiting_substitute",
+        "substitute_assigned",
+        "completed",
+    ]
+    assert [a["tool_result"]["version"] for a in trail] == [1, 2, 3, 4, 5]  # mỗi lần ghi đúng một dòng audit
 
 
 async def test_urgent_flag_does_not_change_the_flow(flow, new_case):
@@ -208,6 +222,8 @@ async def test_cancel_before_approval_but_not_after(flow, new_case):
     await flow.decide(case, "u-principal", expect=409)
     approved = await flow.to_awaiting_substitute()
     await flow.cancel(approved, expect=409)  # hủy ca đã duyệt cần cả hai bên, chưa hỗ trợ
+    assigned = await flow.to_substitute_assigned()
+    await flow.cancel(assigned, expect=409)
 
 
 async def test_other_tenant_cannot_touch_a_case_at_all(client, auth, flow, new_case):
@@ -221,3 +237,66 @@ async def test_other_tenant_cannot_touch_a_case_at_all(client, auth, flow, new_c
         assert r.status_code == 404
     assert (await client.get(API, headers=other)).json() == []
     assert (await flow.get(case))["state"] == "awaiting_approval"
+
+
+# ---------- xin miễn: ba hướng xử lý ----------
+
+
+async def test_exemption_keep_the_assignment(flow):
+    case = await flow.to_substitute_assigned()
+    case = await flow.exempt(case, "u-teacher2", reason="Trùng lịch họp phụ huynh")
+    assert case["state"] == "exemption_requested"
+    assert case["substitutes"][0]["status"] == "exemption_requested"
+    assert case["substitutes"][0]["exemption_reason"] == "Trùng lịch họp phụ huynh"
+    case = await flow.resolve(case, "u-head", "keep", note="Không có người khác")
+    assert case["state"] == "substitute_assigned"
+    assert [(s["teacher_id"], s["status"]) for s in case["substitutes"]] == [("u-teacher2", "assigned")]
+    case = await flow.done(case, "u-teacher2")
+    assert case["state"] == "completed"
+
+
+async def test_exemption_replace_with_another_teacher(flow):
+    case = await flow.to_substitute_assigned()
+    case = await flow.exempt(case, "u-teacher2")
+    case = await flow.resolve(case, "u-principal", "replace", teacher="u-teacher-van")
+    assert case["state"] == "substitute_assigned"
+    assert [(s["teacher_id"], s["status"]) for s in case["substitutes"]] == [
+        ("u-teacher2", "released"),
+        ("u-teacher-van", "assigned"),
+    ]
+    await flow.done(case, "u-teacher2", expect=403)  # người cũ không còn là người được bố trí
+    assert (await flow.done(case, "u-teacher-van"))["state"] == "completed"
+
+
+async def test_exemption_resolved_by_scheduling_a_makeup(flow, grant):
+    grant("u-bgh-a", "campus-a")
+    case = await flow.to_substitute_assigned()
+    case = await flow.exempt(case, "u-teacher2")
+    case = await flow.resolve(case, "u-bgh-a", "makeup")  # BGH được ủy quyền xử lý
+    assert case["state"] == "makeup_pending"
+    assert [s["status"] for s in case["substitutes"]] == ["released"]
+    resolve = next(a for a in await flow.audit(case) if a["action"] == "case.resolve_exemption")
+    assert resolve["tool_result"]["option"] == "makeup" and resolve["tool_result"]["acting_for"] == "u-principal"
+
+
+async def test_no_substitute_found_goes_to_makeup_pending_then_completed(flow):
+    case = await flow.to_awaiting_substitute()
+    case = await flow.makeup(case, "u-head", note="Dạy bù thứ Bảy")
+    assert case["state"] == "makeup_pending"
+    await flow.done(case, "u-teacher", expect=403)  # chính người xin nghỉ không tự xác nhận
+    await flow.done(case, "u-teacher2", expect=404)  # giáo viên không liên quan không thấy ca
+    case = await flow.done(case, "u-head")  # người điều phối xác nhận đã dạy bù
+    assert case["state"] == "completed"
+    assert [a["action"] for a in await flow.audit(case)][-2:] == ["case.schedule_makeup", "case.report_done"]
+
+
+async def test_substitute_cannot_decline_there_is_no_such_endpoint(client, auth, flow):
+    case = await flow.to_substitute_assigned()
+    for path in ("substitute-response", "decline", "reject"):
+        r = await client.post(
+            f"{API}/{case['id']}/{path}",
+            json={"action": "decline", "version": case["version"]},
+            headers=auth("u-teacher2"),
+        )
+        assert r.status_code in (404, 405)
+    assert (await flow.get(case))["state"] == "substitute_assigned"

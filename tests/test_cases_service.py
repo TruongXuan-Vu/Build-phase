@@ -176,11 +176,13 @@ def test_full_flow_one_audit_row_per_version_and_approval_step(session):
     c = draft(session)
     svc.submit(session, TEACHER, c.id, 1)
     svc.decide(session, PRINCIPAL, c.id, action="approve", version=2, note="OK")
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    svc.report_done(session, TEACHER2, c.id, version=4)
     session.commit()
-    assert (c.state, c.version) == ("awaiting_substitute", 3)
+    assert (c.state, c.version) == ("completed", 5)
     rows = svc.audit_trail(session, PRINCIPAL, c.id)
-    assert [r.action for r in rows] == ["case.create", "case.submit", "case.approve"]
-    assert [r.tool_result["version"] for r in rows] == [1, 2, 3] and len(rows) == c.version
+    assert [r.action for r in rows] == ["case.create", "case.submit", "case.approve", "case.assign", "case.report_done"]
+    assert [r.tool_result["version"] for r in rows] == [1, 2, 3, 4, 5] and len(rows) == c.version
     assert all(r.actor_id for r in rows)
     [step] = svc.list_steps(session, c)
     assert (step.level, step.approver_id, step.decision, step.note) == (1, "u-principal", "approve", "OK")
@@ -377,3 +379,51 @@ def test_list_filters_by_state_and_dates(session):
 
 
 # ---------- bố trí, xin miễn, dạy bù ở tầng service ----------
+
+
+def test_assign_exemption_resolution_and_audit_details(session):
+    c = awaiting_substitute(session)
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    svc.request_exemption(session, TEACHER2, c.id, reason="Họp phụ huynh", version=4)
+    svc.resolve_exemption(
+        session, PRINCIPAL, c.id, option="replace", teacher_id="u-teacher-van", version=5, note="Đổi người"
+    )
+    session.commit()
+    assert (c.state, c.version) == ("substitute_assigned", 6)
+    proposals = svc.list_substitutes(session, PRINCIPAL, c.id)
+    assert [(p.teacher_id, p.status, p.exemption_reason) for p in proposals] == [
+        ("u-teacher2", "released", "Họp phụ huynh"),
+        ("u-teacher-van", "assigned", None),
+    ]
+    rows = svc.audit_trail(session, PRINCIPAL, c.id)
+    assert [r.action for r in rows][-3:] == ["case.assign", "case.request_exemption", "case.resolve_exemption"]
+    resolve = rows[-1].tool_result
+    assert (resolve["option"], resolve["teacher_id"], resolve["note"]) == ("replace", "u-teacher-van", "Đổi người")
+    assert rows[-2].tool_result["reason"] == "Họp phụ huynh"
+
+
+def test_replace_must_pick_a_different_valid_teacher(session):
+    c = awaiting_substitute(session)
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    svc.request_exemption(session, TEACHER2, c.id, reason="x", version=4)
+    before = counts(session, c)
+    for bad in ("u-teacher2", "u-principal", "u-teacher", "u-nobody"):
+        with pytest.raises(ValidationFailed) as e:
+            svc.resolve_exemption(session, HEAD, c.id, option="replace", teacher_id=bad, version=5)
+        assert e.value.fields == ["teacher_id"]
+    with pytest.raises(ValidationFailed):
+        svc.resolve_exemption(session, HEAD, c.id, option="replace", version=5)
+    assert counts(session, c) == before and c.state == "exemption_requested"
+
+
+def test_makeup_audit_has_the_makeup_date(session):
+    c = awaiting_substitute(session)
+    svc.schedule_makeup(session, HEAD, c.id, version=3, note="Dạy bù", makeup_date=date(2026, 12, 5))
+    last = svc.audit_trail(session, HEAD, c.id)[-1]
+    assert (c.state, last.action, last.tool_result["makeup_date"]) == (
+        "makeup_pending",
+        "case.schedule_makeup",
+        "2026-12-05",
+    )
+    svc.report_done(session, HEAD, c.id, version=4)
+    assert c.state == "completed"

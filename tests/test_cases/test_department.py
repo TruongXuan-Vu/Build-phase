@@ -60,6 +60,15 @@ async def test_bgh_loses_view_when_delegation_is_revoked_or_expired(client, auth
     assert (await client.get(f"{API}/{a['id']}", headers=auth("u-bgh-a2"))).status_code == 404
 
 
+async def test_assigned_substitute_sees_the_case_others_do_not(client, auth, flow):
+    case = await flow.to_awaiting_substitute()
+    assert (await client.get(API, headers=auth("u-teacher2"))).json() == []
+    await flow.assign(case, "u-teacher2", "u-head")
+    assert ids(await client.get(API, headers=auth("u-teacher2"))) == {case["id"]}
+    assert (await client.get(f"{API}/{case['id']}", headers=auth("u-teacher2"))).status_code == 200
+    assert (await client.get(API, headers=auth("u-teacher-van"))).json() == []
+
+
 async def test_me_returns_department_and_campus(client, auth):
     r = await client.get("/api/v1/me", headers=auth("u-head"))
     assert (r.json()["role"], r.json()["department"], r.json()["campus_id"]) == ("dept_head", "Toán", "campus-a")

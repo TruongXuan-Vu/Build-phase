@@ -166,6 +166,22 @@ class Flow:
     async def decide(self, case, who, action="approve", note=None, expect=200, version=None):
         return await self._post(case, "/decision", who, {"action": action, "note": note}, expect, version)
 
+    async def assign(self, case, teacher="u-teacher2", who="u-head", expect=200, version=None):
+        return await self._post(case, "/assignment", who, {"teacher_id": teacher}, expect, version)
+
+    async def done(self, case, who, expect=200, version=None):
+        return await self._post(case, "/report-done", who, {}, expect, version)
+
+    async def exempt(self, case, who, reason="Có việc gia đình đột xuất", expect=200, version=None):
+        return await self._post(case, "/exemption", who, {"reason": reason}, expect, version)
+
+    async def resolve(self, case, who, option, teacher=None, note=None, expect=200, version=None):
+        body = {"option": option, "teacher_id": teacher, "note": note}
+        return await self._post(case, "/exemption/resolve", who, body, expect, version)
+
+    async def makeup(self, case, who="u-head", note=None, expect=200, version=None):
+        return await self._post(case, "/makeup", who, {"note": note}, expect, version)
+
     async def patch(self, case, who="u-teacher", expect=200, **fields):
         r = await self.c.patch(
             f"{self.API}/{case['id']}", json={"version": case["version"], **fields}, headers=self.auth(who)
@@ -190,6 +206,10 @@ class Flow:
         case = await self._create(owner, **create)
         case = await self.submit(case, owner)
         return await self.decide(case, approver)
+
+    async def to_substitute_assigned(self, owner="u-teacher", substitute="u-teacher2", coordinator="u-head", **create):
+        case = await self.to_awaiting_substitute(owner, **create)
+        return await self.assign(case, substitute, coordinator)
 
     async def _create(self, owner, date_from=MON, date_to=TUE, urgent=False):
         body = {
