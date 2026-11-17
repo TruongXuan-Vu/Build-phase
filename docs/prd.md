@@ -102,7 +102,7 @@ Chỉ dùng dữ liệu **công khai, mô phỏng hoặc ẩn danh**.
 Bộ test: ~60 ca có nhãn (40 Trường + 20 BO-07). Báo cáo ghi rõ T1/T2/T3 và không tuyên bố triển khai thực tế.
 
 ## 8. Tech stack (dự kiến)
-- **Backend:** Python 3.12, FastAPI, LangGraph. **Frontend:** Next.js + Tailwind.
+- **Backend:** Python 3.12, FastAPI, LangGraph. **Frontend:** React + Vite (TypeScript) + Tailwind, ứng dụng một trang (SPA) sau đăng nhập; không dùng Next.js vì backend là FastAPI riêng và không cần SSR/SEO.
 - **LLM:** Mistral (chính), Gemini (dự phòng + judge), Groq (demo). **Pin tên model cụ thể ở W1**, không dùng alias `-latest`.
 - **RAG:** PostgreSQL + pgvector (Supabase); embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều), chốt trước khi tạo bảng.
 - **Khác:** Redis, Langfuse, RAGAS. **Deploy:** Render (BE) + Vercel (FE). **Auth:** JWT + RBAC.
