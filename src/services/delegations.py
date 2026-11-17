@@ -31,7 +31,13 @@ def is_effective(d: Delegation, today: date | None = None) -> bool:
 
 
 def delegated_campuses(session: Session, user_id: str, tenant_id: str, today: date | None = None) -> dict[str, str]:
-    """{campus_id: principal_id} của các ủy quyền đang hiệu lực mà `user_id` đang giữ."""
+    """{campus_id: principal_id} của các ủy quyền đang hiệu lực mà `user_id` đang giữ.
+
+    Chỉ ủy quyền hiệu lực hôm nay mới vào kết quả (đã hết hạn hoặc bị thu hồi thì không, nên không chặn ủy quyền mới).
+    Nhiều ủy quyền hiệu lực chồng nhau cho cùng một cơ sở là hợp lệ: chỉ cần một cái là duyệt được; `principal_id`
+    trả về (dùng cho `acting_for` trong audit) là của ủy quyền bắt đầu sớm nhất, trùng ngày bắt đầu thì theo `id`,
+    để kết quả luôn xác định. Quy tắc này do code quy định; tài liệu chỉ nêu hiệu lực (docs/api-contract.md).
+    """
     today = today or clock.today()
     rows = session.scalars(
         select(Delegation)
@@ -46,7 +52,7 @@ def delegated_campuses(session: Session, user_id: str, tenant_id: str, today: da
     )
     out: dict[str, str] = {}
     for d in rows:
-        out.setdefault(d.campus_id, d.principal_id)  # nhiều ủy quyền cùng cơ sở: lấy cái bắt đầu sớm nhất
+        out.setdefault(d.campus_id, d.principal_id)  # đã sắp theo (valid_from, id): lấy cái đầu tiên
     return out
 
 
