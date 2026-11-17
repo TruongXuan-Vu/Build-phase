@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession, getToken } from '../lib/session.ts'
-import { DEPT_HEAD, TEACHER, errRes, jsonRes, loginRoutes, renderApp, stubBackend } from '../test/helpers.tsx'
+import { DEPT_HEAD, PRINCIPAL, TEACHER, errRes, jsonRes, loginRoutes, renderApp, stubBackend } from '../test/helpers.tsx'
 
 async function fillAndSubmit(email: string, password: string) {
   const user = userEvent.setup()
@@ -68,11 +68,30 @@ describe('Màn Đăng nhập (S0)', () => {
   })
 
   it('đang vào trang bị chặn thì sau khi đăng nhập quay lại đúng trang đó', async () => {
-    stubBackend(loginRoutes(DEPT_HEAD))
+    stubBackend(loginRoutes(PRINCIPAL))
     renderApp('/approvals')
     expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument()
-    await fillAndSubmit('dept_head@demo.vn', 'pw')
+    await fillAndSubmit('principal@demo.vn', 'pw')
     expect(await screen.findByRole('heading', { name: 'Duyệt đơn' })).toBeInTheDocument()
+  })
+
+  it('tổ trưởng đăng nhập vào trang duyệt thì bị 403 (tổ trưởng không duyệt), còn trang điều phối thì vào được', async () => {
+    stubBackend(loginRoutes(DEPT_HEAD))
+    renderApp('/approvals')
+    await fillAndSubmit('dept_head@demo.vn', 'pw')
+    expect(await screen.findByRole('alert')).toHaveTextContent('403')
+    const nav = within(screen.getByRole('navigation'))
+    expect(nav.queryByRole('link', { name: 'Duyệt đơn' })).not.toBeInTheDocument()
+    await userEvent.setup().click(nav.getByRole('link', { name: 'Điều phối dạy thay' }))
+    expect(await screen.findByRole('heading', { name: 'Điều phối dạy thay' })).toBeInTheDocument()
+  })
+
+  it('hiệu trưởng không có trang tạo đơn (xin nghỉ ngoài hệ thống)', async () => {
+    stubBackend(loginRoutes(PRINCIPAL))
+    renderApp('/login')
+    await fillAndSubmit('principal@demo.vn', 'pw')
+    await screen.findByTestId('current-user')
+    expect(within(screen.getByRole('navigation')).queryByRole('link', { name: 'Đơn của tôi' })).not.toBeInTheDocument()
   })
 
   it('đăng xuất xóa phiên và về màn Đăng nhập', async () => {

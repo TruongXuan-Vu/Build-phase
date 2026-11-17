@@ -11,11 +11,22 @@ function RolePage({ title, hint, children }: { title: string; hint: string; chil
   )
 }
 
-// Trang giữ chỗ cho từng vai trò: chỉ để thấy guard hoạt động. Màn nghiệp vụ thật làm ở các PR sau.
+// Trang giữ chỗ cho từng vai trò (Quy trình v2): chỉ để thấy guard hoạt động. Màn nghiệp vụ thật làm ở các PR sau.
 
 export function MyCasesPage() {
   return (
-    <RolePage title="Đơn của tôi" hint="Giữ chỗ: tạo đơn, sửa và gửi duyệt sẽ làm ở PR sau.">
+    <RolePage title="Đơn của tôi" hint="Giữ chỗ (S1): tạo, sửa và gửi duyệt sẽ làm ở PR sau. Giáo viên, tổ trưởng, BGH gửi đơn như nhau.">
+      <CaseList />
+    </RolePage>
+  )
+}
+
+export function DutiesPage() {
+  return (
+    <RolePage
+      title="Việc dạy thay của tôi"
+      hint="Giữ chỗ (S7): báo hoàn thành hoặc xin miễn kèm lý do sẽ làm ở PR sau. Người thay không được từ chối tùy ý."
+    >
       <CaseList />
     </RolePage>
   )
@@ -23,17 +34,32 @@ export function MyCasesPage() {
 
 export function ApprovalsPage() {
   return (
-    <RolePage title="Duyệt đơn" hint="Giữ chỗ: duyệt, từ chối, yêu cầu sửa sẽ làm ở PR sau. Tổ trưởng chỉ thấy đơn cùng tổ.">
+    <RolePage
+      title="Duyệt đơn"
+      hint="Giữ chỗ (S3): duyệt một bước, từ chối, yêu cầu sửa sẽ làm ở PR sau. Hiệu trưởng thấy mọi cơ sở; BGH chỉ thấy cơ sở được ủy quyền."
+    >
+      <CaseList state="awaiting_approval" />
+    </RolePage>
+  )
+}
+
+export function CoordinationPage() {
+  return (
+    <RolePage
+      title="Điều phối dạy thay"
+      hint="Giữ chỗ (S2): bố trí người thay, xử lý xin miễn, xếp dạy bù sẽ làm ở PR sau. Tổ trưởng chỉ thấy đơn cùng tổ."
+    >
       <CaseList />
     </RolePage>
   )
 }
 
-export function RegistrarPage() {
+export function DelegationsPage() {
   return (
-    <RolePage title="Giáo vụ" hint="Giữ chỗ: chốt người dạy thay sẽ làm ở PR sau.">
-      <CaseList />
-    </RolePage>
+    <RolePage
+      title="Ủy quyền duyệt"
+      hint="Giữ chỗ (S8): hiệu trưởng tạo, xem, thu hồi ủy quyền theo cơ sở sẽ làm ở PR sau; BGH chỉ xem ủy quyền của mình."
+    />
   )
 }
 

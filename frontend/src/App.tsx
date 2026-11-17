@@ -6,14 +6,23 @@ import Layout from './components/Layout.tsx'
 import HomePage from './pages/HomePage.tsx'
 import LoginPage from './pages/LoginPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
-import { AdminPage, ApprovalsPage, MyCasesPage, RegistrarPage } from './pages/RolePages.tsx'
+import {
+  AdminPage,
+  ApprovalsPage,
+  CoordinationPage,
+  DelegationsPage,
+  DutiesPage,
+  MyCasesPage,
+} from './pages/RolePages.tsx'
 
 // Trang nào ai được vào khai báo ở auth/access.ts (PAGES); ở đây chỉ nối `key` với màn hình.
 const ELEMENTS: Record<string, ReactElement> = {
   home: <HomePage />,
   'my-cases': <MyCasesPage />,
+  duties: <DutiesPage />,
   approvals: <ApprovalsPage />,
-  registrar: <RegistrarPage />,
+  coordination: <CoordinationPage />,
+  delegations: <DelegationsPage />,
   admin: <AdminPage />,
 }
 

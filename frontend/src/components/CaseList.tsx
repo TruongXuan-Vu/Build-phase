@@ -3,14 +3,14 @@ import { ApiError, api } from '../lib/api.ts'
 import type { Case } from '../types/api.ts'
 
 /** Danh sách ca từ GET /cases (backend đã lọc theo tenant, vai trò và tổ). Placeholder để kiểm tra nối API. */
-export default function CaseList() {
+export default function CaseList({ state }: { state?: string }) {
   const [cases, setCases] = useState<Case[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     api
-      .listCases()
+      .listCases(state ? { state } : {})
       .then((rows) => {
         if (!cancelled) setCases(rows)
       })
@@ -20,7 +20,7 @@ export default function CaseList() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [state])
 
   if (error) return <p role="alert" className="text-red-600">{error}</p>
   if (cases === null) return <p className="text-slate-500">Đang tải...</p>
