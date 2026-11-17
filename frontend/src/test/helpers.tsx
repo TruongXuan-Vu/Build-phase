@@ -21,9 +21,20 @@ export const TEACHER: User = {
   role: 'teacher',
   teacher_id: 't-001',
   department: 'Toán',
+  campus_id: 'campus-a',
 }
 export const DEPT_HEAD: User = { ...TEACHER, id: 'u-dept-head', name: 'Tổ trưởng Toán', role: 'dept_head', teacher_id: null }
-export const ADMIN: User = { ...TEACHER, id: 'u-admin', name: 'Admin', role: 'admin', teacher_id: null, department: null }
+export const BGH: User = { ...TEACHER, id: 'u-bgh', name: 'BGH Cơ sở A', role: 'bgh', teacher_id: null, department: null }
+export const PRINCIPAL: User = {
+  ...TEACHER,
+  id: 'u-principal',
+  name: 'Hiệu trưởng Mẫu',
+  role: 'principal',
+  teacher_id: null,
+  department: null,
+  campus_id: null,
+}
+export const ADMIN: User = { ...TEACHER, id: 'u-admin', name: 'Admin', role: 'admin', teacher_id: null, department: null, campus_id: null }
 
 type Handler = (init: RequestInit | undefined) => Response | Promise<Response>
 

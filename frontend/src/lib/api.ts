@@ -8,10 +8,15 @@ import type {
   CaseListParams,
   CasePatch,
   DecisionRequest,
+  Delegation,
+  DelegationCreate,
+  ExemptionRequest,
   LoginResponse,
+  MakeupRequest,
+  ResolveExemptionRequest,
   SubstituteProposal,
-  SubstituteResponseRequest,
   User,
+  VersionRequest,
 } from '../types/api.ts'
 import { getApiUrl } from './config.ts'
 import { getToken, handleUnauthorized } from './session.ts'
@@ -124,10 +129,29 @@ export function createApi(deps: ApiDeps) {
 
     assign: (id: string, body: AssignmentRequest) =>
       request<CaseDetail>(`${caseUrl(id)}/assignment`, { method: 'POST', body }),
-    substituteResponse: (id: string, body: SubstituteResponseRequest) =>
-      request<CaseDetail>(`${caseUrl(id)}/substitute-response`, { method: 'POST', body }),
+    /** Người thay báo hoàn thành; hoặc người điều phối xác nhận đã dạy bù khi ca ở makeup_pending. */
+    reportDone: (id: string, body: VersionRequest) =>
+      request<CaseDetail>(`${caseUrl(id)}/report-done`, { method: 'POST', body }),
+    /** Người thay xin miễn/đổi kèm lý do chính đáng (người thay không được từ chối tùy ý). */
+    requestExemption: (id: string, body: ExemptionRequest) =>
+      request<CaseDetail>(`${caseUrl(id)}/exemption`, { method: 'POST', body }),
+    /** Người điều phối xử lý xin miễn: giữ phân công, đổi người hoặc xếp dạy bù. */
+    resolveExemption: (id: string, body: ResolveExemptionRequest) =>
+      request<CaseDetail>(`${caseUrl(id)}/exemption/resolve`, { method: 'POST', body }),
+    /** Không tìm được người thay: chuyển ca sang chờ dạy bù. */
+    scheduleMakeup: (id: string, body: MakeupRequest) =>
+      request<CaseDetail>(`${caseUrl(id)}/makeup`, { method: 'POST', body }),
     substitutes: (id: string) => request<SubstituteProposal[]>(`${caseUrl(id)}/substitutes`),
     audit: (id: string) => request<AuditEntry[]>(`${caseUrl(id)}/audit`),
+
+    /** Ủy quyền duyệt: hiệu trưởng tạo/thu hồi/xem tất cả; BGH xem của mình. */
+    listDelegations: (params: { active?: boolean } = {}) =>
+      request<Delegation[]>('/delegations', {
+        query: { active: params.active === undefined ? undefined : String(params.active) },
+      }),
+    createDelegation: (body: DelegationCreate) => request<Delegation>('/delegations', { method: 'POST', body }),
+    revokeDelegation: (id: string) =>
+      request<Delegation>(`/delegations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   }
 }
 

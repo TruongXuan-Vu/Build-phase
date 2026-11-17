@@ -1,7 +1,11 @@
-// Kiểu dữ liệu theo schema THẬT của backend (src/api/auth.py, src/api/cases.py trên nhánh feature/case-fsm)
-// và docs/api-contract.md. Tên vai trò là chuỗi tự do (chưa chốt), không dùng enum.
+// Kiểu dữ liệu theo schema THẬT của backend (src/api/*.py trên nhánh feature/case-fsm, Quy trình v2) và
+// docs/api-contract.md (nhánh docs/t003-process-v2). Quy trình v2 là ý kiến thành viên nhóm, chưa kiểm chứng với trường.
+// Tên vai trò và trạng thái vẫn là CHUỖI TỰ DO (chưa chốt, backend đọc từ cấu hình), không dùng enum:
+// các union "Known*" chỉ để gợi ý khi gõ code, `(string & {})` giữ cho giá trị lạ vẫn hợp lệ.
 
-export type Role = string
+/** Vai trò đã biết ở Quy trình v2. `registrar` (giáo vụ) không còn trong luồng. */
+export type KnownRole = 'teacher' | 'dept_head' | 'bgh' | 'principal' | 'admin'
+export type Role = KnownRole | (string & {})
 
 export interface User {
   id: string
@@ -10,8 +14,10 @@ export interface User {
   name: string
   role: Role
   teacher_id: string | null
-  /** Tổ chuyên môn; tổ trưởng chỉ thấy đơn cùng tổ. null với vai trò không thuộc tổ. */
+  /** Tổ chuyên môn; tổ trưởng bố trí người thay cho đơn cùng tổ. null với vai trò không thuộc tổ. */
   department: string | null
+  /** Cơ sở làm việc; đơn của người này mang campus_id này. null với hiệu trưởng (cấp trường). */
+  campus_id: string | null
 }
 
 export interface LoginRequest {
@@ -24,18 +30,34 @@ export interface LoginResponse {
   user: User
 }
 
-/** Trạng thái của ca (docs/ontology.md §2). Chuỗi, không enum: backend có thể thêm trạng thái mới. */
-export type CaseState = string
+/** Trạng thái của ca (docs/ontology.md §2, Quy trình v2). */
+export type KnownCaseState =
+  | 'draft'
+  | 'submitted' // chỉ cho đường quay về về sau, chưa dùng
+  | 'changes_requested'
+  | 'awaiting_approval' // một bước duyệt: hiệu trưởng hoặc BGH được ủy quyền cho cơ sở
+  | 'awaiting_substitute' // đã duyệt, chờ bố trí người thay
+  | 'substitute_assigned' // đã bố trí, chờ người thay báo hoàn thành hoặc xin miễn
+  | 'exemption_requested' // người thay xin miễn/đổi, chờ người điều phối xử lý
+  | 'makeup_pending' // chờ dạy bù
+  | 'completed'
+  | 'rejected'
+  | 'cancelled'
+export type CaseState = KnownCaseState | (string & {})
 
 export interface Case {
   id: string
   tenant_id: string
   requester_id: string
+  /** Cơ sở của người tạo lúc tạo đơn; quyết định ai duyệt được. null nếu người tạo không có cơ sở. */
+  campus_id: string | null
   leave_type: string
   date_from: string // YYYY-MM-DD
   date_to: string
+  /** Chỉ để hiển thị (T2-T6, chưa trừ ngày lễ); KHÔNG dùng để định tuyến duyệt. */
   working_days: number
   reason: string
+  /** Cờ ưu tiên; không đổi luồng duyệt. */
   urgent: boolean
   state: CaseState
   /** Khóa lạc quan: mọi thao tác ghi phải gửi kèm, lệch thì 409 version_conflict. */
@@ -46,24 +68,29 @@ export interface Case {
 export type DecisionAction = 'approve' | 'reject' | 'request_changes'
 
 export interface ApprovalStep {
+  /** Luôn 1: chỉ còn một bước duyệt. */
   level: number
+  /** Khi duyệt theo ủy quyền, đây là BGH; hiệu trưởng ủy quyền nằm trong audit (`acting_for`). */
   approver_id: string
   decision: DecisionAction
   note: string | null
   decided_at: string
 }
 
-export type SubstituteStatus = 'proposed' | 'accepted' | 'declined' | 'expired'
+/** Một lần bố trí người dạy thay. Người thay không được từ chối tùy ý: chỉ báo hoàn thành hoặc xin miễn. */
+export type SubstituteStatus = 'assigned' | 'exemption_requested' | 'done' | 'released'
 
 export interface SubstituteProposal {
   id: string
   case_id: string
-  /** User.id của giáo viên được đề nghị dạy thay. */
+  /** User.id của người được bố trí dạy thay. */
   teacher_id: string
   rank: number
   reason: string | null
   violations: unknown[]
   status: SubstituteStatus
+  /** Lý do xin miễn của người thay (khi status = exemption_requested). */
+  exemption_reason: string | null
   created_at: string
 }
 
@@ -97,15 +124,61 @@ export interface AssignmentRequest {
   version: number
 }
 
-export interface SubstituteResponseRequest {
-  action: 'accept' | 'decline'
+export interface VersionRequest {
   version: number
+}
+
+/** Người thay gửi lý do chính đáng để xin miễn/đổi. */
+export interface ExemptionRequest {
+  reason: string
+  version: number
+}
+
+/** Cách xử lý xin miễn: giữ phân công, chọn giáo viên khác (kèm teacher_id), hoặc xếp lịch dạy bù. */
+export type ExemptionOption = 'keep' | 'replace' | 'makeup'
+
+export interface ResolveExemptionRequest {
+  option: ExemptionOption
+  /** Bắt buộc khi option = replace; phải khác người hiện được bố trí. */
+  teacher_id?: string | null
+  note?: string | null
+  version: number
+}
+
+/** Không tìm được người thay: chuyển ca sang chờ dạy bù. */
+export interface MakeupRequest {
+  note?: string | null
+  makeup_date?: string | null // YYYY-MM-DD
+  version: number
+}
+
+/** Ủy quyền duyệt: hiệu trưởng ủy cho một thành viên BGH theo cơ sở, trong khoảng ngày. */
+export interface Delegation {
+  id: string
+  tenant_id: string
+  principal_id: string
+  delegate_id: string
+  campus_id: string
+  valid_from: string // YYYY-MM-DD
+  valid_to: string
+  /** Có giá trị khi đã thu hồi (không xóa dòng). */
+  revoked_at: string | null
+  /** Đang hiệu lực hôm nay: chưa thu hồi và nằm trong khoảng ngày. */
+  active: boolean
+}
+
+export interface DelegationCreate {
+  delegate_id: string
+  campus_id: string
+  valid_from: string
+  valid_to: string
 }
 
 export interface AuditEntry {
   id: number
   action: string
   actor_id: string | null
+  /** Có `acting_for` (id hiệu trưởng) khi hành động được thực hiện theo ủy quyền. */
   tool_result: Record<string, unknown> | null
   pack_version: number | null
   at: string

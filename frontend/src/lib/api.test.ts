@@ -75,7 +75,7 @@ describe('createApi: request', () => {
 })
 
 describe('createApi: version và If-Match', () => {
-  it('submit, patch, decision, assignment, substitute-response gửi version trong body', async () => {
+  it('submit, patch, decision, assignment, report-done, exemption, resolve, makeup gửi version trong body', async () => {
     const calls: Array<[() => Promise<unknown>, string, Record<string, unknown>]> = []
     const t = setup()
     calls.push([() => t.api.submitCase('c1', 3), '/cases/c1/submit', { version: 3 }])
@@ -90,10 +90,21 @@ describe('createApi: version và If-Match', () => {
       '/cases/c1/assignment',
       { teacher_id: 'u2', version: 3 },
     ])
+    calls.push([() => t.api.reportDone('c1', { version: 4 }), '/cases/c1/report-done', { version: 4 }])
     calls.push([
-      () => t.api.substituteResponse('c1', { action: 'accept', version: 3 }),
-      '/cases/c1/substitute-response',
-      { action: 'accept', version: 3 },
+      () => t.api.requestExemption('c1', { reason: 'Họp phụ huynh', version: 4 }),
+      '/cases/c1/exemption',
+      { reason: 'Họp phụ huynh', version: 4 },
+    ])
+    calls.push([
+      () => t.api.resolveExemption('c1', { option: 'replace', teacher_id: 'u3', version: 5 }),
+      '/cases/c1/exemption/resolve',
+      { option: 'replace', teacher_id: 'u3', version: 5 },
+    ])
+    calls.push([
+      () => t.api.scheduleMakeup('c1', { note: 'Dạy bù thứ Bảy', makeup_date: '2026-12-05', version: 3 }),
+      '/cases/c1/makeup',
+      { note: 'Dạy bù thứ Bảy', makeup_date: '2026-12-05', version: 3 },
     ])
     for (const [run, path, body] of calls) {
       t.fetchMock.mockClear()
@@ -104,6 +115,11 @@ describe('createApi: version và If-Match', () => {
     }
   })
 
+  it('không còn endpoint từ chối dạy thay (substitute-response)', () => {
+    const t = setup()
+    expect('substituteResponse' in t.api).toBe(false)
+  })
+
   it('cancelCase gửi version qua header If-Match, không có body', async () => {
     const t = setup()
     await t.api.cancelCase('c1', 7)
@@ -112,6 +128,27 @@ describe('createApi: version và If-Match', () => {
     expect(c.headers['If-Match']).toBe('7')
     expect(c.body).toBeUndefined()
     expect(c.headers['Content-Type']).toBeUndefined()
+  })
+})
+
+describe('createApi: ủy quyền duyệt', () => {
+  it('tạo, liệt kê (lọc active) và thu hồi ủy quyền', async () => {
+    const t = setup(() => jsonResponse([]))
+    await t.api.listDelegations()
+    expect(t.call().url).toBe('http://api.test/api/v1/delegations')
+    t.fetchMock.mockClear()
+    await t.api.listDelegations({ active: true })
+    expect(t.call().url).toBe('http://api.test/api/v1/delegations?active=true')
+    t.fetchMock.mockClear()
+    await t.api.createDelegation({ delegate_id: 'u-bgh', campus_id: 'campus-a', valid_from: '2026-11-17', valid_to: '2026-12-17' })
+    expect(t.call()).toMatchObject({
+      url: 'http://api.test/api/v1/delegations',
+      method: 'POST',
+      body: { delegate_id: 'u-bgh', campus_id: 'campus-a', valid_from: '2026-11-17', valid_to: '2026-12-17' },
+    })
+    t.fetchMock.mockClear()
+    await t.api.revokeDelegation('d/1')
+    expect(t.call()).toMatchObject({ url: 'http://api.test/api/v1/delegations/d%2F1', method: 'DELETE' })
   })
 })
 
