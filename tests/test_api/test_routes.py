@@ -12,7 +12,8 @@ async def test_health(client):
 @pytest.mark.asyncio
 async def test_chat_empty_message(client):
     response = await client.post("/api/v1/chat", json={"message": ""})
-    assert response.status_code == 422  # Validation error
+    assert response.status_code == 400  # contract: validation_failed
+    assert response.json()["error"]["code"] == "validation_failed"
 
 
 @pytest.mark.asyncio
@@ -40,7 +41,8 @@ async def test_chat_without_session_id_gets_own_session(client, monkeypatch):
 @pytest.mark.asyncio
 async def test_resume_requires_session_id(client):
     response = await client.post("/api/v1/chat/resume", json={"resume": "approve"})
-    assert response.status_code == 422
+    assert response.status_code == 400
+    assert "session_id" in response.json()["error"]["fields"]
 
 
 @pytest.mark.asyncio
