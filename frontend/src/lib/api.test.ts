@@ -1,0 +1,198 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, createApi } from './api.ts'
+import { clearSession, getToken, handleUnauthorized, onUnauthorized, setToken } from './session.ts'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+function setup(responder: () => Response | Promise<Response> = () => jsonResponse({ ok: true })) {
+  const fetchMock = vi.fn<typeof fetch>(async () => responder())
+  const onUnauthorizedMock = vi.fn()
+  let token: string | null = null
+  const api = createApi({
+    fetch: fetchMock,
+    getBaseUrl: () => 'http://api.test',
+    getToken: () => token,
+    onUnauthorized: onUnauthorizedMock,
+  })
+  return {
+    api,
+    fetchMock,
+    onUnauthorizedMock,
+    setToken: (t: string | null) => {
+      token = t
+    },
+    call: () => {
+      const [url, init] = fetchMock.mock.calls[0]
+      const headers = (init?.headers ?? {}) as Record<string, string>
+      return { url: String(url), method: init?.method, headers, body: init?.body ? JSON.parse(String(init.body)) : undefined }
+    },
+  }
+}
+
+describe('createApi: request', () => {
+  it('ghép VITE_API_URL + /api/v1 và gắn Authorization Bearer khi có token', async () => {
+    const t = setup()
+    t.setToken('tok123')
+    await t.api.me()
+    const c = t.call()
+    expect(c.url).toBe('http://api.test/api/v1/me')
+    expect(c.method).toBe('GET')
+    expect(c.headers.Authorization).toBe('Bearer tok123')
+    expect(c.headers.Accept).toBe('application/json')
+  })
+
+  it('không gắn Authorization khi chưa có token', async () => {
+    const t = setup()
+    await t.api.me()
+    expect(t.call().headers.Authorization).toBeUndefined()
+  })
+
+  it('login không gắn token dù đang có phiên cũ và gửi email, password trong body', async () => {
+    const t = setup()
+    t.setToken('old')
+    await t.api.login('a@x.vn', 'pw')
+    const c = t.call()
+    expect(c.url).toBe('http://api.test/api/v1/auth/login')
+    expect(c.method).toBe('POST')
+    expect(c.headers.Authorization).toBeUndefined()
+    expect(c.headers['Content-Type']).toBe('application/json')
+    expect(c.body).toEqual({ email: 'a@x.vn', password: 'pw' })
+  })
+
+  it('listCases đưa state, from, to lên query và bỏ tham số rỗng', async () => {
+    const t = setup(() => jsonResponse([]))
+    await t.api.listCases({ state: 'L1_review', from: '2026-11-01', to: undefined })
+    expect(t.call().url).toBe('http://api.test/api/v1/cases?state=L1_review&from=2026-11-01')
+  })
+
+  it('mã hóa id trong đường dẫn', async () => {
+    const t = setup()
+    await t.api.getCase('a/b c')
+    expect(t.call().url).toBe('http://api.test/api/v1/cases/a%2Fb%20c')
+  })
+})
+
+describe('createApi: version và If-Match', () => {
+  it('submit, patch, decision, assignment, substitute-response gửi version trong body', async () => {
+    const calls: Array<[() => Promise<unknown>, string, Record<string, unknown>]> = []
+    const t = setup()
+    calls.push([() => t.api.submitCase('c1', 3), '/cases/c1/submit', { version: 3 }])
+    calls.push([() => t.api.patchCase('c1', 3, { reason: 'x' }), '/cases/c1', { reason: 'x', version: 3 }])
+    calls.push([
+      () => t.api.decide('c1', { action: 'approve', note: 'ok', version: 3 }),
+      '/cases/c1/decision',
+      { action: 'approve', note: 'ok', version: 3 },
+    ])
+    calls.push([
+      () => t.api.assign('c1', { teacher_id: 'u2', version: 3 }),
+      '/cases/c1/assignment',
+      { teacher_id: 'u2', version: 3 },
+    ])
+    calls.push([
+      () => t.api.substituteResponse('c1', { action: 'accept', version: 3 }),
+      '/cases/c1/substitute-response',
+      { action: 'accept', version: 3 },
+    ])
+    for (const [run, path, body] of calls) {
+      t.fetchMock.mockClear()
+      await run()
+      const c = t.call()
+      expect(c.url).toBe(`http://api.test/api/v1${path}`)
+      expect(c.body).toEqual(body)
+    }
+  })
+
+  it('cancelCase gửi version qua header If-Match, không có body', async () => {
+    const t = setup()
+    await t.api.cancelCase('c1', 7)
+    const c = t.call()
+    expect(c.method).toBe('DELETE')
+    expect(c.headers['If-Match']).toBe('7')
+    expect(c.body).toBeUndefined()
+    expect(c.headers['Content-Type']).toBeUndefined()
+  })
+})
+
+describe('createApi: lỗi chuẩn', () => {
+  it('parse {"error": {code, message, fields}} thành ApiError', async () => {
+    const t = setup(() =>
+      jsonResponse({ error: { code: 'validation_failed', message: 'Thiếu trường', fields: ['password'] } }, 400),
+    )
+    const err = await t.api.login('a', '').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 400, code: 'validation_failed', message: 'Thiếu trường', fields: ['password'] })
+  })
+
+  it('409 version_conflict có code riêng để giao diện xử lý', async () => {
+    const t = setup(() => jsonResponse({ error: { code: 'version_conflict', message: 'Phiên bản đã đổi' } }, 409))
+    const err = await t.api.submitCase('c1', 1).catch((e: unknown) => e)
+    expect(err).toMatchObject({ status: 409, code: 'version_conflict', fields: [] })
+  })
+
+  it('phản hồi lỗi không đúng định dạng vẫn thành ApiError', async () => {
+    const t = setup(() => new Response('<html>Bad gateway</html>', { status: 502 }))
+    const err = await t.api.me().catch((e: unknown) => e)
+    expect(err).toMatchObject({ status: 502, code: 'http_error' })
+  })
+
+  it('lỗi mạng thành ApiError status 0', async () => {
+    const t = setup(() => {
+      throw new TypeError('Failed to fetch')
+    })
+    const err = await t.api.me().catch((e: unknown) => e)
+    expect(err).toMatchObject({ status: 0, code: 'network_error' })
+  })
+
+  it('phản hồi 200 không phải JSON là lỗi invalid_response', async () => {
+    const t = setup(() => new Response('không phải json', { status: 200 }))
+    await expect(t.api.me()).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+})
+
+describe('createApi: 401', () => {
+  it('401 trên lời gọi có đăng nhập gọi onUnauthorized đúng một lần và vẫn ném ApiError', async () => {
+    const t = setup(() => jsonResponse({ error: { code: 'unauthenticated', message: 'Token đã hết hạn' } }, 401))
+    t.setToken('expired')
+    await expect(t.api.listCases()).rejects.toMatchObject({ status: 401, code: 'unauthenticated' })
+    expect(t.onUnauthorizedMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('đăng nhập sai (401 trên /auth/login) KHÔNG xóa phiên', async () => {
+    const t = setup(() => jsonResponse({ error: { code: 'unauthenticated', message: 'Email hoặc mật khẩu không đúng' } }, 401))
+    await expect(t.api.login('a@x.vn', 'sai')).rejects.toMatchObject({ code: 'unauthenticated' })
+    expect(t.onUnauthorizedMock).not.toHaveBeenCalled()
+  })
+
+  it('403 không xóa phiên', async () => {
+    const t = setup(() => jsonResponse({ error: { code: 'forbidden', message: 'Sai vai trò' } }, 403))
+    t.setToken('ok')
+    await expect(t.api.decide('c1', { action: 'approve', version: 1 })).rejects.toMatchObject({ status: 403 })
+    expect(t.onUnauthorizedMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('session', () => {
+  beforeEach(() => clearSession())
+
+  it('token chỉ nằm trong bộ nhớ, không ghi vào localStorage hay sessionStorage', () => {
+    setToken('secret-token')
+    expect(getToken()).toBe('secret-token')
+    expect(JSON.stringify({ ...localStorage })).not.toContain('secret-token')
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain('secret-token')
+    expect(document.cookie).not.toContain('secret-token')
+  })
+
+  it('handleUnauthorized xóa token và báo cho giao diện khi đang có phiên', () => {
+    const handler = vi.fn()
+    const off = onUnauthorized(handler)
+    setToken('t')
+    handleUnauthorized()
+    expect(getToken()).toBeNull()
+    expect(handler).toHaveBeenCalledTimes(1)
+    handleUnauthorized() // không còn phiên: không báo lại
+    expect(handler).toHaveBeenCalledTimes(1)
+    off()
+  })
+})
