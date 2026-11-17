@@ -3,12 +3,14 @@
 **Mã đề:** BO-07 (mở rộng)   **Đội:** P-069 (G18 / T069)   **Ngày:** 15/11/2026
 
 ## Bài toán
-Khi một giáo viên xin nghỉ, giáo vụ phải tự tra thời khóa biểu, hỏi từng người xem ai rảnh và đúng chuyên môn, rồi mới biết tuần đó có tiết kiểm tra hay không. Tổ trưởng và hiệu trưởng thường chỉ duyệt đơn mà không thấy hệ quả (thiếu tiết, trùng lịch). Việc này hiện làm bằng giấy, Zalo và trí nhớ của giáo vụ; càng gấp (nghỉ đột xuất cùng ngày) càng dễ sai.
+Khi một giáo viên xin nghỉ, người điều phối (tổ trưởng, ban giám hiệu) phải tự tra thời khóa biểu, hỏi từng người xem ai rảnh và đúng chuyên môn, rồi mới biết tuần đó có tiết kiểm tra hay không. Hiệu trưởng và ban giám hiệu thường chỉ duyệt đơn mà không thấy hệ quả (thiếu tiết, trùng lịch). Việc này hiện làm bằng giấy, Zalo và trí nhớ của người điều phối; càng gấp (nghỉ đột xuất cùng ngày) càng dễ sai.
 
 ## Người dùng mục tiêu
-- **Giáo viên (người xin nghỉ / người dạy thay):** tạo đơn nhanh bằng chat, chấp nhận hoặc từ chối đề nghị dạy thay. Đo bằng: đơn đúng cấu trúc ≥ 90% không phải sửa tay.
-- **Giáo vụ:** nhận phương án dạy thay đã kiểm tra trùng lịch và quá tải. Đo bằng: 0% đề xuất vi phạm ràng buộc cứng; thời gian ra quyết định giảm ≥ 50%.
-- **Tổ trưởng / Hiệu trưởng (người duyệt):** duyệt trên một màn hình có đủ bằng chứng và cảnh báo gián đoạn. Đo bằng: recall cảnh báo ≥ 80%.
+- **Giáo viên, tổ trưởng, thành viên BGH (người xin nghỉ / người dạy thay):** tạo đơn nhanh bằng chat; khi được bố trí dạy thay thì báo hoàn thành hoặc gửi lý do chính đáng để xin miễn (không từ chối tùy ý). Đo bằng: đơn đúng cấu trúc ≥ 90% không phải sửa tay.
+- **Tổ trưởng (đơn cùng tổ), hiệu trưởng, BGH được ủy quyền (người điều phối):** nhận phương án dạy thay đã kiểm tra trùng lịch và quá tải, bố trí người thay, xử lý xin miễn, xếp dạy bù. Đo bằng: 0% đề xuất vi phạm ràng buộc cứng; thời gian ra quyết định giảm ≥ 50%.
+- **Hiệu trưởng / BGH được ủy quyền (người duyệt):** duyệt một bước theo cơ sở trên một màn hình có đủ bằng chứng và cảnh báo gián đoạn; hiệu trưởng ủy quyền cho BGH theo cơ sở và khoảng ngày. Đo bằng: recall cảnh báo ≥ 80%.
+
+Quy trình duyệt theo **Quy trình v2** (ý kiến thành viên nhóm, đã xác nhận, **chưa kiểm chứng với trường**): một bước duyệt định tuyến theo cơ sở; tổ trưởng không duyệt; hiệu trưởng xin nghỉ ngoài hệ thống.
 
 ## Giải pháp
 Một agent quản lý ca vắng mặt từ lúc nhận đơn tới lúc chốt người dạy thay, người luôn là bên quyết định cuối.
@@ -17,7 +19,7 @@ Một agent quản lý ca vắng mặt từ lúc nhận đơn tới lúc chốt 
 - Mã nguồn (không phải LLM) tính số dư phép, trùng lịch, số tiết thiếu.
 - Đề xuất 2–3 giáo viên dạy thay, kèm lý do xếp hạng và cảnh báo tiết kiểm tra.
 - Hỗ trợ thời khóa biểu (S-08, ưu tiên P1): giai đoạn 1 đề xuất điều chỉnh khi có phát sinh ngoài ý muốn; giai đoạn 2 đề xuất lập thời khóa biểu cả kỳ theo ràng buộc, chỉ làm khi giai đoạn 1 xong sớm.
-- Duyệt nhiều cấp, mọi bước ghi audit log; thông báo trong ứng dụng.
+- Duyệt một bước theo cơ sở (hiệu trưởng hoặc BGH được ủy quyền), mọi bước ghi audit log; thông báo trong ứng dụng.
 
 ## Vì sao cần AI
 - **Bắt buộc LLM:** bóc tách đơn tự nhiên tiếng Việt, đọc và diễn giải văn bản chính sách có trích dẫn, giải thích phương án cho người duyệt.
