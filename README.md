@@ -20,7 +20,7 @@ Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy th
 Phân công chi tiết: [docs/phan-cong.md](docs/phan-cong.md)
 
 ## Tech stack
-Python 3.12 · FastAPI · LangGraph · React + Vite + TypeScript + Tailwind · PostgreSQL (Supabase + pgvector) · embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều) · Redis · Langfuse
+Python 3.12 · FastAPI · LangGraph · Next.js + Tailwind · PostgreSQL (Supabase + pgvector) · embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều) · Redis · Langfuse
 
 > Python 3.12 là phiên bản đích; CI của template hiện chạy 3.11 và sẽ được cập nhật trong một PR riêng.
 
