@@ -1,7 +1,7 @@
 import { Link, Outlet, useNavigate } from 'react-router'
 import { pagesFor } from '../auth/access.ts'
 import { useAuth } from '../auth/useAuth.ts'
-import { APP_NAME } from '../lib/config.ts'
+import { APP_NAME, USE_MOCK } from '../lib/config.ts'
 
 export default function Layout() {
   const { user, logout } = useAuth()
@@ -14,6 +14,11 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
+      {USE_MOCK && (
+        <div role="note" className="bg-amber-100 px-4 py-1 text-center text-sm text-amber-900">
+          Chế độ mock: dữ liệu mẫu trong trình duyệt, không gọi backend.
+        </div>
+      )}
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-3">
           <Link to="/" className="text-lg font-semibold">

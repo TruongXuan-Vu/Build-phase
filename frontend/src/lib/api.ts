@@ -133,7 +133,15 @@ export function createApi(deps: ApiDeps) {
 
 export type Api = ReturnType<typeof createApi>
 
-const selectedFetch: typeof fetch = (input, init) => fetch(input, init)
+// Chế độ mock chạy không cần backend. Điều kiện viết thẳng với import.meta.env để Vite thay bằng hằng số
+// lúc build và loại hẳn chunk mock khỏi bản build thường (cùng điều kiện với config.USE_MOCK).
+const selectedFetch: typeof fetch = async (input, init) => {
+  if (import.meta.env.VITE_USE_MOCK === 'true' || import.meta.env.MODE === 'mock') {
+    const { mockFetch } = await import('./mock.ts')
+    return mockFetch(input, init)
+  }
+  return fetch(input, init)
+}
 
 export const api = createApi({
   fetch: selectedFetch,
