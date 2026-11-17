@@ -81,6 +81,8 @@ notifications:
 
 ## Pack Loader (`src/packs/`)
 - `load_pack(path)` đọc YAML bằng `yaml.safe_load`, kiểm tra bằng model Pydantic v2 (`strict`, `extra="forbid"`: sai kiểu hoặc gõ sai tên khóa là lỗi, không tự ép kiểu hay bỏ qua), rồi trả `Pack` bất biến. Lỗi ném `PackError` nêu file và đường dẫn khóa, ví dụ `substitute.hard_constraints.max_periods_per_day: phải >= 1 (nhận -3)`.
+- **Bất biến nông:** `Pack` là `frozen` (không gán lại trường được) nhưng `dict`/`list` bên trong vẫn sửa được tại chỗ; không sửa pack sau khi nạp (đối tượng từ `get_pack()` dùng chung). Đổi cấu hình thì sửa YAML rồi `reload_pack()`.
+- **An toàn `PACK_PATH`:** biến này do bên deploy kiểm soát, không phải input của người dùng cuối. Ở production chỉ trỏ tới file trong `packs/`, không trỏ ra ngoài (loader dùng `yaml.safe_load` nên không thực thi mã; thông báo lỗi có thể in lại giá trị sai nên không nên trỏ vào file nhạy cảm).
 - `get_pack()` trả pack đang dùng, nạp một lần rồi cache; chọn file bằng biến môi trường `PACK_PATH` (mặc định `packs/truong-thcs.yaml`, đường dẫn tương đối tính từ thư mục gốc repo). `reload_pack()` bỏ cache.
 - Pack có sẵn: `packs/truong-thcs.yaml` (Trường THCS) và `packs/bo07.yaml` (doanh nghiệp tối thiểu, duyệt một bước, không có khối `substitute`).
 - Kiểm tra chéo khi nạp: mọi vai trò được nhắc phải có trong `roles`; `approver_role` không nằm trong `requester_roles`; `delegate_role` khác `approver_role` và bắt buộc khi `allow_delegation`; có khối `substitute` thì phải có `coordinator_roles` và `substitute_roles`, không có thì hai khóa này phải trống; `max_periods_per_day` không lớn hơn `max_periods_per_week`.

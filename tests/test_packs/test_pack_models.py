@@ -198,5 +198,17 @@ def test_pack_is_immutable(default_data):
         pack.version = 2
 
 
+def test_freeze_is_shallow_documented_behaviour(default_data):
+    """frozen chỉ chặn gán lại trường; list/dict bên trong vẫn sửa được (khóa nông, ghi trong docstring `_Strict`)."""
+    pack = parse_pack(default_data)
+    with pytest.raises(ValidationError):
+        pack.approval.approver_role = "bgh"
+    pack.approval.requester_roles.append("x")  # không báo lỗi: đúng như đã ghi, quy ước là không sửa sau khi nạp
+    assert "x" in pack.approval.requester_roles
+    from src.packs.models import _Strict
+
+    assert "NÔNG" in (_Strict.__doc__ or "")
+
+
 def test_root_must_be_a_mapping():
     assert any("pack phải là một bảng khóa-giá trị" in e for e in errors_of(["a", "b"]))

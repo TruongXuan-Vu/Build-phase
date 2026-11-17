@@ -30,6 +30,16 @@ LEGACY_APPROVAL_KEYS = {
 
 
 class _Strict(BaseModel):
+    """Nền chung của mọi model trong pack.
+
+    `frozen=True` là bất biến NÔNG: không gán lại được trường của model (`pack.version = 2` báo lỗi), nhưng
+    các `dict`/`list` bên trong (`roles`, `requester_roles`, `soft_preferences`...) vẫn sửa được tại chỗ sau khi nạp.
+    Quy ước: không sửa pack sau khi nạp, và `get_pack()` trả về một đối tượng dùng chung (đã cache) nên sửa
+    nhầm sẽ ảnh hưởng mọi nơi dùng. Muốn đổi cấu hình thì sửa file YAML rồi `reload_pack()`. Chưa đổi sang
+    tuple/MappingProxyType vì strict mode không nhận list rồi tự chuyển thành tuple, và engine đọc các danh sách
+    này dạng list (PR #15, review của hann1holic); để dành nếu sau này cần bất biến sâu.
+    """
+
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
 
