@@ -1,5 +1,5 @@
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
 
 from src.core.errors import (
@@ -29,6 +29,10 @@ def _app() -> FastAPI:
     @app.get("/boom")
     async def boom():
         raise RuntimeError("secret detail")
+
+    @app.get("/http/{status}")
+    async def http_error(status: int):
+        raise HTTPException(status, detail="chi-tiet-noi-bo")
 
     @app.get("/need/{n}")
     async def need(n: int):
@@ -86,6 +90,39 @@ async def test_unhandled_does_not_leak_details(c):
     assert r.status_code == 500
     assert "secret" not in r.text
     assert r.json()["error"]["code"] == "internal_error"
+
+
+@pytest.mark.parametrize("status", [500, 502, 503])
+async def test_http_exception_5xx_is_masked_and_logged(c, status, caplog):
+    with caplog.at_level("ERROR", logger="src.core.errors"):
+        r = await c.get(f"/http/{status}")
+    assert r.status_code == status
+    assert "chi-tiet-noi-bo" not in r.text
+    assert r.json() == {"error": {"code": "internal_error", "message": "Lỗi hệ thống"}}
+    assert "chi-tiet-noi-bo" in caplog.text
+
+
+@pytest.mark.parametrize(("status", "code"), [(400, "validation_failed"), (404, "not_found"), (418, "error")])
+async def test_http_exception_below_500_keeps_message(c, status, code):
+    r = await c.get(f"/http/{status}")
+    assert r.status_code == status
+    assert r.json() == {"error": {"code": code, "message": "chi-tiet-noi-bo"}}
+
+
+async def test_api_error_503_keeps_message():
+    from src.core.errors import LlmUnavailable
+
+    app = FastAPI()
+    register_error_handlers(app)
+
+    @app.get("/llm")
+    async def llm():
+        raise LlmUnavailable("LLM tạm thời không dùng được")
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as cl:
+        r = await cl.get("/llm")
+    assert r.status_code == 503
+    assert r.json()["error"] == {"code": "llm_unavailable", "message": "LLM tạm thời không dùng được"}
 
 
 def test_check_version():

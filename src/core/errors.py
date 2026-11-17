@@ -99,7 +99,11 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException):
-        code = _HTTP_CODES.get(exc.status_code, "internal_error" if exc.status_code >= 500 else "error")
+        if exc.status_code >= 500:
+            # Route cũ có thể ném HTTPException(500, detail=str(exc)); không trả chi tiết nội bộ ra client.
+            logger.error("HTTP %s: %s", exc.status_code, exc.detail)
+            return _response(exc.status_code, {"error": {"code": "internal_error", "message": "Lỗi hệ thống"}})
+        code = _HTTP_CODES.get(exc.status_code, "error")
         return _response(exc.status_code, {"error": {"code": code, "message": str(exc.detail)}})
 
     @app.exception_handler(Exception)
