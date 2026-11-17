@@ -2,6 +2,8 @@
 
 **Mã việc:** T-003, XD-01   **Trạng thái:** DRAFT, chờ cả nhóm review
 
+> **Quy trình v2.** Khối `approval` dưới đây theo Quy trình v2 (ý kiến thành viên nhóm, đã xác nhận, **chưa kiểm chứng với trường**): một bước duyệt theo cơ sở, ủy quyền cho BGH, không còn cấp 2, ngưỡng số ngày và vai trò giáo vụ. Khớp `DEFAULT_PACK` và bộ đọc `from_pack` trong `src/core/approval_config.py`; khi file này và code khác nhau thì theo code.
+
 Một lõi dùng chung, mỗi miền là một file YAML. Đổi quy chế không được sửa code lõi (US-005, K9: cấu hình pack Trường < 2 ngày công). Pack doanh nghiệp tối thiểu (BO-07 gốc) chỉ là một file cấu hình khác, không có code riêng (US-008).
 
 ## Cấu trúc
@@ -13,11 +15,12 @@ version: 1
 name: "Trường THCS (mẫu)"
 locale: vi-VN
 
-roles:                      # tên vai trò hiển thị -> role trong hệ thống
+roles:                      # tên vai trò hiển thị -> role trong hệ thống (chuỗi tự do, không enum)
   teacher: "Giáo viên"
-  registrar: "Giáo vụ"
   dept_head: "Tổ trưởng chuyên môn"
+  bgh: "Thành viên Ban Giám hiệu"
   principal: "Hiệu trưởng"
+  admin: "Điều phối viên"
 
 leave_types:
   - code: annual
@@ -33,18 +36,16 @@ leave_types:
     yearly_quota_days: 3
     needs_attachment: false
 
-approval:
-  levels:
-    - level: 1
-      role: dept_head
-    - level: 2
-      role: principal
-      required_if_days_over: 3       # vượt ngưỡng số ngày thì cần cấp 2
-  urgent:                            # C-15: cấu hình, không phải luồng code riêng
-    enabled: true
-    same_day_cutoff: "07:00"         # báo nghỉ sau giờ này tính là đột xuất
-    skip_levels: [2]                 # bỏ cấp 2, giữ cấp 1
-    notify_priority: high
+approval:                            # Quy trình v2: MỘT bước duyệt, định tuyến theo cơ sở của người tạo đơn
+  approver_role: principal           # duyệt đơn của mọi cơ sở trong tenant
+  allow_delegation: true             # cho phép hiệu trưởng ủy quyền (bảng delegations)
+  delegate_role: bgh                 # vai trò được ủy quyền duyệt theo cơ sở; đơn của chính vai trò này chỉ approver_role duyệt
+  route_by: campus                   # chỉ hỗ trợ "campus"; KHÔNG định tuyến theo số ngày hay loại nghỉ
+  requester_roles: [teacher, dept_head, bgh]   # ai tạo/gửi đơn được; approver_role xin nghỉ ngoài hệ thống
+  coordinator_roles: [dept_head, principal, bgh]  # bố trí người thay, xử lý xin miễn, xếp dạy bù
+  substitute_roles: [teacher, dept_head]       # ai được bố trí dạy thay
+  urgent:                            # C-15: chỉ là cờ ưu tiên, KHÔNG đổi luồng (không còn skip_levels)
+    notify_priority: high            # dành cho thông báo in-app (chưa làm)
 
 substitute:                          # S-02..S-04 (chỉ pack Trường)
   top_n: 3
@@ -57,7 +58,7 @@ substitute:                          # S-02..S-04 (chỉ pack Trường)
     - same_subject
     - balance_workload
   warn_on_exam: true                 # cảnh báo nếu rơi tiết hoặc tuần kiểm tra
-  response_timeout_hours: 24         # S-06: nhắc và chuyển người kế tiếp
+  response_timeout_hours: 24         # S-06: nhắc người thay; người thay không từ chối tùy ý nên không còn chuyển người kế tiếp (chưa làm)
 
 holidays:                            # dùng khi đếm ngày làm việc
   source: data/holidays_2026.csv
@@ -76,8 +77,28 @@ notifications:
 - **Chỉ khai báo, không có logic.** Logic (tính số dư, kiểm tra trùng lịch, định tuyến) nằm trong code lõi và đọc giá trị từ YAML.
 - **Kiểm tra khi nạp.** Pack Loader dùng Pydantic để xác thực. Thiếu trường bắt buộc hoặc kiểu sai thì từ chối khởi động và nêu rõ dòng lỗi.
 - **Đánh số phiên bản.** Mỗi lần đổi tăng `version`; `AuditLog` ghi `pack_version` đang dùng.
-- **Pack doanh nghiệp:** bỏ khối `substitute` và vai trò `registrar`; chỉ giữ `leave_types`, `approval` (2 cấp), `holidays`, `policy_corpus`.
+- **Pack doanh nghiệp:** bỏ khối `substitute` và các khóa bố trí người thay (`coordinator_roles`, `substitute_roles`); chỉ giữ `leave_types`, `approval` (`approver_role`, `delegate_role`, `route_by`), `holidays`, `policy_corpus`.
+
+## Khóa của khối `approval` (code đọc)
+| Khóa | Kiểu | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| `approver_role` | chuỗi, bắt buộc | `principal` | Vai trò duyệt đơn của mọi cơ sở; cũng là vai trò xem cả trường và tự xử lý mọi đơn |
+| `allow_delegation` | bool | `true` | Cho phép ủy quyền duyệt (và điều phối) cho `delegate_role` theo cơ sở |
+| `delegate_role` | chuỗi | `bgh` | Vai trò được ủy quyền; phải khác `approver_role`. Có ủy quyền hiệu lực cho cơ sở của đơn thì duyệt và điều phối được đơn đó (trừ duyệt đơn của chính vai trò này) |
+| `route_by` | `campus` | `campus` | Duyệt định tuyến theo `Case.campus_id` (cơ sở của người tạo) |
+| `requester_roles` | danh sách chuỗi | `[teacher, dept_head, bgh]` | Ai tạo/gửi đơn; vai trò ngoài danh sách (hiệu trưởng) nhận `403` |
+| `coordinator_roles` | danh sách chuỗi | `[dept_head, principal, bgh]` | Bố trí người thay, xử lý xin miễn, xếp dạy bù. Phạm vi suy từ vai trò: `approver_role` là cả trường, `delegate_role` theo cơ sở được ủy quyền, vai trò còn lại (tổ trưởng) theo tổ (`department`) của người xin nghỉ |
+| `substitute_roles` | danh sách chuỗi | `[teacher, dept_head]` | Ai được bố trí dạy thay |
+| `urgent.notify_priority` | chuỗi | (không dùng) | Ưu tiên thông báo cho đơn `urgent`; chưa làm |
+
+## Khóa đã bỏ và khóa trung gian
+Bộ đọc cấu hình **từ chối** các khóa cũ và nêu rõ lý do, để pack cũ không chạy sai âm thầm:
+- `approval.levels` (kể cả `level`, `role`, `required_if_days_over`, `scope`) và `approval.urgent.skip_levels`, `same_day_cutoff`, `enabled`: Quy trình v2 chỉ có một bước duyệt, không còn cấp 2, ngưỡng số ngày hay lộ trình đột xuất. (`scope: tenant|department` từng được thêm ở phiên bản trung gian của code để tổ trưởng chỉ thấy đơn cùng tổ; nay phạm vi xem suy ra từ `coordinator_roles`.)
+- `approval.assigner_role` (giáo vụ chốt người thay): thay bằng `coordinator_roles`.
+- `approval.substitute_role` (một vai trò): thay bằng `substitute_roles`.
+- Vai trò `registrar` (giáo vụ) không còn trong luồng; tên vai trò vẫn là chuỗi nên có thể giữ nếu cần tương thích.
 
 ## Việc chưa chốt
 - Tên và đường dẫn thư mục `packs/`, `data/` (đề xuất như trên).
-- Ngưỡng `required_if_days_over`, `max_periods_per_day` và `max_periods_per_week` là giá trị mẫu, cần lấy từ phỏng vấn giáo vụ.
+- `max_periods_per_day` và `max_periods_per_week` là giá trị mẫu, cần lấy từ phỏng vấn.
+- Quy trình v2 chưa kiểm chứng với trường: tên vai trò, một bước duyệt, ủy quyền theo cơ sở. Hiệu trưởng cấp trường hay theo cơ sở chưa chốt (khối `approval` hiện giả định cấp trường).
