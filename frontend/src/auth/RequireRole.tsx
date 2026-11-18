@@ -16,9 +16,10 @@ export default function RequireRole({
   roles?: readonly Role[] | null
   children: ReactNode
 }) {
-  const { user } = useAuth()
+  const { user, signedOut } = useAuth()
   const location = useLocation()
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
-  if (!canAccess(user.role, roles)) return <ForbiddenPage />
+  // Vừa tự đăng xuất thì không nhớ trang này cho người đăng nhập tiếp theo (máy dùng chung ở phòng giáo viên).
+  if (!user) return <Navigate to="/login" replace state={signedOut ? null : { from: location.pathname + location.search }} />
+  if (!canAccess(user.role, roles)) return <ForbiddenPage roles={roles} />
   return children
 }

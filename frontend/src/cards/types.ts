@@ -11,6 +11,7 @@ export type CardType =
   | 'assigned_to_me' // "Bạn được bố trí" (người thay)
   | 'makeup_pending' // tiết chờ dạy bù
   | 'delegation_draft' // ủy quyền duyệt
+  | 'leave_draft' // bản nháp đơn do Trợ lý soạn (chỉ có trên stream, chưa lưu)
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
@@ -52,6 +53,10 @@ export interface Proposal {
   fallbacks: Alternative[]
   /** Thứ tự theo tiêu chí TẠM của pack (chờ trường xác nhận), không phải điểm số; hiện cho người dùng. */
   ranking_note: string | null
+  /** Khi đề xuất dạy bù vì không ai cùng môn trống tiết: người trống tiết lên trông lớp (không phải người dạy thay). */
+  supervisor?: PersonRef | null
+  /** Mã cảnh báo, vd "exam_scheduled_in_affected_slot" (lớp có lịch kiểm tra tiết này). */
+  warnings?: string[]
 }
 
 export interface PeriodRow {
@@ -68,7 +73,7 @@ export interface PeriodRow {
   makeup_date: string | null
   /** Luôn null với người xin nghỉ. */
   exemption_reason: string | null
-  /** "Kiểm tra" hoặc "Dạy bù". */
+  /** "Dạy bù", "Có kiểm tra" (lịch kiểm tra) hoặc "Kiểm tra" (cần người điều phối chú ý). */
   tag: StatusRef | null
   /** Người xem đổi được người cho dòng này (sửa mục tương ứng trong body_template.assignments). */
   editable: boolean
@@ -152,6 +157,10 @@ export interface ActionInput {
   options: ActionOption[] | null
   /** date: ngày sớm nhất chọn được (YYYY-MM-DD). */
   min: string | null
+  /** teacher_picker: chỉ hiện người thuộc cơ sở này (pack same_campus); null hoặc thiếu = không lọc. */
+  campus_id?: string | null
+  /** teacher_picker: chỉ hiện người có một vai trò (chính hoặc phụ) trong danh sách (approval.substitute_roles); thiếu = mọi vai trò. */
+  substitute_roles?: string[] | null
 }
 
 export interface ActionConfirm {
@@ -207,7 +216,7 @@ export type ThreadGroup = 'need_action' | 'waiting_others' | 'done'
 
 /** Một dòng ở sidebar (GET /threads). */
 export interface ThreadSummary {
-  /** "case:<case_id>" hoặc "delegation:<delegation_id>". */
+  /** "case:<case_id>", "delegation:<delegation_id>"; thẻ nháp đơn trên stream mang "chat:<session_id>". */
   id: string
   case_id: string | null
   delegation_id: string | null
@@ -216,6 +225,8 @@ export interface ThreadSummary {
   group: ThreadGroup
   unread: boolean
   updated_at: string // ISO 8601 UTC
+  /** C-15: đơn nghỉ đột xuất; server đã xếp luồng cần làm đột xuất lên đầu nếu pack bật `pin_to_top`. */
+  urgent?: boolean
 }
 
 /** GET /threads/{id}. */
@@ -247,9 +258,17 @@ export interface StreamInterrupt {
   /** POST đường dẫn này với { session_id, resume: "approve" | "reject" }. */
   resume_path: string
 }
+/** Đoạn quy chế Trợ lý đã tra; câu trả lời chỉ nhắc mã [id] có trong danh sách này (verifier đã lọc). */
+export interface StreamCitation {
+  id: string
+  source: string
+  title: string
+  text: string
+}
 export interface StreamDone {
   session_id: string
   response: string
+  citations: StreamCitation[]
 }
 export interface StreamError {
   code: string

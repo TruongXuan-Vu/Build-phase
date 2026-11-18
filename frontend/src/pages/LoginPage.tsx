@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
+import { rolesOf } from '../auth/roles.ts'
 import { useAuth } from '../auth/useAuth.ts'
+import { BTN, FIELD as FIELD_BASE } from '../cards/styles.ts'
 import { ApiError } from '../lib/api.ts'
 
 function messageFor(err: unknown): string {
@@ -8,10 +10,11 @@ function messageFor(err: unknown): string {
   return 'Đăng nhập không thành công, vui lòng thử lại'
 }
 
-/** Màn S0 — Đăng nhập. */
+const FIELD = `${FIELD_BASE} mt-1`
+
+/** Màn S0 — Đăng nhập. Tài khoản nhiều vai trò thì sang màn chọn vai trò (T-046). */
 export default function LoginPage() {
   const { user, expired, login } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -19,7 +22,13 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false)
 
   const from = (location.state as { from?: string } | null)?.from ?? '/'
-  if (user) return <Navigate to={from} replace />
+  // Đăng nhập xong Layout đổi khung (có thanh bên) nên màn này được gắn lại: chuyển trang ở đây, không ở onSubmit.
+  if (user)
+    return rolesOf(user).length > 1 ? (
+      <Navigate to="/choose-role" replace state={{ from }} />
+    ) : (
+      <Navigate to={from} replace />
+    )
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -31,7 +40,6 @@ export default function LoginPage() {
     setError(null)
     try {
       await login(email.trim(), password)
-      navigate(from, { replace: true })
     } catch (err) {
       setError(messageFor(err))
       setBusy(false)
@@ -39,10 +47,13 @@ export default function LoginPage() {
   }
 
   return (
-    <section className="mx-auto max-w-sm">
-      <h1 className="text-2xl font-bold">Đăng nhập</h1>
+    <section aria-labelledby="lg-h" className="mx-auto mt-16 w-full max-w-sm px-4">
+      <h1 id="lg-h" className="m-0 text-2xl font-semibold">
+        Đăng nhập
+      </h1>
+      <p className="mt-1 text-muted-foreground">Dùng tài khoản trường cấp cho bạn.</p>
       {expired && (
-        <p role="status" className="mt-3 rounded bg-amber-50 p-2 text-sm text-amber-800">
+        <p role="status" className="mt-3 rounded-md border border-waiting bg-waiting/10 p-2 text-sm">
           Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.
         </p>
       )}
@@ -51,35 +62,40 @@ export default function LoginPage() {
           Email
           <input
             type="email"
+            autoFocus
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'lg-err' : undefined}
             autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 block w-full rounded border border-slate-300 px-3 py-2"
+            placeholder="ten@truong.edu.vn"
+            className={FIELD}
           />
         </label>
         <label className="block text-sm font-medium">
           Mật khẩu
           <input
             type="password"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'lg-err' : undefined}
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 block w-full rounded border border-slate-300 px-3 py-2"
+            className={FIELD}
           />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-red-600">
+          <p id="lg-err" role="alert" className="m-0 text-sm text-destructive-text">
             {error}
           </p>
         )}
-        <button
-          type="submit"
-          disabled={busy}
-          className="w-full rounded bg-blue-600 px-3 py-2 font-medium text-white disabled:opacity-60"
-        >
+        <button type="submit" disabled={busy} className={`${BTN.primary} w-full`}>
           {busy ? 'Đang đăng nhập...' : 'Đăng nhập'}
         </button>
       </form>
+      <p className="mt-6 text-center text-xs text-muted-foreground">
+        Trợ lý chỉ đề xuất; mọi quyết định do người có thẩm quyền bấm xác nhận.
+      </p>
     </section>
   )
 }

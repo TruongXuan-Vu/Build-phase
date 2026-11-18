@@ -26,6 +26,8 @@ import type {
   User,
 } from '../types/api.ts'
 
+import { mockAssistant } from './mockCards.ts'
+
 export const MOCK_PASSWORD = 'dev-only-password'
 const TENANT = 'demo-school'
 const CAMPUS_A = 'campus-a'
@@ -949,6 +951,15 @@ export async function mockFetch(input: RequestInfo | URL, init?: RequestInit): P
     } catch {
       return err(400, 'validation_failed', 'Dữ liệu không hợp lệ')
     }
+  }
+
+  const viewerNow = userFromAuth(headers)
+  const assistant = mockAssistant(method, path, viewerNow, body, url.searchParams, USERS)
+  if (assistant) return assistant
+  if (method === 'POST' && path === '/auth/switch-role') {
+    if (!viewerNow) return err(401, 'unauthenticated', 'Thiếu token đăng nhập')
+    if (body.role !== viewerNow.role) return err(403, 'forbidden', 'Bạn không có vai trò này')
+    return json({ access_token: headers.get('Authorization')!.slice(7), user: viewerNow })
   }
 
   for (const r of ROUTES) {

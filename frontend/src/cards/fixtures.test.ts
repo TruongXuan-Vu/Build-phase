@@ -11,6 +11,7 @@ const TYPES: CardType[] = [
   'assigned_to_me',
   'makeup_pending',
   'delegation_draft',
+  'leave_draft',
 ]
 
 const allCards = (): Card[] => Object.values(cardFixtures).flatMap((d) => d.cards)
@@ -19,7 +20,7 @@ describe('fixture thẻ dùng chung với backend', () => {
   it('có fixture và mỗi fixture có hình dạng ThreadDetail', () => {
     expect(Object.keys(cardFixtures).length).toBeGreaterThanOrEqual(19)
     for (const [name, detail] of Object.entries(cardFixtures)) {
-      expect(detail.thread.id, name).toMatch(/^(case|delegation):/)
+      expect(detail.thread.id, name).toMatch(/^(case|delegation|chat):/)
       expect(detail.cards.length, name).toBeGreaterThan(0)
       for (const card of detail.cards) {
         expect(card.thread_id, name).toBe(detail.thread.id)
@@ -45,7 +46,8 @@ describe('fixture thẻ dùng chung với backend', () => {
       for (const a of card.actions) {
         expect(a.path, a.id).toMatch(/^\/api\/v1\//)
         const hasVersion = a.body_template?.version !== undefined || a.headers?.['If-Match'] !== undefined
-        if (card.type !== 'delegation_draft') expect(hasVersion, `${card.type}/${a.id}`).toBe(true)
+        // tạo mới (ủy quyền, đơn nháp từ Trợ lý) không có phiên bản để so
+        if (card.type !== 'delegation_draft' && card.type !== 'leave_draft') expect(hasVersion, `${card.type}/${a.id}`).toBe(true)
       }
     }
   })

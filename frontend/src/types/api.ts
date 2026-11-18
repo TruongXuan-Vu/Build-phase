@@ -7,12 +7,21 @@
 export type KnownRole = 'teacher' | 'dept_head' | 'bgh' | 'principal' | 'admin'
 export type Role = KnownRole | (string & {})
 
+/** Một vai trò của người dùng kèm tên hiển thị lấy từ pack (T-046). */
+export interface RoleOption {
+  role: Role
+  label: string
+}
+
 export interface User {
   id: string
   tenant_id: string
   email: string
   name: string
+  /** Vai trò ĐANG DÙNG trong phiên (token mang một vai trò). */
   role: Role
+  /** Mọi vai trò của người này, vai trò chính trước. Thiếu (backend cũ, test cũ) = chỉ có `role`. */
+  roles?: RoleOption[]
   teacher_id: string | null
   /** Tổ chuyên môn; tổ trưởng bố trí người thay cho đơn cùng tổ. null với vai trò không thuộc tổ. */
   department: string | null
@@ -259,4 +268,64 @@ export interface CaseListParams {
 /** Định dạng lỗi chuẩn của backend: {"error": {"code", "message", "fields?"}}. */
 export interface ApiErrorBody {
   error: { code: string; message: string; fields?: string[] }
+}
+
+// ---------- danh bạ và nhật ký toàn trường (T-044, T-045) ----------
+
+export interface Campus {
+  id: string
+  name: string
+}
+
+/** GET /users: không có email; `roles` gồm cả vai trò phụ. */
+export interface DirectoryUser {
+  id: string
+  name: string
+  role: Role
+  roles: Role[]
+  role_labels: string[]
+  department: string | null
+  campus_id: string | null
+  campus_name: string | null
+}
+
+export interface DirectoryQuery {
+  role?: string
+  q?: string
+  campus_id?: string
+  department?: string
+  limit?: number
+}
+
+/** Một dòng của GET /audit (mới nhất trước). */
+export interface AuditFeedEntry {
+  id: number
+  at: string // ISO 8601 UTC
+  action: string
+  /** Nhãn tiếng Việt của hành động; mã lạ thì "Thao tác khác". */
+  action_label: string
+  actor_id: string | null
+  actor_name: string | null
+  case_id: string | null
+  requester_name: string | null
+  /** Chi tiết (from/to, ghi chú, acting_for...). */
+  tool_result: Record<string, unknown> | null
+}
+
+export interface AuditFeedPage {
+  items: AuditFeedEntry[]
+  /** Gửi lại làm `before_id` để lấy trang cũ hơn; null = hết. */
+  next_before_id: number | null
+}
+
+export interface AuditFeedQuery {
+  case_id?: string
+  actor_id?: string
+  /** Tiền tố mã hành động, vd "case.decision". */
+  action?: string
+  from?: string // YYYY-MM-DD giờ Việt Nam
+  to?: string
+  q?: string
+  before_id?: number
+  limit?: number
 }

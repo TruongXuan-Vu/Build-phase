@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession, getToken } from '../lib/session.ts'
-import { DEPT_HEAD, PRINCIPAL, TEACHER, errRes, jsonRes, loginRoutes, renderApp, stubBackend } from '../test/helpers.tsx'
+import { BGH, PRINCIPAL, TEACHER, errRes, jsonRes, loginRoutes, renderApp, stubBackend } from '../test/helpers.tsx'
 
 async function fillAndSubmit(email: string, password: string) {
   const user = userEvent.setup()
@@ -29,8 +29,8 @@ describe('Màn Đăng nhập (S0)', () => {
     renderApp('/login')
     await fillAndSubmit('teacher@demo.vn', 'mat-khau')
 
-    expect(await screen.findByTestId('current-user')).toHaveTextContent('Giáo viên Mẫu (teacher · tổ Toán)')
-    expect(screen.getByRole('heading', { level: 1, name: 'P-069 Absence Agent' })).toBeInTheDocument()
+    expect(await screen.findByTestId('current-user')).toHaveTextContent('Giáo viên Mẫuteacher · Tổ Toán')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Trợ lý' })).toBeInTheDocument()
 
     const [loginCall, meCall] = fetchMock.mock.calls
     expect(JSON.parse(String(loginCall[1]?.body))).toEqual({ email: 'teacher@demo.vn', password: 'mat-khau' })
@@ -68,30 +68,54 @@ describe('Màn Đăng nhập (S0)', () => {
   })
 
   it('đang vào trang bị chặn thì sau khi đăng nhập quay lại đúng trang đó', async () => {
-    stubBackend(loginRoutes(PRINCIPAL))
-    renderApp('/approvals')
+    stubBackend(loginRoutes(PRINCIPAL, { 'GET /audit': () => jsonRes({ items: [], next_before_id: null }) }))
+    renderApp('/audit')
     expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument()
     await fillAndSubmit('principal@demo.vn', 'pw')
-    expect(await screen.findByRole('heading', { name: 'Duyệt đơn' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Nhật ký thay đổi' })).toBeInTheDocument()
   })
 
-  it('tổ trưởng đăng nhập vào trang duyệt thì bị 403 (tổ trưởng không duyệt), còn trang điều phối thì vào được', async () => {
-    stubBackend(loginRoutes(DEPT_HEAD))
-    renderApp('/approvals')
-    await fillAndSubmit('dept_head@demo.vn', 'pw')
-    expect(await screen.findByRole('alert')).toHaveTextContent('403')
-    const nav = within(screen.getByRole('navigation'))
-    expect(nav.queryByRole('link', { name: 'Duyệt đơn' })).not.toBeInTheDocument()
-    await userEvent.setup().click(nav.getByRole('link', { name: 'Điều phối dạy thay' }))
-    expect(await screen.findByRole('heading', { name: 'Điều phối dạy thay' })).toBeInTheDocument()
+  it('giáo viên mở trang nhật ký thì bị 403 nói rõ vai trò và trang; menu không có nhật ký', async () => {
+    stubBackend(loginRoutes(TEACHER))
+    renderApp('/audit')
+    await fillAndSubmit('teacher@demo.vn', 'pw')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Không có quyền truy cập')
+    expect(alert).toHaveTextContent('Vai trò teacher không mở được trang Nhật ký thay đổi')
+    expect(screen.queryByRole('navigation', { name: 'Trang theo vai trò' })).not.toBeInTheDocument()
   })
 
-  it('hiệu trưởng không có trang tạo đơn (xin nghỉ ngoài hệ thống)', async () => {
+  it('người có hai vai trò: đăng nhập xong chọn vai trò, đổi vai trò gọi /auth/switch-role', async () => {
+    const both = { ...BGH, roles: [{ role: 'bgh', label: 'Ban Giám hiệu' }, { role: 'teacher', label: 'Giáo viên' }] }
+    const asTeacher = { ...both, role: 'teacher' }
+    let me = both
+    const fetchMock = stubBackend(
+      loginRoutes(both, {
+        'GET /me': () => jsonRes(me),
+        'POST /auth/switch-role': () => {
+          me = asTeacher
+          return jsonRes({ access_token: 'tok-teacher-role', user: asTeacher })
+        },
+      }),
+    )
+    renderApp('/login')
+    const user = await fillAndSubmit('bgh@demo.vn', 'pw')
+    expect(await screen.findByRole('heading', { name: `Chào ${BGH.name}` })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Giáo viên/ }))
+    expect(await screen.findByTestId('current-user')).toHaveTextContent('Giáo viên')
+    const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/auth/switch-role'))
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ role: 'teacher' })
+    expect(getToken()).toBe('tok-teacher-role')
+  })
+
+  it('hiệu trưởng thấy menu Nhật ký và Ủy quyền', async () => {
     stubBackend(loginRoutes(PRINCIPAL))
     renderApp('/login')
     await fillAndSubmit('principal@demo.vn', 'pw')
     await screen.findByTestId('current-user')
-    expect(within(screen.getByRole('navigation')).queryByRole('link', { name: 'Đơn của tôi' })).not.toBeInTheDocument()
+    const nav = within(screen.getByRole('navigation', { name: 'Trang theo vai trò' }))
+    expect(nav.getByRole('link', { name: 'Nhật ký thay đổi' })).toBeInTheDocument()
+    expect(nav.getByRole('link', { name: 'Ủy quyền duyệt' })).toBeInTheDocument()
   })
 
   it('đăng xuất xóa phiên và về màn Đăng nhập', async () => {
@@ -106,47 +130,19 @@ describe('Màn Đăng nhập (S0)', () => {
   })
 
   it('server trả 401 khi đang dùng (token hết hạn): xóa phiên, về /login kèm thông báo hết hạn', async () => {
+    let calls = 0
     stubBackend(
       loginRoutes(TEACHER, {
-        'GET /cases': () => errRes(401, 'unauthenticated', 'Token đã hết hạn'),
+        'GET /threads': () => (++calls > 1 ? errRes(401, 'unauthenticated', 'Token đã hết hạn') : jsonRes([])),
+        'POST /chat/stream': () => errRes(401, 'unauthenticated', 'Token đã hết hạn'),
       }),
     )
     renderApp('/login')
     const user = await fillAndSubmit('teacher@demo.vn', 'pw')
     await screen.findByTestId('current-user')
-    await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Đơn của tôi' }))
+    await user.type(screen.getByLabelText('Nhắn trợ lý'), 'Xin chào{Enter}')
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument())
     expect(screen.getByRole('status')).toHaveTextContent('hết hạn')
     expect(getToken()).toBeNull()
-  })
-
-  it('danh sách ca lấy từ GET /cases hiện ở trang theo vai trò', async () => {
-    stubBackend(
-      loginRoutes(TEACHER, {
-        'GET /cases': () =>
-          jsonRes([
-            {
-              id: 'abcdef1234567890',
-              tenant_id: 'demo-school',
-              requester_id: 'u-teacher',
-              leave_type: 'annual',
-              date_from: '2026-11-23',
-              date_to: '2026-11-27',
-              working_days: 5,
-              reason: 'x',
-              urgent: false,
-              state: 'L1_review',
-              version: 2,
-              created_at: '2026-11-17T09:29:37Z',
-            },
-          ]),
-      }),
-    )
-    renderApp('/login')
-    const user = await fillAndSubmit('teacher@demo.vn', 'pw')
-    await screen.findByTestId('current-user')
-    await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Đơn của tôi' }))
-    expect(await screen.findByText('L1_review')).toBeInTheDocument()
-    expect(screen.getByText('v2')).toBeInTheDocument()
   })
 })

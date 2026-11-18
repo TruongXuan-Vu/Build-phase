@@ -57,6 +57,7 @@ export function loginRoutes(user: User, extra: Record<string, Handler> = {}): Re
     'POST /auth/login': () => jsonRes({ access_token: `tok-${user.id}`, user }),
     'GET /me': () => jsonRes(user),
     'GET /cases': () => jsonRes([]),
+    'GET /threads': () => jsonRes([]),
     ...extra,
   }
 }
