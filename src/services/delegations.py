@@ -1,7 +1,8 @@
 """Ủy quyền duyệt đơn (Quy trình v2): hiệu trưởng ủy cho thành viên BGH theo cơ sở, trong một khoảng ngày.
 
 Hiệu lực = chưa thu hồi và valid_from <= hôm nay <= valid_to (tính cả hai đầu, giờ Việt Nam).
-Tạo và thu hồi đều ghi AuditLog trong cùng giao dịch (service chỉ flush, tầng gọi commit).
+Tạo và thu hồi đều ghi AuditLog trong cùng giao dịch (service chỉ flush, tầng gọi commit). Thu hồi dùng UPDATE có
+điều kiện `revoked_at IS NULL` nên hai lần thu hồi đồng thời chỉ một lần thắng (lần kia 409, không ghi audit).
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ import uuid
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from src.core import clock
@@ -148,8 +149,17 @@ def revoke_delegation(
         raise NotFound("Không tìm thấy ủy quyền")
     if d.revoked_at is not None:
         raise InvalidTransition("Ủy quyền này đã được thu hồi")
-    d.revoked_at = clock.now()
-    session.flush()
+    # UPDATE có điều kiện: hai người thu hồi cùng lúc (cả hai vừa đọc revoked_at là NULL) thì chỉ một người khớp dòng.
+    # Người thua (rowcount 0) nhận 409 và KHÔNG ghi audit, nên chỉ có đúng một dòng `delegation.revoke`.
+    result = session.execute(
+        update(Delegation)
+        .where(Delegation.id == delegation_id, Delegation.tenant_id == user.tenant_id, Delegation.revoked_at.is_(None))
+        .values(revoked_at=clock.now())
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        raise InvalidTransition("Ủy quyền này đã được thu hồi")
+    session.refresh(d)
     record_audit(
         session,
         tenant_id=user.tenant_id,
