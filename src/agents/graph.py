@@ -12,8 +12,12 @@ không bao giờ được gọi. Bản v2 sửa cả bốn lỗi harness:
       route_after_act / route_after_assess).
   (c) Checkpointer MemorySaver (langgraph 1.x import path) — bắt buộc để
       interrupt()/resume hoạt động.
-  (d) HITL: tool rủi ro (RISKY_TOOL_NAMES, vd send_email) đi qua node
-      human_review dùng interrupt() + Command(resume=...).
+  (d) HITL: tool rủi ro (RISKY_TOOL_NAMES) đi qua node human_review dùng
+      interrupt() + Command(resume=...). Trợ lý điều phối vắng mặt hiện KHÔNG
+      có tool rủi ro (chỉ tool đọc + soạn nháp); thao tác ghi đi qua nút thẻ.
+  (e) Verifier C-11 (node verify, src/agents/verifier.py): kiểm câu trả lời
+      cuối bằng code trước END (tự nhận đã ghi, trích dẫn bịa, quy định chưa tra).
+  (f) Không có OPENAI_API_KEY thì chạy luật offline (src/agents/offline.py).
 
 build_graph() nhận reason_fn / generate_fn injectable để test không cần
 API key — mock LLM, không mock graph.
@@ -33,7 +37,9 @@ from src.agents.nodes.assess_node import assess_node
 from src.agents.nodes.finalize_node import GenerateFn, _make_finalize, llm_generate
 from src.agents.nodes.human_review_node import human_review_node
 from src.agents.nodes.reason_node import ReasonFn, llm_reason, make_reason_node
+from src.agents.offline import offline_generate, offline_reason
 from src.agents.state import AgentState
+from src.agents.verifier import verify
 from src.config import get_settings
 
 logger = logging.getLogger("ai20k.graph")
@@ -69,6 +75,10 @@ def make_entry_node(max_iterations: int):
             "pending_action": None,
             "human_decisions": [],
             "response": "",
+            "card_refs": [],
+            "citations": [],
+            "draft_leave": None,
+            "verification": {},
         }
 
     return entry_node
@@ -109,6 +119,30 @@ def route_after_assess(state: AgentState) -> str:
     return "reason"
 
 
+async def verify_node(state: AgentState) -> dict:
+    """Verifier C-11 (T-021): kiểm câu trả lời cuối bằng code (src/agents/verifier.py) trước khi tới người dùng."""
+    if state.get("refusal_reason"):
+        return {"verification": {"ok": True, "issues": []}}
+    looked_up = any(t.get("tool") == "lookup_policy" for t in state.get("tool_trace", []))
+    verdict = verify(
+        state.get("response", ""),
+        citation_ids={c["id"] for c in state.get("citations", [])},
+        looked_up_policy=looked_up,
+    )
+    if verdict.issues:
+        logger.warning("verify — sửa câu trả lời: %s", verdict.issues)
+    return {"response": verdict.answer, "verification": {"ok": verdict.ok, "issues": verdict.issues}}
+
+
+def default_fns() -> tuple[ReasonFn, GenerateFn]:
+    """Có OPENAI_API_KEY thì dùng LLM; không có thì chạy luật offline (mock-first, src/agents/offline.py)."""
+    from src.services.llm import llm_enabled
+
+    if llm_enabled():
+        return llm_reason, llm_generate
+    return offline_reason, offline_generate
+
+
 def build_graph(
     *,
     reason_fn: ReasonFn | None = None,
@@ -119,17 +153,21 @@ def build_graph(
     """Compile graph. Tham số injectable để test mock LLM, không gọi API thật."""
     settings = get_settings()
     max_iter = max_iterations if max_iterations is not None else settings.agent_max_iterations
+    default_reason, default_generate = default_fns()
+    reason_fn = reason_fn or default_reason
+    generate_fn = generate_fn or default_generate
 
     graph = StateGraph(AgentState)
 
     graph.add_node("entry", make_entry_node(max_iter))
     graph.add_node("guardrail_check", guardrail_check_node)
-    graph.add_node("reason", make_reason_node(reason_fn or llm_reason))
+    graph.add_node("reason", make_reason_node(reason_fn))
     graph.add_node("act", act_node)
     graph.add_node("human_review", human_review_node)
     graph.add_node("assess", assess_node)
-    graph.add_node("finalize", _make_finalize(generate_fn or llm_generate, partial=False))
-    graph.add_node("finalize_with_partial", _make_finalize(generate_fn or llm_generate, partial=True))
+    graph.add_node("finalize", _make_finalize(generate_fn, partial=False))
+    graph.add_node("finalize_with_partial", _make_finalize(generate_fn, partial=True))
+    graph.add_node("verify", verify_node)
 
     graph.set_entry_point("entry")
     graph.add_edge("entry", "guardrail_check")
@@ -142,8 +180,9 @@ def build_graph(
         route_after_assess,
         ["reason", "finalize", "finalize_with_partial"],
     )
-    graph.add_edge("finalize", END)
-    graph.add_edge("finalize_with_partial", END)
+    graph.add_edge("finalize", "verify")
+    graph.add_edge("finalize_with_partial", "verify")
+    graph.add_edge("verify", END)
 
     # (c) Checkpointer — MemorySaver (in-process). Prod đổi sang SqliteSaver/
     # PostgresSaver giữ nguyên phần còn lại (team 011 dùng SqliteSaver).

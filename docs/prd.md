@@ -3,6 +3,7 @@
 **Phiên bản:** 2.0 (tách từ Brief/PRD v1.2, áp dụng thay đổi v0.4)   **Đội:** P-069 (G18 / T069)   **Ngày:** 15/11/2026
 **Trạng thái:** DRAFT chờ mentor duyệt. Khi code lệch PRD, sửa PRD trong cùng PR với code.
 **Quy trình duyệt:** cập nhật 17/11/2026 theo **Quy trình v2** (ý kiến thành viên nhóm, đã xác nhận, **chưa kiểm chứng với trường**): duyệt một bước theo cơ sở, hiệu trưởng ủy quyền cho BGH, không còn giáo vụ, cấp 2 và ngưỡng số ngày. Chi tiết ở `docs/ontology.md`.
+**Đã xác nhận với trường 18/11/2026:** BGH duyệt đơn; tổ trưởng cùng tổ điều phối người dạy thay, hiệu trưởng/BGH chỉ điều phối dự phòng (tổ không có tổ trưởng, hoặc tổ trưởng là người nghỉ); tổ trưởng không duyệt; không có trần 5 tiết/ngày, 18 tiết/tuần; định mức 19 tiết/tuần (THCS), 23 (tiểu học), 35 tuần chỉ để thống kê; gợi ý ưu tiên người dạy thay ít nhất (xoay vòng). **Còn chờ xác nhận:** thứ Bảy có học không, giờ chuông từng tiết, ngưỡng ngày nghỉ ốm cần giấy khám. Cấu hình ở `packs/truong-thcs.yaml`, cách đo ở `docs/xd01-k9.md`.
 
 ## 1. Bối cảnh & Mục tiêu
 BO-07 gốc dừng ở quyết định duyệt đơn nghỉ. Ở trường học, câu hỏi khó nhất là hậu quả sau khi duyệt: ai dạy thay, có trùng lịch không, đúng chuyên môn không, tuần đó có tiết kiểm tra không. Đề tài mở rộng BO-07 thành một lõi *agentic case management* dùng chung, cấu hình bằng domain pack (YAML):
@@ -10,7 +11,7 @@ BO-07 gốc dừng ở quyết định duyệt đơn nghỉ. Ở trường học
 *Tiếp nhận → kiểm tra chính sách/số dư → phân tích hệ quả → đề xuất người dạy thay → cảnh báo gián đoạn → HITL phê duyệt → theo dõi sau duyệt.*
 
 - **Thời gian:** 6 tuần (BTC xác nhận 14/11/2026), 4 người × 40 giờ/tuần = 24 người-tuần.
-- **Môi trường thử nghiệm:** Trường Tiểu học và THCS Mậu Lâm (dự kiến, chưa xác nhận). UBND xã **đã loại khỏi phạm vi**.
+- **Môi trường thử nghiệm:** Trường THCS (ẩn danh; dự kiến, chưa xác nhận). UBND xã **đã loại khỏi phạm vi**.
 - **Một pack mở rộng (Trường THCS)** + pack doanh nghiệp tối thiểu chỉ là file cấu hình, dùng để nghiệm thu BO-07 gốc ở G1.
 - **Mục tiêu đo được:** K1 ≥ 90% ca tới HITL không sửa tay; K6 = 100% phép tính do code; K5 = 0 trích dẫn bịa lọt qua verifier. K2 (hit@3 ≥ 70%) và K8 (< 0,02 USD/ca) là mục tiêu thăm dò/tham khảo, không phải cam kết.
 - **Chống bịa:** sản phẩm không tự phê duyệt, không tự tính toán bằng LLM, không trả lời chính sách không có trích dẫn.
@@ -111,7 +112,7 @@ Bộ test: ~60 ca có nhãn (40 Trường + 20 BO-07). Báo cáo ghi rõ T1/T2/T
 ## 9. Known Ambiguities
 | # | Điều chưa chốt | Dự định chốt |
 |---|---|---|
-| 1 | Trường Mậu Lâm có đồng ý làm đối tác không | Cuối W1; nếu không, K2 đo bằng nhãn nhóm và nêu giới hạn |
+| 1 | Trường thử nghiệm (ẩn danh) có đồng ý làm đối tác không | Cuối W1; nếu không, K2 đo bằng nhãn nhóm và nêu giới hạn |
 | 2 | Tần suất giáo viên nghỉ thật (giá trị sản phẩm) | Trước G0 (cuối W2), theo ngưỡng X đặt trước survey |
 | 3 | Tên LLM model cụ thể (Gemini 2.5 Flash route sang 3.x từ 01/12/2026) | W1 |
 | 4 | Ngưỡng độ lệch phân công (K10) | Hỏi mentor, trước G1 |
@@ -119,7 +120,7 @@ Bộ test: ~60 ca có nhãn (40 Trường + 20 BO-07). Báo cáo ghi rõ T1/T2/T
 | 6 | Hiệu lực một số văn bản chính sách (một số mốc cuối 2026) | Rà từng văn bản trước khi vào corpus, W2 |
 | 7 | Vertical slice BO-07 có xong trong 2 tuần không | Điểm đo tốc độ cuối W3; nếu trễ cắt S-08 trước, rồi S-06 (xin miễn, dạy bù), thu hẹp S-04; duyệt đã chỉ còn một bước |
 | 8 | S-08 điều chỉnh TKB có cần thêm nguồn dữ liệu (số tiết/môn, phòng học) ngoài TKB mẫu không | Quyết ở G0 (cuối W2) sau khi có kết quả phỏng vấn người lo thời khóa biểu. Phạm vi đã chốt gồm cả hai giai đoạn; giai đoạn 2 (lập TKB cả kỳ) khó hơn nhiều so với thay giáo viên nên là việc cắt đầu tiên, và cần định nghĩa ràng buộc cứng/mềm trước khi làm |
-| 9 | Quy trình v2 (một bước duyệt theo cơ sở, hiệu trưởng ủy quyền cho BGH, người thay không từ chối tùy ý, tổ trưởng không duyệt) chưa kiểm chứng với trường; hiệu trưởng là cấp trường hay theo cơ sở (đang giả định cấp trường) | Phỏng vấn nhà trường, trước G1 |
+| 9 | Quy trình v2 (một bước duyệt theo cơ sở, hiệu trưởng ủy quyền cho BGH, người thay không từ chối tùy ý, tổ trưởng không duyệt). **Đã xác nhận với trường 18/11:** BGH duyệt, tổ trưởng không duyệt, tổ trưởng cùng tổ điều phối, hiệu trưởng/BGH dự phòng. Còn mở: BGH duyệt trực tiếp hay chỉ khi được hiệu trưởng ủy quyền (code hiện: theo ủy quyền); hiệu trưởng là cấp trường hay theo cơ sở (đang giả định cấp trường) | Phỏng vấn nhà trường, trước G1 |
 | 10 | Giới hạn số lần xin miễn: luồng xin miễn, người điều phối chọn "giữ phân công", ca quay lại S7 có thể lặp vô hạn. Đề xuất: sau 1 lần xin miễn chỉ còn đổi người hoặc dạy bù | Phỏng vấn nhà trường, trước G1 (cùng mục 9) |
 
 **Phạm vi (tóm tắt):** In-scope gồm C-01..C-09, C-11, C-15 (dạng cấu hình), XD-01, XD-02 rút gọn (`tenant_id`), pack Trường S-01..S-04 và S-06. **S-08 ở mức P1, làm theo 2 giai đoạn**: giai đoạn 1 là điều chỉnh TKB khi có phát sinh; giai đoạn 2 là đề xuất lập TKB cả kỳ, chỉ làm khi giai đoạn 1 xong và G3 (cuối W5) đúng tiến độ. S-08 chỉ bắt đầu sau khi G2 (cuối W4) đúng tiến độ và là việc đầu tiên bị cắt nếu G1/G2 trễ. Backlog: S-05, S-07, C-10, C-12..C-14, C-16, XD-03, NF-05.

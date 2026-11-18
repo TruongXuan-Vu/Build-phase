@@ -9,7 +9,8 @@ Lỗi cấu hình ném `PackError` với thông điệp nêu đường dẫn fil
       - approval.approver_role: thiếu khóa bắt buộc
       - substitute.hard_constraints.max_periods_per_day: phải >= 1 (nhận -3)
 
-Chưa nối vào engine duyệt hay router; các điểm sẽ nối nằm trong mô tả PR.
+Đã nối vào engine duyệt và router: `get_approval_config()` (src/core/approval_config.py) dựng từ `get_pack()`;
+route đọc vai trò qua `require_config_roles` (src/core/auth.py). Pack sai thì app dừng ngay lúc khởi động.
 """
 
 from __future__ import annotations

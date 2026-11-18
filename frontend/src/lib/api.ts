@@ -1,5 +1,11 @@
+import type { CardAction, ThreadDetail, ThreadGroup, ThreadSummary } from '../cards/types.ts'
 import type {
   ApiErrorBody,
+  AuditFeedPage,
+  AuditFeedQuery,
+  Campus,
+  DirectoryQuery,
+  DirectoryUser,
   AssignmentRequest,
   AuditEntry,
   Case,
@@ -12,14 +18,16 @@ import type {
   DelegationCreate,
   ExemptionRequest,
   LoginResponse,
+  CasePeriod,
   MakeupRequest,
+  ReportDoneRequest,
   ResolveExemptionRequest,
   SubstituteProposal,
   User,
-  VersionRequest,
 } from '../types/api.ts'
 import { getApiUrl } from './config.ts'
 import { getToken, handleUnauthorized } from './session.ts'
+import { readSse, type SseEvent } from './sse.ts'
 
 /** Lỗi chuẩn của backend ({"error": {"code", "message", "fields?"}}) hoặc lỗi mạng (status 0). */
 export class ApiError extends Error {
@@ -51,6 +59,7 @@ interface RequestOptions {
   query?: Record<string, string | undefined>
   /** false cho lời gọi chưa đăng nhập (login): không gắn token, 401 không xóa phiên. */
   auth?: boolean
+  signal?: AbortSignal
 }
 
 const PREFIX = '/api/v1'
@@ -65,14 +74,19 @@ export function createApi(deps: ApiDeps) {
   // chỉ báo MỘT lần; token mới (đăng nhập lại) khác giá trị nên tự động hết hiệu lực của cờ này.
   let expiredToken: string | null = null
 
-  async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  /** `path` đã có /api/v1 (đường dẫn của nút trên thẻ) thì không thêm tiền tố lần nữa. */
+  function urlFor(path: string): URL {
+    return new URL(`${deps.getBaseUrl()}${path.startsWith(`${PREFIX}/`) ? '' : PREFIX}${path}`)
+  }
+
+  async function send(path: string, opts: RequestOptions, accept: string): Promise<{ res: Response; token: string | null }> {
     const auth = opts.auth !== false
-    const url = new URL(`${deps.getBaseUrl()}${PREFIX}${path}`)
+    const url = urlFor(path)
     for (const [key, value] of Object.entries(opts.query ?? {})) {
       if (value) url.searchParams.set(key, value)
     }
 
-    const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers }
+    const headers: Record<string, string> = { Accept: accept, ...opts.headers }
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
     const token = auth ? deps.getToken() : null
     if (token) headers.Authorization = `Bearer ${token}`
@@ -84,10 +98,42 @@ export function createApi(deps: ApiDeps) {
         method: opts.method ?? 'GET',
         headers,
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+        signal: opts.signal,
       })
     } catch {
       throw new ApiError(0, 'network_error', 'Không kết nối được máy chủ')
     }
+    return { res, token }
+  }
+
+  async function failure(res: Response, token: string | null, auth: boolean): Promise<ApiError> {
+    let data: unknown = null
+    const text = await res.text()
+    if (text) {
+      try {
+        data = JSON.parse(text)
+      } catch {
+        data = null
+      }
+    }
+    if (res.status === 401 && auth) {
+      // Bỏ qua 401 muộn của lời gọi dùng token cũ khi người dùng đã đăng nhập lại (không được xóa phiên mới),
+      // và 401 trùng của cùng một token đã báo rồi.
+      const stale = token !== null && deps.getToken() !== token
+      const duplicate = token !== null && token === expiredToken
+      if (!stale && !duplicate) {
+        expiredToken = token
+        deps.onUnauthorized()
+      }
+    }
+    if (isErrorBody(data)) return new ApiError(res.status, data.error.code, data.error.message, data.error.fields ?? [])
+    return new ApiError(res.status, 'http_error', `Lỗi máy chủ (${res.status})`)
+  }
+
+  async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+    const auth = opts.auth !== false
+    const { res, token } = await send(path, opts, 'application/json')
+    if (!res.ok) throw await failure(res, token, auth)
 
     let data: unknown = null
     const text = await res.text()
@@ -99,33 +145,56 @@ export function createApi(deps: ApiDeps) {
       }
     }
 
-    if (!res.ok) {
-      if (res.status === 401 && auth) {
-        // Bỏ qua 401 muộn của lời gọi dùng token cũ khi người dùng đã đăng nhập lại (không được xóa phiên mới),
-        // và 401 trùng của cùng một token đã báo rồi.
-        const stale = token !== null && deps.getToken() !== token
-        const duplicate = token !== null && token === expiredToken
-        if (!stale && !duplicate) {
-          expiredToken = token
-          deps.onUnauthorized()
-        }
-      }
-      if (isErrorBody(data)) {
-        throw new ApiError(res.status, data.error.code, data.error.message, data.error.fields ?? [])
-      }
-      throw new ApiError(res.status, 'http_error', `Lỗi máy chủ (${res.status})`)
-    }
     if (data === null && text) throw new ApiError(res.status, 'invalid_response', 'Phản hồi không đúng định dạng')
     return data as T
+  }
+
+  /** Mở stream SSE (POST): lỗi trước khi stream bắt đầu (401/404/400) ném ApiError như request thường. */
+  async function stream(path: string, body: unknown, signal?: AbortSignal): Promise<AsyncGenerator<SseEvent>> {
+    const { res, token } = await send(path, { method: 'POST', body, signal }, 'text/event-stream')
+    if (!res.ok) throw await failure(res, token, true)
+    if (!res.body) throw new ApiError(res.status, 'invalid_response', 'Phản hồi không đúng định dạng')
+    return readSse(res.body)
   }
 
   const caseUrl = (id: string) => `/cases/${encodeURIComponent(id)}`
 
   return {
     request,
-    login: (email: string, password: string) =>
-      request<LoginResponse>('/auth/login', { method: 'POST', body: { email, password }, auth: false }),
+    login: (email: string, password: string, role?: string) =>
+      request<LoginResponse>('/auth/login', {
+        method: 'POST',
+        body: role ? { email, password, role } : { email, password },
+        auth: false,
+      }),
+    /** Đổi vai trò đang dùng (người có nhiều vai trò, T-046): cấp token mới, không cần mật khẩu. */
+    switchRole: (role: string) => request<LoginResponse>('/auth/switch-role', { method: 'POST', body: { role } }),
     me: () => request<User>('/me'),
+
+    /** Luồng ở sidebar Trợ lý (docs/card-schema.md mục 6). */
+    threads: (group?: ThreadGroup) => request<ThreadSummary[]>('/threads', { query: { group } }),
+    thread: (id: string) => request<ThreadDetail>(`/threads/${encodeURIComponent(id)}`),
+    /** Bấm một nút trên thẻ: đúng method + path + headers server trả, body đã điền theo mục 4.1. */
+    cardAction: (action: CardAction, body: Record<string, unknown> | null) =>
+      request<unknown>(action.path, {
+        method: action.method,
+        headers: action.headers ?? undefined,
+        body: body ?? undefined,
+      }),
+    chatStream: (message: string, sessionId: string | null, signal?: AbortSignal) =>
+      stream('/chat/stream', sessionId ? { message, session_id: sessionId } : { message }, signal),
+    chatResume: (sessionId: string, resume: 'approve' | 'reject') =>
+      request<{ session_id: string; response?: string }>('/chat/resume', { method: 'POST', body: { session_id: sessionId, resume } }),
+
+    campuses: () => request<Campus[]>('/campuses'),
+    users: (q: DirectoryQuery = {}) =>
+      request<DirectoryUser[]>('/users', {
+        query: { ...q, limit: q.limit === undefined ? undefined : String(q.limit) } as Record<string, string | undefined>,
+      }),
+    auditFeed: (q: AuditFeedQuery = {}) =>
+      request<AuditFeedPage>('/audit', {
+        query: Object.fromEntries(Object.entries(q).map(([k, v]) => [k, v === undefined ? undefined : String(v)])),
+      }),
 
     listCases: (params: CaseListParams = {}) => request<Case[]>('/cases', { query: { ...params } }),
     getCase: (id: string) => request<CaseDetail>(caseUrl(id)),
@@ -143,8 +212,8 @@ export function createApi(deps: ApiDeps) {
 
     assign: (id: string, body: AssignmentRequest) =>
       request<CaseDetail>(`${caseUrl(id)}/assignment`, { method: 'POST', body }),
-    /** Người thay báo hoàn thành; hoặc người điều phối xác nhận đã dạy bù khi ca ở makeup_pending. */
-    reportDone: (id: string, body: VersionRequest) =>
+    /** Người thay báo xong các tiết của mình; hoặc người điều phối xác nhận các tiết dạy bù. period_ids bỏ trống = mọi tiết hợp lệ. */
+    reportDone: (id: string, body: ReportDoneRequest) =>
       request<CaseDetail>(`${caseUrl(id)}/report-done`, { method: 'POST', body }),
     /** Người thay xin miễn/đổi kèm lý do chính đáng (người thay không được từ chối tùy ý). */
     requestExemption: (id: string, body: ExemptionRequest) =>
@@ -155,6 +224,8 @@ export function createApi(deps: ApiDeps) {
     /** Không tìm được người thay: chuyển ca sang chờ dạy bù. */
     scheduleMakeup: (id: string, body: MakeupRequest) =>
       request<CaseDetail>(`${caseUrl(id)}/makeup`, { method: 'POST', body }),
+    /** Các tiết của ca (sinh khi duyệt) kèm trạng thái, người thay hiện tại và ngày dạy bù. */
+    periods: (id: string) => request<CasePeriod[]>(`${caseUrl(id)}/periods`),
     substitutes: (id: string) => request<SubstituteProposal[]>(`${caseUrl(id)}/substitutes`),
     audit: (id: string) => request<AuditEntry[]>(`${caseUrl(id)}/audit`),
 

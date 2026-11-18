@@ -7,30 +7,32 @@ node chạy lại từ đầu và `interrupt()` trả về giá trị resume. Y�
 graph phải compile với checkpointer (đã có MemorySaver).
 """
 
-from __future__ import annotations
-
+import asyncio
 import logging
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 
+from src.agents.nodes.act_node import run_tool
 from src.agents.state import AgentState
-from src.agents.tools import TOOL_REGISTRY
 
 logger = logging.getLogger("ai20k.human_review")
 
 
-async def human_review_node(state: AgentState) -> dict:
+async def human_review_node(state: AgentState, config: RunnableConfig | None = None) -> dict:
     """Chờ human phê duyệt pending_action; approve thì chạy tool tại đây."""
     pending = state.get("pending_action")
     if not pending:
         # Vào node này mà không có gì chờ duyệt là bug graph — raise, không im lặng.
         raise RuntimeError("human_review được gọi nhưng pending_action trống")
 
-    answer = interrupt({
-        "question": "Phê duyệt hành động rủi ro này của agent?",
-        "tool": pending["tool"],
-        "args": pending["args"],
-    })
+    answer = interrupt(
+        {
+            "question": "Phê duyệt hành động rủi ro này của agent?",
+            "tool": pending["tool"],
+            "args": pending["args"],
+        }
+    )
 
     if answer not in ("approve", "reject"):
         raise ValueError(f"Giá trị resume không hợp lệ: {answer!r} (chờ 'approve' | 'reject')")
@@ -39,19 +41,15 @@ async def human_review_node(state: AgentState) -> dict:
     trace = list(state.get("tool_trace", []))
 
     if answer == "approve":
-        try:
-            output = TOOL_REGISTRY[pending["tool"]].invoke(pending["args"])
-        except Exception as exc:  # giống act_node: lỗi tool là DỮ KIỆN, không làm sập graph
-            logger.error("FAILED human_review — tool %s lỗi: %s", pending["tool"], exc)
-            output = f"TOOL_ERROR: {exc}"
-        trace.append({"tool": pending["tool"], "args": pending["args"], "output": str(output)})
+        update = await asyncio.to_thread(run_tool, state, config, pending["tool"], pending["args"])  # lỗi tool thành TOOL_ERROR trong trace
         decisions.append({"tool": pending["tool"], "decision": "approve"})
         logger.info("human_review APPROVE — %s đã chạy", pending["tool"])
-    else:
-        output = "BLOCKED_BY_HUMAN"
-        trace.append({"tool": pending["tool"], "args": pending["args"], "output": output})
-        decisions.append({"tool": pending["tool"], "decision": "reject"})
-        logger.warning("human_review REJECT — %s bị chặn", pending["tool"])
+        return {**update, "pending_action": None, "human_decisions": decisions, "stage": "assess"}
+
+    output = "BLOCKED_BY_HUMAN"
+    trace.append({"tool": pending["tool"], "args": pending["args"], "output": output, "ok": False})
+    decisions.append({"tool": pending["tool"], "decision": "reject"})
+    logger.warning("human_review REJECT — %s bị chặn", pending["tool"])
 
     return {
         "pending_action": None,

@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from src.db.base import Base
-from src.db.models import Campus, Delegation, User
+from src.db.models import Campus, Delegation, TimetableSlot, User
 from src.services.auth import authenticate
 
 _SPEC = importlib.util.spec_from_file_location(
@@ -86,3 +86,17 @@ def test_seed_does_not_duplicate_delegation_or_campuses(session):
     seed.seed_dev_users(session)
     seed.seed_dev_users(session)
     assert session.query(Delegation).count() == 1 and session.query(Campus).count() == 2
+
+
+def test_seed_creates_a_sample_timetable_idempotently_with_a_deliberate_clash(session):
+    seed.seed_dev_users(session)
+    n = session.query(TimetableSlot).count()
+    assert n == len(seed.DEV_TIMETABLE) > 0
+    assert seed.seed_dev_timetable(session) == 0  # chạy lại không thêm
+    assert session.query(TimetableSlot).count() == n
+    slots = session.scalars(select(TimetableSlot)).all()
+    assert {s.tenant_id for s in slots} == {seed.DEV_TENANT_ID}
+    assert all(1 <= s.weekday <= 6 and s.period >= 1 for s in slots)
+    busy = {(s.teacher_id, s.weekday, s.period) for s in slots}
+    assert ("u-teacher", 1, 1) in busy and ("u-teacher2", 1, 1) in busy  # u-teacher2 trùng tiết 1 thứ Hai của u-teacher
+    assert ("u-teacher-van", 1, 1) not in busy  # u-teacher-van rảnh để thử bố trí thành công

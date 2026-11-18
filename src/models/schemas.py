@@ -7,16 +7,20 @@ silent fallback.
 """
 
 from typing import Literal
-from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
 
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=5000, description="Tin nhắn từ user")
-    session_id: str = Field(
-        default_factory=lambda: uuid4().hex,
-        description="Thread ID cho checkpointer (HITL multi-turn). Bỏ trống → mỗi request một thread mới",
+    session_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        description=(
+            "Bỏ trống → server mở thread mới và trả session_id trong response. Có → phải là thread của chính người gọi "
+            "(đã do server cấp), nếu không 404"
+        ),
     )
 
 

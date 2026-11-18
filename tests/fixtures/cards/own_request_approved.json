@@ -1,0 +1,168 @@
+{
+  "thread": {
+    "id": "case:case-1",
+    "case_id": "case-1",
+    "delegation_id": null,
+    "title": "Đơn xin nghỉ 23/11 – 24/11",
+    "subtitle": "Chờ bố trí",
+    "group": "waiting_others",
+    "unread": false,
+    "updated_at": "2026-11-18T01:35:00Z",
+    "urgent": false
+  },
+  "cards": [
+    {
+      "id": "case:case-1/own_request",
+      "type": "own_request",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Đơn xin nghỉ 23/11 – 24/11",
+      "subtitle": "Nghỉ phép năm · 2 ngày làm việc",
+      "badge": {
+        "label": "Chờ bố trí",
+        "tone": "info"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Cơ sở",
+              "value": "Cơ sở A"
+            },
+            {
+              "label": "Loại nghỉ",
+              "value": "Nghỉ phép năm"
+            },
+            {
+              "label": "Thời gian",
+              "value": "23/11/2026 – 24/11/2026 (2 ngày làm việc)"
+            },
+            {
+              "label": "Lý do",
+              "value": "Việc gia đình"
+            }
+          ]
+        },
+        {
+          "type": "period_rows",
+          "title": "Các tiết dạy thay",
+          "rows": [
+            {
+              "period_id": "p1",
+              "date": "2026-11-23",
+              "period": 1,
+              "class_name": "7A",
+              "subject": "Toán",
+              "status": {
+                "code": "open",
+                "label": "Chưa có người"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "check",
+                "label": "Kiểm tra"
+              },
+              "editable": false,
+              "done_disabled_reason": null
+            },
+            {
+              "period_id": "p2",
+              "date": "2026-11-23",
+              "period": 2,
+              "class_name": "7A",
+              "subject": "Toán",
+              "status": {
+                "code": "open",
+                "label": "Chưa có người"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "check",
+                "label": "Kiểm tra"
+              },
+              "editable": false,
+              "done_disabled_reason": null
+            },
+            {
+              "period_id": "p3",
+              "date": "2026-11-24",
+              "period": 3,
+              "class_name": "7B",
+              "subject": "Toán",
+              "status": {
+                "code": "open",
+                "label": "Chưa có người"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "check",
+                "label": "Kiểm tra"
+              },
+              "editable": false,
+              "done_disabled_reason": null
+            }
+          ]
+        },
+        {
+          "type": "timeline",
+          "title": "Diễn biến",
+          "events": [
+            {
+              "text": "Bạn đã tạo đơn",
+              "at": "2026-11-18T01:05:00Z",
+              "actor_id": "u-teacher"
+            },
+            {
+              "text": "Bạn đã gửi đơn chờ duyệt",
+              "at": "2026-11-18T01:06:00Z",
+              "actor_id": "u-teacher"
+            },
+            {
+              "text": "Trần Thị Bình đã duyệt đơn",
+              "at": "2026-11-18T01:35:00Z",
+              "actor_id": "u-principal"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "cancel",
+          "label": "Hủy đơn",
+          "kind": "danger",
+          "method": "DELETE",
+          "path": "/api/v1/cases/case-1",
+          "headers": {
+            "If-Match": "3"
+          },
+          "body_template": null,
+          "inputs": [],
+          "confirm": {
+            "title": "Hủy đơn xin nghỉ?",
+            "consequence": "Đơn chuyển sang Đã hủy và không mở lại được.",
+            "irreversible": true
+          },
+          "disabled_reason": "Hủy ca đã duyệt cần cả người tạo và người duyệt (PRD §5), chưa hỗ trợ"
+        }
+      ],
+      "stamp": {
+        "text": "Trần Thị Bình đã duyệt đơn lúc 08:35 18/11",
+        "at": "2026-11-18T01:35:00Z",
+        "actor_id": "u-principal"
+      }
+    }
+  ]
+}

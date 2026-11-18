@@ -19,6 +19,7 @@ async def test_login_returns_token_and_user(http, real_app):
         "email": "gv@t1.vn",
         "name": "GV",
         "role": "teacher",
+        "roles": [{"role": "teacher", "label": "Giáo viên"}],
         "teacher_id": "tc1",
         "department": "Toán",
         "campus_id": None,
@@ -59,10 +60,13 @@ async def test_login_missing_fields_is_400_validation_failed(http, real_app):
 async def test_login_ignores_client_supplied_tenant_id(http, real_app):
     async with http(real_app) as c:
         r = await c.post(
-            "/api/v1/auth/login", json={"email": "gv@t1.vn", "password": PASSWORD, "tenant_id": "t2", "role": "admin"}
+            "/api/v1/auth/login", json={"email": "gv@t1.vn", "password": PASSWORD, "tenant_id": "t2"}
         )
+        escalate = await c.post("/api/v1/auth/login", json={"email": "gv@t1.vn", "password": PASSWORD, "role": "admin"})
     assert r.json()["user"]["tenant_id"] == "t1"
     assert decode_access_token(r.json()["access_token"]).role == "teacher"
+    # vai trò người này không có: 403, không bao giờ cấp token cho vai trò đó
+    assert escalate.status_code == 403 and "access_token" not in escalate.text
 
 
 async def test_me_with_login_token(http, real_app):

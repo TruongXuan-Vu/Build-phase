@@ -1,0 +1,143 @@
+{
+  "thread": {
+    "id": "case:case-1",
+    "case_id": "case-1",
+    "delegation_id": null,
+    "title": "Nguyễn Văn An xin nghỉ 23/11 – 24/11",
+    "subtitle": "Chờ duyệt",
+    "group": "waiting_others",
+    "unread": false,
+    "updated_at": "2026-11-18T01:06:00Z",
+    "urgent": false
+  },
+  "cards": [
+    {
+      "id": "case:case-1/pending_approval",
+      "type": "pending_approval",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Nguyễn Văn An xin nghỉ 23/11 – 24/11",
+      "subtitle": "Nghỉ phép năm · Cơ sở A",
+      "badge": {
+        "label": "Chờ duyệt",
+        "tone": "info"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Người xin nghỉ",
+              "value": "Nguyễn Văn An (Giáo viên)"
+            },
+            {
+              "label": "Cơ sở",
+              "value": "Cơ sở A"
+            },
+            {
+              "label": "Loại nghỉ",
+              "value": "Nghỉ phép năm"
+            },
+            {
+              "label": "Thời gian",
+              "value": "23/11/2026 – 24/11/2026 (2 ngày làm việc)"
+            },
+            {
+              "label": "Lý do",
+              "value": "Việc gia đình"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "approve",
+          "label": "Duyệt đơn",
+          "kind": "primary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/decision",
+          "headers": null,
+          "body_template": {
+            "action": "approve",
+            "version": 3
+          },
+          "inputs": [],
+          "confirm": {
+            "title": "Duyệt đơn này?",
+            "consequence": "Đơn được duyệt và hệ thống tạo các tiết cần dạy thay. Không hoàn tác được.",
+            "irreversible": true
+          },
+          "disabled_reason": "Tổ trưởng chuyên môn không duyệt đơn; chỉ Hiệu trưởng hoặc Thành viên Ban Giám hiệu được duyệt"
+        },
+        {
+          "id": "request_changes",
+          "label": "Yêu cầu sửa",
+          "kind": "secondary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/decision",
+          "headers": null,
+          "body_template": {
+            "action": "request_changes",
+            "note": "{{note}}",
+            "version": 3
+          },
+          "inputs": [
+            {
+              "name": "note",
+              "kind": "note",
+              "label": "Cần sửa gì",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": "Tổ trưởng chuyên môn không duyệt đơn; chỉ Hiệu trưởng hoặc Thành viên Ban Giám hiệu được duyệt"
+        },
+        {
+          "id": "reject",
+          "label": "Từ chối",
+          "kind": "danger",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/decision",
+          "headers": null,
+          "body_template": {
+            "action": "reject",
+            "note": "{{note}}",
+            "version": 3
+          },
+          "inputs": [
+            {
+              "name": "note",
+              "kind": "note",
+              "label": "Lý do từ chối",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": {
+            "title": "Từ chối đơn này?",
+            "consequence": "Đơn chuyển sang Bị từ chối và đóng lại. Không hoàn tác được.",
+            "irreversible": true
+          },
+          "disabled_reason": "Tổ trưởng chuyên môn không duyệt đơn; chỉ Hiệu trưởng hoặc Thành viên Ban Giám hiệu được duyệt"
+        }
+      ],
+      "stamp": {
+        "text": "Nguyễn Văn An đã gửi đơn chờ duyệt lúc 08:06 18/11",
+        "at": "2026-11-18T01:06:00Z",
+        "actor_id": "u-teacher"
+      }
+    }
+  ]
+}

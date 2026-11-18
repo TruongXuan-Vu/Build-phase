@@ -13,11 +13,15 @@ def code(r):
 
 
 async def test_who_can_assign_dept_head_same_department_principal_delegated_bgh(flow, grant):
+    # Đã xác nhận với trường 18/11: tổ trưởng cùng tổ điều phối; hiệu trưởng/BGH chỉ dự phòng
     grant("u-bgh-a", "campus-a")
-    for who in ("u-head", "u-principal", "u-bgh-a"):
-        case = await flow.to_awaiting_substitute()
-        case = await flow.assign(case, "u-teacher2", who)
-        assert case["state"] == "substitute_assigned", who
+    case = await flow.to_awaiting_substitute()
+    for who in ("u-principal", "u-bgh-a"):
+        await flow.assign(case, "u-teacher2", who, expect=403)  # tổ Toán còn tổ trưởng
+    assert (await flow.assign(case, "u-teacher2", "u-head"))["state"] == "substitute_assigned"
+    for who in ("u-principal", "u-bgh-a"):  # tổ trưởng là người xin nghỉ: lãnh đạo điều phối thay
+        own = await flow.to_awaiting_substitute(owner="u-head")
+        assert (await flow.assign(own, "u-teacher2", who))["state"] == "substitute_assigned", who
 
 
 async def test_assign_denied_for_other_department_no_department_no_delegation_and_non_coordinators(flow):
@@ -152,7 +156,8 @@ async def test_resolve_exemption_who_and_validation(client, auth, flow, grant):
     assert r.status_code == 400
     assert (await flow.get(case))["state"] == "exemption_requested"
     grant("u-bgh-a", "campus-a")
-    assert (await flow.resolve(case, "u-bgh-a", "keep"))["state"] == "substitute_assigned"
+    await flow.resolve(case, "u-bgh-a", "keep", expect=403)  # tổ còn tổ trưởng: BGH chỉ dự phòng
+    assert (await flow.resolve(case, "u-head", "keep"))["state"] == "substitute_assigned"
 
 
 async def test_resolve_requires_the_case_to_be_waiting_for_it(flow):
@@ -178,7 +183,9 @@ async def test_makeup_only_from_awaiting_substitute_and_only_coordinators(flow):
     assigned = await flow.assign(case)
     await flow.makeup(assigned, "u-head", expect=409)  # đã có người thay: muốn dạy bù phải qua xin miễn
     other = await flow.to_awaiting_substitute()
-    assert (await flow.makeup(other, "u-principal"))["state"] == "makeup_pending"
+    await flow.makeup(other, "u-principal", expect=403)  # tổ còn tổ trưởng
+    own = await flow.to_awaiting_substitute(owner="u-head")
+    assert (await flow.makeup(own, "u-principal"))["state"] == "makeup_pending"
 
 
 async def test_makeup_pending_can_be_cancelled_never_and_has_no_substitute(flow):

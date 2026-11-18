@@ -1,6 +1,6 @@
 """Endpoint ca nghỉ theo docs/api-contract.md (Quy trình v2).
 
-Vai trò khai báo ngay trên từng route bằng `require_roles(...)`; engine (src/core/fsm.py) kiểm tra thêm quyền
+Vai trò đọc từ pack (ApprovalConfig) bằng `require_config_roles(...)` ngay trên từng route; engine (src/core/fsm.py) kiểm tra thêm quyền
 chi tiết theo trạng thái (đúng người duyệt, ủy quyền còn hiệu lực cho cơ sở, cùng tổ, đúng người thay).
 `tenant_id` luôn lấy từ token, client không gửi. Mỗi thao tác ghi commit MỘT lần ở cuối;
 lỗi giữa chừng thì rollback cả ca lẫn audit.
@@ -15,21 +15,27 @@ from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from src.core import role_rules as rules
 from src.core.approval_config import ApprovalConfig, get_approval_config
-from src.core.auth import CurrentUser, get_current_user, require_roles
+from src.core.auth import CurrentUser, get_current_user, require_config_roles
 from src.core.versioning import parse_if_match
 from src.db.base import get_session
-from src.db.models import ApprovalStep, AuditLog, Case, SubstituteProposal
+from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, SubstituteProposal
+from src.models.cards import Card
+from src.services import cards as card_svc
 from src.services import cases as svc
 from src.services import substitutes
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
-# Ai tạo/gửi/sửa/hủy đơn: giáo viên, tổ trưởng, BGH. Hiệu trưởng xin nghỉ NGOÀI hệ thống.
-REQUESTERS = ("teacher", "dept_head", "bgh")
-NO_PRINCIPAL_REQUESTS = {"principal": "Hiệu trưởng xin nghỉ ngoài hệ thống, không tạo hay gửi đơn trong hệ thống"}
-# Ai bố trí người thay, xử lý xin miễn, xếp dạy bù (engine kiểm tra thêm: cùng tổ / ủy quyền cho cơ sở)
-COORDINATORS = ("dept_head", "principal", "bgh")
+# Vai trò đọc từ ApprovalConfig (pack, PACK_PATH) tại thời điểm request, không viết cứng ở đây. Luật nằm ở
+# src/core/role_rules.py để card builder (src/services/cards.py) dùng chung: nút trên thẻ không lệch với route.
+# Ai tạo/gửi/sửa/hủy đơn: requester_roles. Người duyệt (approver_role) xin nghỉ NGOÀI hệ thống.
+REQUESTER = require_config_roles(rules.requester_roles, denied=rules.requester_denied)
+# Ai bố trí người thay, xử lý xin miễn, xếp dạy bù: coordinator_roles (engine kiểm tra thêm: cùng tổ / ủy quyền cho cơ sở)
+COORDINATOR = require_config_roles(rules.coordinator_roles)
+# Ai duyệt: approver_role, và delegate_role khi cho phép ủy quyền (engine kiểm tra thêm ủy quyền hiệu lực cho cơ sở)
+DECIDER = require_config_roles(rules.deciding_roles, denied=rules.decider_denied)
 
 
 class CaseCreate(BaseModel):
@@ -59,21 +65,44 @@ class DecisionBody(BaseModel):
     version: int = Field(ge=1)
 
 
+class AssignmentItem(BaseModel):
+    """Một tiết trong yêu cầu bố trí: có `teacher_id` thì bố trí người thay, không có thì xếp dạy bù."""
+
+    period_id: str = Field(min_length=1, max_length=64)
+    teacher_id: str | None = Field(default=None, min_length=1, max_length=64)
+    makeup_date: date | None = None  # chỉ khi xếp dạy bù
+    note: str | None = Field(default=None, max_length=2000)
+
+
 class AssignBody(BaseModel):
-    teacher_id: str = Field(min_length=1, max_length=64)
+    """Bố trí theo tiết (`assignments`) hoặc dạng cũ (`teacher_id` = một người cho mọi tiết đang open)."""
+
     version: int = Field(ge=1)
+    teacher_id: str | None = Field(default=None, min_length=1, max_length=64)
+    assignments: list[AssignmentItem] | None = Field(default=None, max_length=500)
 
 
-class ExemptionBody(BaseModel):
+class PeriodsBody(BaseModel):
+    version: int = Field(ge=1)
+    period_ids: list[str] | None = Field(default=None, max_length=500)  # bỏ trống = mọi tiết hợp lệ của người gọi
+
+
+class ReportDoneBody(PeriodsBody):
+    """Báo hoàn thành. `makeup_date` (ngày đã dạy bù) bắt buộc khi người điều phối xác nhận tiết dạy bù, trừ khi tiết đã có
+    `makeup_date`; không được sớm hơn ngày của tiết gốc."""
+
+    makeup_date: date | None = None
+
+
+class ExemptionBody(PeriodsBody):
     reason: str = Field(min_length=1, max_length=2000)
-    version: int = Field(ge=1)
 
 
-class ResolveExemptionBody(BaseModel):
+class ResolveExemptionBody(PeriodsBody):
     option: str  # keep | replace | makeup (kiểm tra ở service)
     teacher_id: str | None = Field(default=None, max_length=64)  # bắt buộc khi option = replace
     note: str | None = Field(default=None, max_length=2000)
-    version: int = Field(ge=1)
+    makeup_date: date | None = None  # tùy chọn khi option = makeup
 
 
 class MakeupBody(BaseModel):
@@ -85,6 +114,7 @@ class MakeupBody(BaseModel):
 class SubstituteOut(BaseModel):
     id: str
     case_id: str
+    case_period_id: str | None  # tiết được bố trí (trống ở dữ liệu cũ)
     teacher_id: str
     rank: int
     reason: str | None
@@ -92,6 +122,26 @@ class SubstituteOut(BaseModel):
     status: str  # assigned | exemption_requested | done | released
     exemption_reason: str | None
     created_at: datetime
+
+
+class PeriodOut(BaseModel):
+    """Một tiết của ca. `teacher_id` là người thay hiện tại (đang dạy hoặc đã báo xong), trống nếu chưa bố trí hoặc dạy bù."""
+
+    id: str
+    case_id: str
+    date: date
+    slot_id: str | None
+    class_id: str | None
+    subject: str | None
+    period: int | None
+    status: str  # open | assigned | exemption_requested | makeup | done
+    makeup_date: date | None
+    teacher_id: str | None
+    proposal_id: str | None
+    exemption_reason: str | None  # ẩn (null) với người xin nghỉ
+    # Số lần xin miễn còn lại trong ca của người gọi, chỉ có ở tiết đang do chính người gọi dạy (assigned hoặc
+    # exemption_requested) và khi cấu hình có giới hạn; null ở các trường hợp còn lại (UI ẩn nút khi bằng 0).
+    exemptions_left: int | None = None
 
 
 class StepOut(BaseModel):
@@ -121,6 +171,7 @@ class CaseOut(BaseModel):
 class CaseDetail(CaseOut):
     approval_steps: list[StepOut]
     substitutes: list[SubstituteOut] = []
+    periods: list[PeriodOut] = []
     # Chưa có: impact (tính hệ quả TKB/kiểm tra) và citations (RAG); trả null / rỗng để khớp hình dạng contract
     impact: dict[str, Any] | None = None
     citations: list[Any] = []
@@ -157,31 +208,71 @@ def _step(s: ApprovalStep) -> StepOut:
     return StepOut(level=s.level, approver_id=s.approver_id, decision=s.decision, note=s.note, decided_at=s.decided_at)
 
 
-def _substitute(p: SubstituteProposal) -> SubstituteOut:
+def _substitute(p: SubstituteProposal, hide_reason: bool = False) -> SubstituteOut:
+    """`hide_reason`: người xin nghỉ không xem được lý do xin miễn của người thay."""
     return SubstituteOut(
         id=p.id,
         case_id=p.case_id,
+        case_period_id=p.case_period_id,
         teacher_id=p.teacher_id,
         rank=p.rank,
         reason=p.reason,
         violations=p.violations or [],
         status=p.status,
-        exemption_reason=p.exemption_reason,
+        exemption_reason=None if hide_reason else p.exemption_reason,
         created_at=p.created_at,
     )
 
 
-def _detail(session: Session, case: Case) -> CaseDetail:
-    return CaseDetail(
-        **_out(case).model_dump(),
-        approval_steps=[_step(s) for s in svc.list_steps(session, case)],
-        substitutes=[_substitute(p) for p in substitutes.list_proposals(session, case)],
+def _period(
+    p: CasePeriod, prop: SubstituteProposal | None, *, hide_reason: bool = False, left: int | None = None
+) -> PeriodOut:
+    mine = left is not None and prop is not None and prop.status in ("assigned", "exemption_requested")
+    return PeriodOut(
+        id=p.id,
+        case_id=p.case_id,
+        date=p.date,
+        slot_id=p.slot_id,
+        class_id=p.class_id,
+        subject=p.subject,
+        period=p.period,
+        status=p.status,
+        makeup_date=p.makeup_date,
+        teacher_id=prop.teacher_id if prop else None,
+        proposal_id=prop.id if prop else None,
+        exemption_reason=(
+            prop.exemption_reason if prop and p.status == "exemption_requested" and not hide_reason else None
+        ),
+        exemptions_left=left if mine else None,
     )
 
 
-def _audit(a: AuditLog) -> AuditOut:
+def _periods_for(session: Session, case: Case, user: CurrentUser, config: ApprovalConfig) -> list[PeriodOut]:
+    """Các tiết của ca như `user` được thấy: người xin nghỉ không thấy lý do xin miễn; người thay thấy số lượt còn lại."""
+    hide = user.id == case.requester_id
+    left = svc.exemptions_left(session, case, user.id, config)
+    return [
+        _period(p, prop, hide_reason=hide, left=left if prop is not None and prop.teacher_id == user.id else None)
+        for p, prop in svc.period_views(session, case)
+    ]
+
+
+def _detail(session: Session, case: Case, user: CurrentUser, config: ApprovalConfig) -> CaseDetail:
+    hide = user.id == case.requester_id
+    return CaseDetail(
+        **_out(case).model_dump(),
+        approval_steps=[_step(s) for s in svc.list_steps(session, case)],
+        substitutes=[_substitute(p, hide) for p in substitutes.list_proposals(session, case)],
+        periods=_periods_for(session, case, user, config),
+    )
+
+
+def _audit(a: AuditLog, hide_reason: bool = False) -> AuditOut:
+    result = a.tool_result
+    if hide_reason and result and "reason" in result and a.action == "case.request_exemption":
+        result = {k: v for k, v in result.items() if k != "reason"}  # lý do xin miễn không lộ qua audit
     return AuditOut(
-        id=a.id, action=a.action, actor_id=a.actor_id, tool_result=a.tool_result, pack_version=a.pack_version, at=a.at
+        id=a.id, action=a.action, actor_id=a.actor_id, tool_result=result, pack_version=a.pack_version, at=a.at
     )
 
 
@@ -208,7 +299,7 @@ def get_case(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    return _detail(session, svc.get_case(session, user, case_id, config))
+    return _detail(session, svc.get_case(session, user, case_id, config), user, config)
 
 
 @router.get("/{case_id}/audit", response_model=list[AuditOut])
@@ -218,18 +309,47 @@ def case_audit(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[AuditOut]:
-    return [_audit(a) for a in svc.audit_trail(session, user, case_id, config)]
+    case = svc.get_case(session, user, case_id, config)
+    hide = user.id == case.requester_id
+    return [_audit(a, hide) for a in svc.audit_trail(session, user, case_id, config)]
+
+
+@router.get("/{case_id}/periods", response_model=list[PeriodOut])
+def case_periods(
+    case_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> list[PeriodOut]:
+    """Các tiết của ca (sinh khi duyệt) kèm trạng thái, người thay hiện tại và ngày dạy bù. Ai xem được ca thì xem được.
+    Người xin nghỉ không thấy `exemption_reason`; người thay thấy `exemptions_left` ở tiết của mình."""
+    return _periods_for(session, svc.get_case(session, user, case_id, config), user, config)
+
+
+@router.get("/{case_id}/cards", response_model=list[Card])
+def case_cards(
+    case_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> list[Card]:
+    """Thẻ của ca như người gọi được thấy (docs/card-schema.md). Nút sinh từ trạng thái ca/tiết + vai trò + ủy quyền hiệu
+    lực; không có việc gì với ca (hoặc không xem được ca) thì 404."""
+    return card_svc.cards_for_case(session, user, case_id, config)
 
 
 @router.get("/{case_id}/substitutes", response_model=list[SubstituteOut])
 def list_substitutes(
     case_id: str,
-    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    user: CurrentUser = Depends(COORDINATOR),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[SubstituteOut]:
-    """Các lần bố trí người thay của ca. Chưa có xếp hạng (xem src/services/substitutes.py)."""
-    return [_substitute(p) for p in svc.list_substitutes(session, user, case_id, config)]
+    """Các lần bố trí người thay của ca. Chưa có xếp hạng (xem src/services/substitutes.py). Người xin nghỉ (dù là tổ
+    trưởng hay BGH) không thấy `exemption_reason`."""
+    case = svc.get_case(session, user, case_id, config)
+    hide = user.id == case.requester_id
+    return [_substitute(p, hide) for p in substitutes.list_proposals(session, case)]
 
 
 # ---------- người tạo đơn ----------
@@ -238,7 +358,7 @@ def list_substitutes(
 @router.post("", response_model=CaseOut, status_code=201)
 def create_case(
     body: CaseCreate,
-    user: CurrentUser = Depends(require_roles(*REQUESTERS, denied=NO_PRINCIPAL_REQUESTS)),
+    user: CurrentUser = Depends(REQUESTER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -251,7 +371,7 @@ def create_case(
 def patch_case(
     case_id: str,
     body: CasePatch,
-    user: CurrentUser = Depends(require_roles(*REQUESTERS, denied=NO_PRINCIPAL_REQUESTS)),
+    user: CurrentUser = Depends(REQUESTER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -265,7 +385,7 @@ def patch_case(
 def submit_case(
     case_id: str,
     body: VersionBody,
-    user: CurrentUser = Depends(require_roles(*REQUESTERS, denied=NO_PRINCIPAL_REQUESTS)),
+    user: CurrentUser = Depends(REQUESTER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -279,7 +399,7 @@ def submit_case(
 def cancel_case(
     case_id: str,
     if_match: str | None = Header(default=None, alias="If-Match"),
-    user: CurrentUser = Depends(require_roles(*REQUESTERS, denied=NO_PRINCIPAL_REQUESTS)),
+    user: CurrentUser = Depends(REQUESTER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -295,13 +415,7 @@ def cancel_case(
 def decide_case(
     case_id: str,
     body: DecisionBody,
-    user: CurrentUser = Depends(
-        require_roles(
-            "principal",
-            "bgh",
-            denied={"dept_head": "Tổ trưởng không duyệt đơn; chỉ hiệu trưởng hoặc BGH được ủy quyền"},
-        )
-    ),
+    user: CurrentUser = Depends(DECIDER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -318,31 +432,51 @@ def decide_case(
 def assign_substitute(
     case_id: str,
     body: AssignBody,
-    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    user: CurrentUser = Depends(COORDINATOR),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Bố trí người dạy thay: tổ trưởng cùng tổ, hiệu trưởng, hoặc BGH được ủy quyền cho cơ sở. Ca sang substitute_assigned."""
+    """Bố trí theo từng tiết: tổ trưởng cùng tổ, hiệu trưởng, hoặc BGH được ủy quyền cho cơ sở.
+
+    `assignments` bố trí (hoặc xếp dạy bù) từng tiết đang open, bố trí một phần được. Dạng cũ `teacher_id` áp cho mọi
+    tiết đang open. Trạng thái ca được tổng hợp từ các tiết."""
+    items = (
+        None
+        if body.assignments is None
+        else [
+            svc.Assignment(a.period_id, a.teacher_id, a.makeup_date, (a.note or "").strip() or None)
+            for a in body.assignments
+        ]
+    )
     case = svc.assign_substitute(
-        session, user, case_id, teacher_id=body.teacher_id, version=body.version, config=config
+        session, user, case_id, version=body.version, teacher_id=body.teacher_id, assignments=items, config=config
     )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)
 
 
 @router.post("/{case_id}/report-done", response_model=CaseDetail)
 def report_done(
     case_id: str,
-    body: VersionBody,
+    body: ReportDoneBody,
     user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Người thay báo hoàn thành (substitute_assigned), hoặc người điều phối xác nhận đã dạy bù (makeup_pending).
-    Ai được làm tùy trạng thái nên do engine kiểm tra, không khai báo ở route."""
-    case = svc.report_done(session, user, case_id, version=body.version, config=config)
+    """Người thay báo hoàn thành các tiết được bố trí cho mình (chỉ tiết có ngày <= hôm nay), hoặc người điều phối xác
+    nhận các tiết đã dạy bù (cần `makeup_date`). `period_ids` bỏ trống = mọi tiết hợp lệ của người gọi. Ai được làm tùy
+    trạng thái từng tiết nên do engine kiểm tra, không khai báo ở route."""
+    case = svc.report_done(
+        session,
+        user,
+        case_id,
+        version=body.version,
+        period_ids=body.period_ids,
+        makeup_date=body.makeup_date,
+        config=config,
+    )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)
 
 
 @router.post("/{case_id}/exemption", response_model=CaseDetail)
@@ -353,21 +487,25 @@ def request_exemption(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Người được bố trí gửi lý do chính đáng để xin miễn/đổi. Người thay không được từ chối tùy ý."""
-    case = svc.request_exemption(session, user, case_id, reason=body.reason, version=body.version, config=config)
+    """Người được bố trí gửi lý do chính đáng để xin miễn/đổi các tiết của mình (chỉ các tiết đó đổi trạng thái).
+    Người thay không được từ chối tùy ý."""
+    case = svc.request_exemption(
+        session, user, case_id, reason=body.reason, version=body.version, period_ids=body.period_ids, config=config
+    )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)
 
 
 @router.post("/{case_id}/exemption/resolve", response_model=CaseDetail)
 def resolve_exemption(
     case_id: str,
     body: ResolveExemptionBody,
-    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    user: CurrentUser = Depends(COORDINATOR),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Xử lý xin miễn: option keep (giữ phân công), replace (kèm teacher_id khác) hoặc makeup (xếp dạy bù)."""
+    """Xử lý xin miễn các tiết đang chờ: option keep (giữ phân công), replace (kèm teacher_id khác) hoặc makeup
+    (xếp dạy bù, `makeup_date` tùy chọn). `period_ids` bỏ trống = mọi tiết đang xin miễn."""
     case = svc.resolve_exemption(
         session,
         user,
@@ -376,23 +514,25 @@ def resolve_exemption(
         version=body.version,
         teacher_id=body.teacher_id,
         note=body.note,
+        makeup_date=body.makeup_date,
+        period_ids=body.period_ids,
         config=config,
     )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)
 
 
 @router.post("/{case_id}/makeup", response_model=CaseDetail)
 def schedule_makeup(
     case_id: str,
     body: MakeupBody,
-    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    user: CurrentUser = Depends(COORDINATOR),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Không tìm được người thay: chuyển ca sang makeup_pending (chờ dạy bù)."""
+    """Không tìm được người thay: chuyển mọi tiết đang open sang dạy bù."""
     case = svc.schedule_makeup(
         session, user, case_id, version=body.version, note=body.note, makeup_date=body.makeup_date, config=config
     )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)

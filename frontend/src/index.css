@@ -1,1 +1,114 @@
 @import 'tailwindcss';
+
+/* Token theo mockup "P-069 Điều phối dạy thay": nền trung tính đen trắng, một màu chờ (vàng) và một màu đang làm (xanh). */
+@theme {
+  --font-sans: 'Geist', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --color-background: oklch(0.99 0 0);
+  --color-foreground: oklch(0 0 0);
+  --color-card: oklch(1 0 0);
+  --color-primary: oklch(0 0 0);
+  --color-primary-hover: oklch(0.22 0 0);
+  --color-primary-foreground: oklch(1 0 0);
+  --color-secondary: oklch(0.94 0 0);
+  --color-muted: oklch(0.97 0 0);
+  --color-muted-foreground: oklch(0.44 0 0);
+  --color-accent: oklch(0.94 0 0);
+  --color-border: oklch(0.92 0 0);
+  /* Viền của điều khiển (ô nhập, chọn): phải đạt 3:1 trên nền trắng (WCAG 1.4.11); --color-border chỉ để chia vùng. */
+  --color-input: oklch(0.62 0 0);
+  --color-ring: oklch(0 0 0);
+  --color-sidebar: oklch(0.98 0 0);
+  --color-waiting: oklch(0.81 0.17 75.35);
+  --color-active: oklch(0.55 0.22 264.53);
+  --color-destructive: oklch(0.63 0.19 23.03);
+  /* Chữ lỗi/hủy: biến thể đậm hơn để đạt 4.5:1 trên trắng; --color-destructive chỉ cho chấm và viền. */
+  --color-destructive-text: oklch(0.55 0.19 23);
+  --color-warn: oklch(0.55 0.15 70);
+  --color-success: oklch(0.55 0.14 150);
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.09);
+  --animate-in: p069in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes p069in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a:focus-visible,
+button:focus-visible,
+textarea:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+button[disabled] {
+  cursor: not-allowed;
+}
+
+/* Điện thoại: ô nhập 16px để iOS không tự phóng to khi focus; nút và mục chọn có vùng chạm >= 44px. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+::selection {
+  background: oklch(0.81 0.17 75.35 / 0.45);
+}
+
+* {
+  scrollbar-color: oklch(0.8 0 0) transparent;
+}
+
+details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] .chev {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

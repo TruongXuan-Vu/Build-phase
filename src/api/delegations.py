@@ -1,6 +1,6 @@
 """Ủy quyền duyệt đơn (Quy trình v2): POST/GET/DELETE /api/v1/delegations.
 
-Hiệu trưởng (principal) tạo, xem tất cả và thu hồi; thành viên BGH chỉ xem ủy quyền của mình.
+Người duyệt (approver_role trong pack, vd hiệu trưởng) tạo, xem tất cả và thu hồi; vai trò được ủy quyền (delegate_role, vd BGH) chỉ xem ủy quyền của mình.
 `tenant_id` luôn lấy từ token. Thu hồi bằng đặt `revoked_at`, không xóa dòng.
 """
 
@@ -13,13 +13,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.core import clock
+from src.core import role_rules as rules
 from src.core.approval_config import ApprovalConfig, get_approval_config
-from src.core.auth import CurrentUser, require_roles
+from src.core.auth import CurrentUser, require_config_roles
 from src.db.base import get_session
 from src.db.models import Delegation
 from src.services import delegations as svc
 
 router = APIRouter(prefix="/delegations", tags=["delegations"])
+
+# Vai trò đọc từ pack (PACK_PATH) tại thời điểm request: tạo/thu hồi = approver_role; xem = approver_role + delegate_role
+APPROVER = require_config_roles(rules.approver_roles)
+APPROVER_OR_DELEGATE = require_config_roles(rules.deciding_roles)
 
 
 class DelegationCreate(BaseModel):
@@ -58,7 +63,7 @@ def _out(d: Delegation) -> DelegationOut:
 @router.post("", response_model=DelegationOut, status_code=201)
 def create_delegation(
     body: DelegationCreate,
-    user: CurrentUser = Depends(require_roles("principal")),
+    user: CurrentUser = Depends(APPROVER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> DelegationOut:
@@ -70,7 +75,7 @@ def create_delegation(
 @router.get("", response_model=list[DelegationOut])
 def list_delegations(
     active: bool | None = None,
-    user: CurrentUser = Depends(require_roles("principal", "bgh")),
+    user: CurrentUser = Depends(APPROVER_OR_DELEGATE),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[DelegationOut]:
@@ -80,7 +85,7 @@ def list_delegations(
 @router.delete("/{delegation_id}", response_model=DelegationOut)
 def revoke_delegation(
     delegation_id: str,
-    user: CurrentUser = Depends(require_roles("principal")),
+    user: CurrentUser = Depends(APPROVER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> DelegationOut:

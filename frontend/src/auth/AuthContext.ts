@@ -6,7 +6,12 @@ export interface AuthState {
   user: User | null
   /** true khi phiên vừa bị server từ chối (401): trang đăng nhập hiện thông báo. */
   expired: boolean
-  login: (email: string, password: string) => Promise<void>
+  /** true khi người dùng vừa tự đăng xuất: người đăng nhập tiếp theo không bị đưa về trang của người trước. */
+  signedOut?: boolean
+  /** Trả người dùng vừa đăng nhập (để màn đăng nhập biết có cần chọn vai trò không). */
+  login: (email: string, password: string) => Promise<User>
+  /** Đổi vai trò đang dùng (T-046): server cấp token mới cho vai trò đó. */
+  switchRole: (role: string) => Promise<User>
   logout: () => void
 }
 

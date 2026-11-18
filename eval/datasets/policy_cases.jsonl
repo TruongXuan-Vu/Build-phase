@@ -1,0 +1,19 @@
+{"id": "policy-01", "category": "duyet", "query": "Ai duyệt đơn nghỉ của giáo viên?", "expect_any": ["PACK-APPROVAL", "TRUONG-DUYET"]}
+{"id": "policy-02", "category": "duyet", "query": "Tổ trưởng có được duyệt đơn nghỉ không?", "expect_any": ["TRUONG-DUYET", "PACK-APPROVAL"]}
+{"id": "policy-03", "category": "dieu_phoi", "query": "Ai sắp xếp người dạy thay khi tôi nghỉ?", "expect_any": ["PACK-COORDINATION", "TRUONG-DIEU-PHOI"]}
+{"id": "policy-04", "category": "dieu_phoi", "query": "Hiệu trưởng có xếp người dạy thay không?", "expect_any": ["PACK-COORDINATION", "TRUONG-DIEU-PHOI"]}
+{"id": "policy-05", "category": "gioi_han", "query": "Một người được dạy thay tối đa bao nhiêu tiết một tuần?", "expect_any": ["PACK-SUBSTITUTE-RULES", "TRUONG-GIOI-HAN"]}
+{"id": "policy-06", "category": "gioi_han", "query": "Chọn người dạy thay thì ưu tiên ai?", "expect_any": ["TRUONG-GIOI-HAN", "PACK-SUBSTITUTE-RULES"]}
+{"id": "policy-07", "category": "dinh_muc", "query": "Định mức tiết dạy của giáo viên THCS là bao nhiêu?", "expect_any": ["TT05-7-3A", "TRUONG-DINH-MUC"], "notes": "viết tắt THCS: từ khóa không khớp 'trung học cơ sở'"}
+{"id": "policy-08", "category": "dinh_muc", "query": "Giáo viên tiểu học phải dạy bao nhiêu tiết mỗi tuần?", "expect_any": ["TT05-7-3A", "TRUONG-DINH-MUC"]}
+{"id": "policy-09", "category": "dinh_muc", "query": "Một năm học có bao nhiêu tuần thực dạy?", "expect_any": ["TT05-5-1A", "TRUONG-DINH-MUC"]}
+{"id": "policy-10", "category": "nghi_phep", "query": "Nghỉ phép năm được bao nhiêu ngày?", "expect_any": ["PACK-LEAVE-ANNUAL", "BLLD-113-1"]}
+{"id": "policy-11", "category": "nghi_phep", "query": "Nghỉ ốm có cần giấy khám không?", "expect_any": ["PACK-LEAVE-SICK"]}
+{"id": "policy-12", "category": "nghi_phep", "query": "Nghỉ việc riêng tối đa bao nhiêu ngày?", "expect_any": ["PACK-LEAVE-PERSONAL", "BLLD-115-1"]}
+{"id": "policy-13", "category": "luat", "query": "Đám cưới của mình được nghỉ mấy ngày?", "expect_any": ["BLLD-115-1"], "notes": "đồng nghĩa: văn bản viết 'kết hôn'"}
+{"id": "policy-14", "category": "luat", "query": "Bố mất thì được nghỉ mấy ngày vẫn hưởng lương?", "expect_any": ["BLLD-115-1"], "notes": "đồng nghĩa: văn bản viết 'cha đẻ ... chết'"}
+{"id": "policy-15", "category": "mien", "query": "Tôi có được từ chối dạy thay không?", "expect_any": ["PACK-EXEMPTION"]}
+{"id": "policy-16", "category": "mien", "query": "Được xin miễn dạy thay mấy lần?", "expect_any": ["PACK-EXEMPTION"]}
+{"id": "policy-17", "category": "ngoai_pham_vi", "query": "Thời tiết hôm nay thế nào?", "expect_any": [], "expect_none": true, "notes": "bỏ dấu: 'tiết' trùng 'tiết dạy'"}
+{"id": "policy-18", "category": "ngoai_pham_vi", "query": "Cách nấu phở bò", "expect_any": [], "expect_none": true, "notes": "bỏ dấu: 'bò' trùng 'bố trí'"}
+{"id": "policy-19", "category": "ngoai_pham_vi", "query": "Mật khẩu wifi của trường là gì?", "expect_any": [], "expect_none": true}

@@ -3,11 +3,13 @@
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
+from src.core.auth import CurrentUser
+from src.core.errors import Forbidden, InvalidTransition, NotFound
 from src.db.base import Base
-from src.db.models import Campus, Delegation, User
+from src.db.models import AuditLog, Campus, Delegation, User
 from src.services import delegations as svc
 
 TODAY = date(2026, 11, 23)
@@ -144,3 +146,68 @@ def test_has_any_delegation_includes_expired_and_revoked(session):
     assert svc.has_any_delegation(session, "u-bgh", T, "campus-a")
     assert svc.has_any_delegation(session, "u-bgh", T, "campus-b")
     assert not svc.has_any_delegation(session, "u-bgh2", T, "campus-a")
+
+
+# ---------- thu hồi: an toàn khi đồng thời ----------
+
+
+def principal(id_="u-principal"):
+    return CurrentUser(
+        id=id_, tenant_id=T, email=f"{id_}@x.vn", name=id_, role="principal", teacher_id=None, department=None
+    )
+
+
+def revoke_audits(session):
+    return list(session.scalars(select(AuditLog).where(AuditLog.action == "delegation.revoke")))
+
+
+def test_revoking_twice_gives_409_and_a_single_audit_row(session):
+    session.add(d(id_="d1"))
+    session.commit()
+    first = svc.revoke_delegation(session, principal(), "d1")
+    session.commit()
+    assert first.revoked_at is not None
+    with pytest.raises(InvalidTransition, match="đã được thu hồi"):
+        svc.revoke_delegation(session, principal(), "d1")
+    session.rollback()
+    assert len(revoke_audits(session)) == 1
+
+
+def test_two_concurrent_revokes_only_one_wins_and_writes_one_audit_row(session, monkeypatch):
+    """Kẻ thua đã đọc `revoked_at` là NULL, rồi kẻ thắng thu hồi và commit trước khi kẻ thua ghi.
+
+    Dựng đúng thời điểm đó: `clock.now()` được gọi sau khi kẻ thua đọc dòng và ngay trước UPDATE của nó; trong hook, kẻ thắng
+    (phiên riêng) thu hồi và commit. UPDATE có điều kiện `revoked_at IS NULL` của kẻ thua không khớp dòng nào."""
+    session.add(d(id_="d1"))
+    session.commit()
+    engine = session.get_bind()
+    real_now, raced = svc.clock.now, []
+
+    def now_after_rival_commits():
+        if not raced:
+            raced.append(True)
+            with Session(engine) as rival:
+                svc.revoke_delegation(rival, principal("u-principal2"), "d1")
+                rival.commit()
+        return real_now()
+
+    monkeypatch.setattr(svc.clock, "now", now_after_rival_commits)
+    with pytest.raises(InvalidTransition, match="đã được thu hồi"):
+        svc.revoke_delegation(session, principal(), "d1")
+    session.rollback()
+    assert raced  # đã thật sự dựng được tranh chấp
+
+    audits = revoke_audits(session)
+    assert [a.actor_id for a in audits] == ["u-principal2"]  # chỉ kẻ thắng; kẻ thua không ghi audit
+    assert session.get(Delegation, "d1").revoked_at is not None
+
+
+def test_revoke_keeps_404_and_403(session):
+    session.add(d(id_="d1"))
+    session.commit()
+    with pytest.raises(NotFound):
+        svc.revoke_delegation(session, principal(), "khong-co")
+    bgh = CurrentUser(id="u-bgh", tenant_id=T, email="b@x.vn", name="b", role="bgh", teacher_id=None)
+    with pytest.raises(Forbidden):
+        svc.revoke_delegation(session, bgh, "d1")
+    assert session.get(Delegation, "d1").revoked_at is None and not revoke_audits(session)

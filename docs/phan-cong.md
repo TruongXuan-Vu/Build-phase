@@ -34,7 +34,7 @@ Review chéo: M1↔M2 (lõi + AI), M3↔M4 (pack + compute/UI). Mọi PR cần �
 | T-002 | Repo: nhánh `develop`, bảo vệ `main`, CI, hook AI log, README | S1 · W1 | P0 | 2 | – | – | 8 | M4 làm, Lead review |
 | T-003 | Kiến trúc + ontology YAML + API contract | S1 · W1 | P0 | 6 | 4 | 4 | 4 | Cả nhóm |
 | T-004 | Chốt tên LLM model (pin) + embedding local 384 dim | S1 · W1 | P0 | – | 4 | – | – | Trước khi tạo bảng pgvector |
-| T-005 | Gặp trường Mậu Lâm + xin giấy giới thiệu từ mentor | S1 · W1 | P0 | 6 | – | 2 | – | Lead dẫn |
+| T-005 | Gặp trường thử nghiệm + xin giấy giới thiệu từ mentor | S1 · W1 | P0 | 6 | – | 2 | – | Lead dẫn |
 | T-006 | Mẫu đồng ý + lịch phỏng vấn | S1 · W1 | P0 | – | – | 3 | 3 |  |
 | T-007 | Phỏng vấn dự phòng 3–4 GV qua người quen | S1 · W1 | P0 | – | – | 6 | 6 | Đường găng G0 |
 | T-008 | Bộ câu hỏi phỏng vấn (3 Forms) + desk research | S1 · W1 | P0 | – | – | 4 | 4 |  |
