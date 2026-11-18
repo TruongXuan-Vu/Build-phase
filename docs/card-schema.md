@@ -73,7 +73,7 @@ Mỗi khối có `type` để phân biệt.
 | `date`, `period`, `class_name`, `subject` | Ngày, số tiết (null ở tiết đại diện cả ca), lớp, môn |
 | `status` | `{code, label}`: nhãn tiếng Việt (Chưa có người, Đã bố trí, Xin miễn, Dạy bù, Đã xong); `code` chỉ để chọn màu |
 | `current_teacher` | `{id, name}` người đang được bố trí hoặc đã dạy; null nếu chưa có |
-| `proposal` | Đề xuất: `{teacher: {id, name} \| null, makeup_date \| null, reason}`. `teacher` null = đề xuất dạy bù. `reason` là lý do bằng chữ. Chỉ là đề xuất, người điều phối chốt bằng nút. null khi chưa có đề xuất |
+| `proposal` | Đề xuất tất định (không dùng LLM): `{teacher: {id, name} \| null, makeup_date \| null, reason, fallbacks: [{teacher, reason}], ranking_note}`. `teacher` null = đề xuất dạy bù (kèm `makeup_date`) hoặc chưa gợi ý được. `reason` là lý do bằng chữ theo từng tiêu chí; `fallbacks` là dự phòng theo cùng tiêu chí; `ranking_note` nhắc thứ tự là theo tiêu chí tạm của pack, không phải điểm số (hoặc "Chưa xếp hạng" khi pack tắt xếp hạng). Chỉ là đề xuất, người điều phối chốt bằng nút. null khi chưa có đề xuất (người không điều phối, hoặc ca chưa duyệt) |
 | `makeup_date` | Ngày dạy bù đã xếp (null nếu chưa) |
 | `exemption_reason` | Lý do xin miễn. **Luôn null với người xin nghỉ** |
 | `tag` | `{code, label}` hoặc null: "Kiểm tra" (tiết chưa có người hoặc đang xin miễn, cần người điều phối chú ý) hoặc "Dạy bù" |
@@ -118,7 +118,7 @@ Quy tắc thay vào `body_template`: một giá trị chuỗi **đúng bằng** 
 
 ### 4.2 Nút của thẻ `period_plan`
 
-`assign_plan` mang sẵn `body_template.assignments` dựng từ đề xuất: mỗi tiết có đề xuất là `{period_id, teacher_id}` (hoặc `{period_id, makeup_date?}` nếu đề xuất dạy bù). Khi người dùng đổi người ở một dòng `editable`, client thay `teacher_id` của mục có `period_id` đó. Người dùng chọn **dạy bù** cho một dòng thì client thay mục đó bằng `{period_id, makeup_date?}` (không có `teacher_id`; endpoint nhận cả hai dạng trong cùng một yêu cầu). Tiết chưa có đề xuất thì không có trong `assignments` (bố trí một phần được). Chưa có đề xuất nào thì nút khóa với lý do "Chưa có đề xuất cho tiết nào; hãy chọn người thay", và `assign_one` trở thành nút chính.
+`assign_plan` mang sẵn `body_template.assignments` dựng từ đề xuất: mỗi tiết có đề xuất là `{period_id, teacher_id}` (hoặc `{period_id, makeup_date?}` nếu đề xuất dạy bù). Khi người dùng đổi người ở một dòng `editable`, client thay `teacher_id` của mục có `period_id` đó. Người dùng chọn **dạy bù** cho một dòng thì client thay mục đó bằng `{period_id, makeup_date?}` (không có `teacher_id`; endpoint nhận cả hai dạng trong cùng một yêu cầu). Tiết chưa có đề xuất thì không có trong `assignments` (bố trí một phần được). Có đề xuất thì `assign_plan` là nút chính; chưa có đề xuất nào thì nút khóa với lý do "Chưa có đề xuất cho tiết nào; hãy chọn người thay", và `assign_one` trở thành nút chính.
 
 ### 4.3 Nút theo loại thẻ
 
@@ -217,7 +217,7 @@ Thứ tự: `meta`, rồi các `status`, rồi (tùy) `card`, rồi đúng một
 
 ## 8. Việc chưa làm
 
-- Gợi ý người thay tất định (đề xuất ở `proposal`, `impact_notes`): PR sau (`feature/timetable-ranking`). Hiện `proposal` luôn null và `assign_plan` khóa vì chưa có đề xuất.
+- Gợi ý người thay (`proposal`, `impact_notes`) đã có (S-02 đến S-04, `docs/timetable-ranking.md`); chưa có cảnh báo tiết trùng lịch kiểm tra (chưa có dữ liệu lịch kiểm tra).
 - Khối `checks` và `citation` của `pending_approval` chờ nguồn dữ liệu (kiểm tra quy chế/RAG, impact); builder đã nhận và vẽ khi được cấp.
 - Mốc "đã đọc" cho `unread` (cần lưu theo người dùng).
 - API danh sách người dùng/cơ sở để `teacher_picker` chọn theo tên.

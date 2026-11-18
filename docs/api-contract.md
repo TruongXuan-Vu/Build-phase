@@ -785,13 +785,13 @@ Ca ngoài phạm vi xem, ví dụ BGH chưa có ủy quyền cho cơ sở (`404`
 ```
 
 ## Chưa làm (đến thời điểm đồng bộ này)
-- **Thẻ**: chưa có đề xuất người thay (`proposal`), `impact_notes`, khối `checks` và `citation` của `pending_approval` (chờ gợi ý tất định và nguồn quy chế); `unread` chưa có mốc "đã đọc" theo người dùng (xấp xỉ: có việc cần bạn mà người làm gần nhất là người khác); `teacher_picker` chưa có API danh sách người dùng để chọn theo tên; `token` của `/chat/stream` chưa phát (LLM chưa stream từng đoạn).
-- **Nạp thời khóa biểu** (`timetable_slots`): chưa có endpoint hay script nạp; dữ liệu thật do T-025 (M4) ghi vào bảng. Ngày lễ chưa loại khi sinh tiết (chưa có bảng `Holiday`).
+- **Thẻ**: khối `checks` và `citation` của `pending_approval` (chờ nguồn quy chế/RAG), cảnh báo tiết trùng lịch kiểm tra; `unread` chưa có mốc "đã đọc" theo người dùng (xấp xỉ: có việc cần bạn mà người làm gần nhất là người khác); `teacher_picker` chưa có API danh sách người dùng để chọn theo tên; `token` của `/chat/stream` chưa phát (LLM chưa stream từng đoạn).
+- **Nạp thời khóa biểu** (`timetable_slots`): chưa có endpoint; nạp bằng script `scripts/import_timetable_xls.py` rồi `scripts/seed_timetable.py` (`docs/timetable-ranking.md`). Bảng có `valid_from`/`valid_to` (mỗi học kỳ một bản) và cho nhiều giáo viên một tiết. Ngày lễ chưa loại khi sinh tiết (chưa có bảng `Holiday`).
 - Ca đã duyệt mà người xin nghỉ **có thời khóa biểu nhưng không có tiết nào** trong khoảng nghỉ vẫn có một tiết đại diện (để người điều phối xử lý cả ca); chưa có luồng "không cần dạy thay".
 - Đổi `date_from`/`date_to` hay thời khóa biểu sau khi ca đã duyệt **không sinh lại tiết** (tiết chỉ sinh một lần khi duyệt).
 - **Thông báo in-app** (`/notifications`): chưa làm; đơn `urgent` chỉ có cờ, chưa có ưu tiên thông báo.
 - `impact` và `citations`: `GET /cases/{id}` trả `impact: null`, `citations: []`.
-- Xếp hạng người thay: `GET /cases/{id}/substitutes` chỉ trả các lần đã bố trí (người điều phối bố trí tay qua `assignment`); chưa có đề xuất 2–3 người kèm `reason` và `violations[]`.
+- Gợi ý người thay: không có endpoint riêng; đề xuất (người chính, dự phòng, lý do, dạy bù) nằm ở `proposal` của từng tiết trong thẻ `period_plan` và `replan` (`GET /cases/{id}/cards`). `GET /cases/{id}/substitutes` vẫn chỉ trả các lần đã bố trí.
 - Hết đề xuất, quá hạn, nhắc lại sau 24 giờ; đường quay về `submitted`.
 - Hủy ca sau khi duyệt xong: trả `409` (cần cả người tạo và người duyệt, PRD §5).
 - Số ngày làm việc chưa trừ ngày lễ (chưa có bảng `Holiday`).
