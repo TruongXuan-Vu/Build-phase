@@ -393,7 +393,7 @@ async def test_resolve_without_period_ids_handles_every_waiting_period(flow, thr
     case = await flow.exempt(await flow.assign(detail, "u-teacher-van"), "u-teacher-van")
     case = await flow.resolve(case, "u-head", "makeup")
     assert (case["state"], states(case)) == ("makeup_pending", ["makeup"] * 3)
-    case = await flow.done(case, "u-head")  # người điều phối xác nhận đã dạy bù cả ba tiết
+    case = await flow.done(case, "u-head", makeup_date="2026-12-02")  # người điều phối xác nhận đã dạy bù cả ba tiết
     assert (case["state"], states(case)) == ("completed", ["done"] * 3)
 
 

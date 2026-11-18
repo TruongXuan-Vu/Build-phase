@@ -19,6 +19,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     event,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -57,7 +58,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(200))
     role: Mapped[str] = mapped_column(String(32))
     teacher_id: Mapped[str | None] = mapped_column(String(64))
-    # Tổ chuyên môn (ontology: Teacher.department). Tổ trưởng chỉ thấy/duyệt đơn cùng tổ.
+    # Tổ chuyên môn (ontology: Teacher.department). Tổ trưởng chỉ thấy và bố trí người thay cho đơn cùng tổ.
     department: Mapped[str | None] = mapped_column(String(64))
     # Cơ sở làm việc; đơn của người này mang campus_id này. Hiệu trưởng thường để trống (cấp trường).
     campus_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("campuses.id"), index=True)
@@ -187,7 +188,18 @@ class SubstituteProposal(Base):
 
     __tablename__ = "substitute_proposals"
     # Mỗi tiết chỉ có một bản ghi cho mỗi `rank`: chặn hai người ghi đồng thời cùng tính ra một rank (max + 1)
-    __table_args__ = (UniqueConstraint("case_period_id", "rank", name="uq_substitute_proposals_period_rank"),)
+    __table_args__ = (
+        UniqueConstraint("case_period_id", "rank", name="uq_substitute_proposals_period_rank"),
+        # Mỗi tiết tối đa MỘT bản ghi đang hiệu lực (assigned hoặc exemption_requested): chỉ mục duy nhất một phần,
+        # có ở cả Postgres và SQLite (test), nên hai người cùng bố trí một tiết không thể cùng thành công.
+        Index(
+            "uq_substitute_proposals_one_active_per_period",
+            "case_period_id",
+            unique=True,
+            postgresql_where=text("status IN ('assigned', 'exemption_requested')"),
+            sqlite_where=text("status IN ('assigned', 'exemption_requested')"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(64), index=True)

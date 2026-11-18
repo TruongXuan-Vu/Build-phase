@@ -1,6 +1,6 @@
 """Fixture cho test API (Quy trình v2): app thật + SQLite trong bộ nhớ + người dùng hai tenant, hai cơ sở, hai tổ."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 import pytest_asyncio
@@ -41,6 +41,19 @@ USERS = {
 CAMPUSES = [("campus-a", "t1", "Cơ sở A"), ("campus-b", "t1", "Cơ sở B"), ("campus-t2", "t2", "Cơ sở t2")]
 
 MON, TUE, FRI = "2026-11-23", "2026-11-24", "2026-11-27"  # T2, T3, T6
+
+
+@pytest.fixture(autouse=True)
+def set_today(monkeypatch):
+    """Cố định "hôm nay" (giờ Việt Nam) SAU mọi ngày dùng trong test, để người thay báo xong được các tiết mẫu. Trả hàm
+    `set_today(ngày)` để đổi trong test (kiểm tra báo hoàn thành sớm hơn ngày dạy)."""
+    state = {"today": date(2026, 12, 31)}
+    monkeypatch.setattr(clock, "today", lambda: state["today"])
+
+    def _set(day):
+        state["today"] = day if isinstance(day, date) else date.fromisoformat(day)
+
+    return _set
 
 
 @pytest.fixture
@@ -196,8 +209,10 @@ class Flow:
         """Bố trí theo tiết: assignments = [{period_id, teacher_id} | {period_id, makeup_date?, note?}]."""
         return await self._post(case, "/assignment", who, {"assignments": assignments}, expect, version)
 
-    async def done(self, case, who, expect=200, version=None, period_ids=None):
+    async def done(self, case, who, expect=200, version=None, period_ids=None, makeup_date=None):
         body = {} if period_ids is None else {"period_ids": period_ids}
+        if makeup_date is not None:  # bắt buộc khi người điều phối xác nhận tiết dạy bù (nếu tiết chưa có ngày)
+            body["makeup_date"] = makeup_date
         return await self._post(case, "/report-done", who, body, expect, version)
 
     async def exempt(self, case, who, reason="Có việc gia đình đột xuất", expect=200, version=None, period_ids=None):
@@ -212,8 +227,8 @@ class Flow:
             body["period_ids"] = period_ids
         return await self._post(case, "/exemption/resolve", who, body, expect, version)
 
-    async def makeup(self, case, who="u-head", note=None, expect=200, version=None):
-        return await self._post(case, "/makeup", who, {"note": note}, expect, version)
+    async def makeup(self, case, who="u-head", note=None, expect=200, version=None, makeup_date=None):
+        return await self._post(case, "/makeup", who, {"note": note, "makeup_date": makeup_date}, expect, version)
 
     async def patch(self, case, who="u-teacher", expect=200, **fields):
         r = await self.c.patch(

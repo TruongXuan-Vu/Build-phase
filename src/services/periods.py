@@ -24,6 +24,9 @@ from src.core.workdays import school_days
 from src.db.models import Case, CasePeriod, SubstituteProposal, TimetableSlot
 from src.services import substitutes
 
+# Ca nghỉ không còn "sống": không chặn người đó đi dạy thay
+LEAVE_IGNORED_STATES = ("draft", "rejected", "cancelled")
+
 
 def list_periods(session: Session, case: Case) -> list[CasePeriod]:
     """Các tiết của ca theo thứ tự ngày, tiết, rồi id (tiết đại diện không có số tiết nên xếp cuối ngày)."""
@@ -92,9 +95,13 @@ def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
 def find_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str | None:
     """Lý do `teacher_id` không dạy thay được `period` (trùng lịch), hoặc None.
 
-    Trùng khi người đó đã có tiết dạy của chính mình (thời khóa biểu) vào đúng thứ và tiết đó, hoặc đã nhận dạy thay
+    Trùng khi người đó đang nghỉ (có ca xin nghỉ khác, trạng thái không phải draft/rejected/cancelled, bao ngày của tiết),
+    hoặc đã có tiết dạy của chính mình (thời khóa biểu) vào đúng thứ và tiết đó, hoặc đã nhận dạy thay
     một tiết khác cùng ngày và cùng số tiết. Tiết đại diện (không có số tiết) không kiểm được nên không bao giờ trùng.
     """
+    on_leave = find_leave_conflict(session, period, teacher_id)
+    if on_leave is not None:
+        return on_leave
     if period.period is None:
         return None
     own = session.scalars(
@@ -124,7 +131,40 @@ def find_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str 
     return None
 
 
+def find_leave_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str | None:
+    """Lý do `teacher_id` đang nghỉ vào ngày của `period`, hoặc None.
+
+    Ca nghỉ của chính người đó đang "sống" (mọi trạng thái trừ draft, rejected, cancelled: kể cả đang chờ duyệt, đã duyệt
+    hay đã hoàn thành) mà khoảng nghỉ bao ngày của tiết thì không bố trí người đó dạy thay được.
+    """
+    other = session.scalars(
+        select(Case)
+        .where(
+            Case.tenant_id == period.tenant_id,
+            Case.requester_id == teacher_id,
+            Case.id != period.case_id,
+            Case.state.not_in(LEAVE_IGNORED_STATES),
+            Case.date_from <= period.date,
+            Case.date_to >= period.date,
+        )
+        .order_by(Case.date_from, Case.id)
+    ).first()
+    if other is None:
+        return None
+    return (
+        f"đang nghỉ từ {other.date_from.isoformat()} đến {other.date_to.isoformat()} (ca {other.id}), "
+        f"trùng {_label(period)}"
+    )
+
+
+def period_label(period: CasePeriod) -> str:
+    """Tên tiết dùng trong thông báo lỗi: \"tiết 3 ngày 2026-11-23\" (tiết đại diện: \"ngày 2026-11-23\")."""
+    return _label(period)
+
+
 def _label(period: CasePeriod) -> str:
+    if period.period is None:
+        return f"ngày {period.date.isoformat()}"
     return f"tiết {period.period} ngày {period.date.isoformat()}"
 
 

@@ -33,6 +33,9 @@ DEFAULT_PACK: dict[str, Any] = {
         "substitute_roles": ["teacher", "dept_head"],  # ai được bố trí dạy thay
         "urgent": {"notify_priority": "high"},  # chỉ ưu tiên thông báo, không đổi luồng
     },
+    # Khối `substitute` của pack Trường (packs/truong-thcs.yaml). Chỉ khóa mà service đọc ở đây; pack loader (PR riêng) sẽ
+    # thay nguồn này, chưa nối.
+    "substitute": {"max_exemption_requests": 1},  # chờ phỏng vấn (PRD #10); None = không giới hạn
 }
 
 _LEGACY_KEYS = {
@@ -52,6 +55,9 @@ class ApprovalConfig:
     coordinator_roles: tuple[str, ...] = ("dept_head", "principal", "bgh")
     substitute_roles: tuple[str, ...] = ("teacher", "dept_head")
     pack_version: int = 1
+    # Số lần tối đa MỘT người thay được xin miễn trong MỘT ca (đếm theo yêu cầu xin miễn, không theo tiết); None = không
+    # giới hạn. Chờ phỏng vấn (PRD #10); mặc định 1 như packs/truong-thcs.yaml `substitute.max_exemption_requests`.
+    max_exemption_requests: int | None = 1
 
     def coordinator_scope(self, role: str) -> str | None:
         """Phạm vi của vai trò bố trí/xử lý xin miễn: "tenant" (hiệu trưởng), "delegation" (BGH, theo cơ sở được
@@ -70,6 +76,23 @@ def _role_list(approval: Mapping[str, Any], key: str, default: tuple[str, ...]) 
     if not isinstance(raw, (list, tuple)) or not raw or not all(isinstance(r, str) and r for r in raw):
         raise ValueError(f"approval.{key} phải là danh sách tên vai trò (chuỗi không rỗng), không được rỗng")
     return tuple(dict.fromkeys(raw))
+
+
+def _max_exemption_requests(pack: Mapping[str, Any]) -> int | None:
+    """`substitute.max_exemption_requests`: số nguyên >= 1, hoặc null/bỏ trống khối `substitute` là mặc định/không giới hạn."""
+    substitute = pack.get("substitute")
+    if substitute is None:
+        return ApprovalConfig.max_exemption_requests
+    if not isinstance(substitute, Mapping):
+        raise ValueError("substitute phải là một bảng khóa-giá trị")
+    if "max_exemption_requests" not in substitute:
+        return ApprovalConfig.max_exemption_requests
+    value = substitute["max_exemption_requests"]
+    if value is None:
+        return None  # không giới hạn
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("substitute.max_exemption_requests phải là số nguyên >= 1 hoặc null (không giới hạn)")
+    return value
 
 
 def from_pack(pack: Mapping[str, Any]) -> ApprovalConfig:
@@ -105,6 +128,7 @@ def from_pack(pack: Mapping[str, Any]) -> ApprovalConfig:
         coordinator_roles=_role_list(approval, "coordinator_roles", ApprovalConfig.coordinator_roles),
         substitute_roles=_role_list(approval, "substitute_roles", ApprovalConfig.substitute_roles),
         pack_version=int(pack.get("version", 1)),
+        max_exemption_requests=_max_exemption_requests(pack),
     )
 
 

@@ -8,11 +8,15 @@ POST /cases/{id}/assignment; mỗi lần tạo một bản ghi `assigned`. Ngư�
 (`done`) hoặc xin miễn kèm lý do (`exemption_requested`); người điều phối xử lý xin miễn bằng giữ phân công
 (`assigned`), đổi người hoặc dạy bù (bản ghi cũ thành `released`). Không có thuật toán xếp hạng.
 
-CHỖ NỐI THUẬT TOÁN XẾP HẠNG (S-02..S-04, do thành viên khác làm): module xếp hạng gọi
-`create_proposal(session, case, teacher_id=..., reason=..., violations=[...], rank=...)` để ghi gợi ý, rồi
-`GET /cases/{id}/substitutes` trả ra. Hiện mỗi ca chỉ có MỘT bản ghi đang hiệu lực (`assigned` hoặc
-`exemption_requested`); nếu xếp hạng cần nhiều gợi ý chờ cùng lúc thì phải thêm trạng thái gợi ý riêng và đổi
-`active_proposal` cùng CaseFacts.substitute_id, không chỉ thêm dòng ở đây.
+`create_proposal` CHỈ được gọi bên trong `_period_action` (src/services/cases.py): hàm đó mới kiểm quyền, khóa `version`
+của ca, trạng thái tiết, trùng lịch và ghi audit; gọi thẳng sẽ bỏ qua các lớp này. Mỗi tiết tối đa MỘT bản ghi hiệu lực
+(`assigned` hoặc `exemption_requested`), được DB bảo đảm bằng chỉ mục duy nhất một phần
+`uq_substitute_proposals_one_active_per_period` (migration 0007).
+
+CHỖ NỐI THUẬT TOÁN XẾP HẠNG (S-02..S-04, do thành viên khác làm, chưa có): module xếp hạng chỉ nên TRẢ gợi ý (danh sách
+giáo viên đủ điều kiện, có xếp hạng, `reason`, `violations`) cho người điều phối xem; người điều phối vẫn chọn và bố trí
+qua `POST /cases/{id}/assignment`. Nếu cần lưu nhiều gợi ý chờ cùng lúc thì phải thêm trạng thái gợi ý riêng và đổi chỉ
+mục duy nhất ở trên, không ghi chung vào bảng này như bản ghi bố trí.
 """
 
 from __future__ import annotations
@@ -28,7 +32,9 @@ from src.db.models import Case, CasePeriod, SubstituteProposal
 
 ASSIGNED, EXEMPTION_REQUESTED, DONE, RELEASED = "assigned", "exemption_requested", "done", "released"
 ACTIVE_STATUSES = (ASSIGNED, EXEMPTION_REQUESTED)
+VISIBLE_STATUSES = (ASSIGNED, EXEMPTION_REQUESTED, DONE)  # người thay còn xem được ca; released thì không
 RANK_CONSTRAINT = "uq_substitute_proposals_period_rank"
+ACTIVE_INDEX = "uq_substitute_proposals_one_active_per_period"
 MAX_RANK_ATTEMPTS = 3  # số lần thử lại khi hai người ghi đồng thời cùng tính ra một rank
 
 
@@ -81,6 +87,9 @@ def create_proposal(
     chèn đó (không mất các thay đổi khác trong giao dịch). Rank tự tính thì thử lại với rank mới (tối đa
     MAX_RANK_ATTEMPTS lần rồi báo VersionConflict, 409); rank do người gọi chỉ định mà đã dùng thì báo ValidationFailed.
 
+    CHỈ gọi từ `_period_action` (xem docstring module): không kiểm quyền, `version` hay trạng thái tiết. Hai bản ghi hiệu
+    lực cho một tiết bị chỉ mục duy nhất một phần chặn và báo VersionConflict (409).
+
     Trả (bản ghi mới, id các bản ghi bị thay thế).
     """
     superseded = []
@@ -116,7 +125,8 @@ def _next_rank(session: Session, period: CasePeriod) -> int:
 
 
 def _insert(session: Session, proposal: SubstituteProposal) -> bool:
-    """Chèn trong SAVEPOINT. Trả False nếu trùng (case_period_id, rank); lỗi toàn vẹn khác (khóa ngoại...) ném lại."""
+    """Chèn trong SAVEPOINT. Trả False nếu trùng (case_period_id, rank); trùng bản ghi hiệu lực của tiết thì 409; lỗi toàn
+    vẹn khác (khóa ngoại...) ném lại."""
     try:
         with session.begin_nested():
             session.add(proposal)
@@ -125,5 +135,7 @@ def _insert(session: Session, proposal: SubstituteProposal) -> bool:
         text = str(exc.orig)
         if RANK_CONSTRAINT in text or "substitute_proposals.rank" in text:  # Postgres | SQLite
             return False
+        if ACTIVE_INDEX in text or "substitute_proposals.case_period_id" in text:
+            raise VersionConflict("Tiết vừa được người khác bố trí; tải lại rồi thử lại") from None
         raise
     return True

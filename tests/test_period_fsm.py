@@ -1,5 +1,7 @@
 """Engine theo tiết (src/core/period_fsm.py): hàm thuần, kiểm bảng chuyển trạng thái, quyền và tổng hợp trạng thái ca."""
 
+from datetime import date
+
 import pytest
 
 from src.core import period_fsm as pf
@@ -240,3 +242,35 @@ def test_engine_is_pure_no_io_imports():
     source = inspect.getsource(pf)
     for banned in ("sqlalchemy", "import session", "open(", "requests", "datetime.now", "time.time"):
         assert banned not in source
+
+
+# ---------- báo hoàn thành theo ngày (service truyền `today`) ----------
+
+DAY, BEFORE, AFTER = date(2026, 11, 23), date(2026, 11, 22), date(2026, 11, 24)
+
+
+def facts_on(status=pf.ASSIGNED, label="tiết 1 ngày 2026-11-23"):
+    return pf.PeriodFacts(status, "u-sub", DAY, label)
+
+
+@pytest.mark.parametrize("today", [DAY, AFTER])
+def test_substitute_may_report_on_or_after_the_day(today):
+    t = pf.apply_period_action(case(), facts_on(), Action.REPORT_DONE, SUB, CFG, today=today)
+    assert t.to_status == pf.DONE
+
+
+def test_substitute_cannot_report_before_the_day_and_the_message_names_the_period():
+    with pytest.raises(InvalidTransition, match=r"tiết 1 ngày 2026-11-23.*hôm nay mới là 2026-11-22"):
+        pf.apply_period_action(case(), facts_on(), Action.REPORT_DONE, SUB, CFG, today=BEFORE)
+
+
+def test_without_today_or_a_date_the_engine_does_not_check_the_clock():
+    assert pf.apply_period_action(case(), facts_on(), Action.REPORT_DONE, SUB, CFG).to_status == pf.DONE
+    assert apply(pf.ASSIGNED, Action.REPORT_DONE, SUB, sub="u-sub").to_status == pf.DONE  # PeriodFacts không có date
+
+
+def test_who_is_checked_before_the_clock_and_makeup_confirmation_ignores_it():
+    with pytest.raises(Forbidden):
+        pf.apply_period_action(case(), facts_on(), Action.REPORT_DONE, OTHER, CFG, today=BEFORE)
+    done = pf.apply_period_action(case(), facts_on(pf.MAKEUP), Action.REPORT_DONE, HEAD, CFG, today=BEFORE)
+    assert done.to_status == pf.DONE  # người điều phối xác nhận dạy bù không bị chặn theo ngày

@@ -81,6 +81,13 @@ class PeriodsBody(BaseModel):
     period_ids: list[str] | None = Field(default=None, max_length=500)  # bỏ trống = mọi tiết hợp lệ của người gọi
 
 
+class ReportDoneBody(PeriodsBody):
+    """Báo hoàn thành. `makeup_date` (ngày đã dạy bù) bắt buộc khi người điều phối xác nhận tiết dạy bù, trừ khi tiết đã có
+    `makeup_date`; không được sớm hơn ngày của tiết gốc."""
+
+    makeup_date: date | None = None
+
+
 class ExemptionBody(PeriodsBody):
     reason: str = Field(min_length=1, max_length=2000)
 
@@ -125,7 +132,10 @@ class PeriodOut(BaseModel):
     makeup_date: date | None
     teacher_id: str | None
     proposal_id: str | None
-    exemption_reason: str | None
+    exemption_reason: str | None  # ẩn (null) với người xin nghỉ
+    # Số lần xin miễn còn lại trong ca của người gọi, chỉ có ở tiết đang do chính người gọi dạy (assigned hoặc
+    # exemption_requested) và khi cấu hình có giới hạn; null ở các trường hợp còn lại (UI ẩn nút khi bằng 0).
+    exemptions_left: int | None = None
 
 
 class StepOut(BaseModel):
@@ -192,7 +202,8 @@ def _step(s: ApprovalStep) -> StepOut:
     return StepOut(level=s.level, approver_id=s.approver_id, decision=s.decision, note=s.note, decided_at=s.decided_at)
 
 
-def _substitute(p: SubstituteProposal) -> SubstituteOut:
+def _substitute(p: SubstituteProposal, hide_reason: bool = False) -> SubstituteOut:
+    """`hide_reason`: người xin nghỉ không xem được lý do xin miễn của người thay."""
     return SubstituteOut(
         id=p.id,
         case_id=p.case_id,
@@ -202,12 +213,15 @@ def _substitute(p: SubstituteProposal) -> SubstituteOut:
         reason=p.reason,
         violations=p.violations or [],
         status=p.status,
-        exemption_reason=p.exemption_reason,
+        exemption_reason=None if hide_reason else p.exemption_reason,
         created_at=p.created_at,
     )
 
 
-def _period(p: CasePeriod, prop: SubstituteProposal | None) -> PeriodOut:
+def _period(
+    p: CasePeriod, prop: SubstituteProposal | None, *, hide_reason: bool = False, left: int | None = None
+) -> PeriodOut:
+    mine = left is not None and prop is not None and prop.status in ("assigned", "exemption_requested")
     return PeriodOut(
         id=p.id,
         case_id=p.case_id,
@@ -220,22 +234,39 @@ def _period(p: CasePeriod, prop: SubstituteProposal | None) -> PeriodOut:
         makeup_date=p.makeup_date,
         teacher_id=prop.teacher_id if prop else None,
         proposal_id=prop.id if prop else None,
-        exemption_reason=prop.exemption_reason if prop and p.status == "exemption_requested" else None,
+        exemption_reason=(
+            prop.exemption_reason if prop and p.status == "exemption_requested" and not hide_reason else None
+        ),
+        exemptions_left=left if mine else None,
     )
 
 
-def _detail(session: Session, case: Case) -> CaseDetail:
+def _periods_for(session: Session, case: Case, user: CurrentUser, config: ApprovalConfig) -> list[PeriodOut]:
+    """Các tiết của ca như `user` được thấy: người xin nghỉ không thấy lý do xin miễn; người thay thấy số lượt còn lại."""
+    hide = user.id == case.requester_id
+    left = svc.exemptions_left(session, case, user.id, config)
+    return [
+        _period(p, prop, hide_reason=hide, left=left if prop is not None and prop.teacher_id == user.id else None)
+        for p, prop in svc.period_views(session, case)
+    ]
+
+
+def _detail(session: Session, case: Case, user: CurrentUser, config: ApprovalConfig) -> CaseDetail:
+    hide = user.id == case.requester_id
     return CaseDetail(
         **_out(case).model_dump(),
         approval_steps=[_step(s) for s in svc.list_steps(session, case)],
-        substitutes=[_substitute(p) for p in substitutes.list_proposals(session, case)],
-        periods=[_period(p, prop) for p, prop in svc.period_views(session, case)],
+        substitutes=[_substitute(p, hide) for p in substitutes.list_proposals(session, case)],
+        periods=_periods_for(session, case, user, config),
     )
 
 
-def _audit(a: AuditLog) -> AuditOut:
+def _audit(a: AuditLog, hide_reason: bool = False) -> AuditOut:
+    result = a.tool_result
+    if hide_reason and result and "reason" in result and a.action == "case.request_exemption":
+        result = {k: v for k, v in result.items() if k != "reason"}  # lý do xin miễn không lộ qua audit
     return AuditOut(
-        id=a.id, action=a.action, actor_id=a.actor_id, tool_result=a.tool_result, pack_version=a.pack_version, at=a.at
+        id=a.id, action=a.action, actor_id=a.actor_id, tool_result=result, pack_version=a.pack_version, at=a.at
     )
 
 
@@ -262,7 +293,7 @@ def get_case(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    return _detail(session, svc.get_case(session, user, case_id, config))
+    return _detail(session, svc.get_case(session, user, case_id, config), user, config)
 
 
 @router.get("/{case_id}/audit", response_model=list[AuditOut])
@@ -272,7 +303,9 @@ def case_audit(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[AuditOut]:
-    return [_audit(a) for a in svc.audit_trail(session, user, case_id, config)]
+    case = svc.get_case(session, user, case_id, config)
+    hide = user.id == case.requester_id
+    return [_audit(a, hide) for a in svc.audit_trail(session, user, case_id, config)]
 
 
 @router.get("/{case_id}/periods", response_model=list[PeriodOut])
@@ -282,8 +315,9 @@ def case_periods(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[PeriodOut]:
-    """Các tiết của ca (sinh khi duyệt) kèm trạng thái, người thay hiện tại và ngày dạy bù. Ai xem được ca thì xem được."""
-    return [_period(p, prop) for p, prop in svc.list_period_views(session, user, case_id, config)]
+    """Các tiết của ca (sinh khi duyệt) kèm trạng thái, người thay hiện tại và ngày dạy bù. Ai xem được ca thì xem được.
+    Người xin nghỉ không thấy `exemption_reason`; người thay thấy `exemptions_left` ở tiết của mình."""
+    return _periods_for(session, svc.get_case(session, user, case_id, config), user, config)
 
 
 @router.get("/{case_id}/substitutes", response_model=list[SubstituteOut])
@@ -293,8 +327,11 @@ def list_substitutes(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[SubstituteOut]:
-    """Các lần bố trí người thay của ca. Chưa có xếp hạng (xem src/services/substitutes.py)."""
-    return [_substitute(p) for p in svc.list_substitutes(session, user, case_id, config)]
+    """Các lần bố trí người thay của ca. Chưa có xếp hạng (xem src/services/substitutes.py). Người xin nghỉ (dù là tổ
+    trưởng hay BGH) không thấy `exemption_reason`."""
+    case = svc.get_case(session, user, case_id, config)
+    hide = user.id == case.requester_id
+    return [_substitute(p, hide) for p in substitutes.list_proposals(session, case)]
 
 
 # ---------- người tạo đơn ----------
@@ -403,23 +440,31 @@ def assign_substitute(
         session, user, case_id, version=body.version, teacher_id=body.teacher_id, assignments=items, config=config
     )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)
 
 
 @router.post("/{case_id}/report-done", response_model=CaseDetail)
 def report_done(
     case_id: str,
-    body: PeriodsBody,
+    body: ReportDoneBody,
     user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Người thay báo hoàn thành các tiết được bố trí cho mình, hoặc người điều phối xác nhận các tiết đã dạy bù.
-    `period_ids` bỏ trống = mọi tiết hợp lệ của người gọi. Ai được làm tùy trạng thái từng tiết nên do engine kiểm tra,
-    không khai báo ở route."""
-    case = svc.report_done(session, user, case_id, version=body.version, period_ids=body.period_ids, config=config)
+    """Người thay báo hoàn thành các tiết được bố trí cho mình (chỉ tiết có ngày <= hôm nay), hoặc người điều phối xác
+    nhận các tiết đã dạy bù (cần `makeup_date`). `period_ids` bỏ trống = mọi tiết hợp lệ của người gọi. Ai được làm tùy
+    trạng thái từng tiết nên do engine kiểm tra, không khai báo ở route."""
+    case = svc.report_done(
+        session,
+        user,
+        case_id,
+        version=body.version,
+        period_ids=body.period_ids,
+        makeup_date=body.makeup_date,
+        config=config,
+    )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)
 
 
 @router.post("/{case_id}/exemption", response_model=CaseDetail)
@@ -436,7 +481,7 @@ def request_exemption(
         session, user, case_id, reason=body.reason, version=body.version, period_ids=body.period_ids, config=config
     )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)
 
 
 @router.post("/{case_id}/exemption/resolve", response_model=CaseDetail)
@@ -462,7 +507,7 @@ def resolve_exemption(
         config=config,
     )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)
 
 
 @router.post("/{case_id}/makeup", response_model=CaseDetail)
@@ -478,4 +523,4 @@ def schedule_makeup(
         session, user, case_id, version=body.version, note=body.note, makeup_date=body.makeup_date, config=config
     )
     session.commit()
-    return _detail(session, case)
+    return _detail(session, case, user, config)

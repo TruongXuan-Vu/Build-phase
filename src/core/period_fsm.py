@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date
 
 from src.core.approval_config import ApprovalConfig
 from src.core.errors import Forbidden, InvalidTransition
@@ -71,6 +72,8 @@ class PeriodFacts:
 
     status: str
     substitute_id: str | None = None  # người đang được bố trí dạy tiết này (nếu có)
+    date: date | None = None  # ngày của tiết; cùng `today` để chặn báo hoàn thành sớm hơn ngày dạy
+    label: str = "tiết"  # tên tiết dùng trong thông báo lỗi, ví dụ "tiết 3 ngày 2026-11-23"
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,7 @@ def apply_period_action(
     config: ApprovalConfig,
     *,
     option: str | None = None,
+    today: date | None = None,
 ) -> PeriodTransition:
     if actor is None or not actor.id or not actor.role:
         raise InvalidTransition("Mọi chuyển trạng thái phải do một người thực hiện (HITL)")
@@ -110,7 +114,7 @@ def apply_period_action(
         return _request_exemption(period, actor)
     if act is Action.RESOLVE_EXEMPTION:
         return _resolve_exemption(case, period, actor, config, option)
-    return _report_done(case, period, actor, config)
+    return _report_done(case, period, actor, config, today)
 
 
 def check_case_state(case: CaseFacts, action: Action | str = "thao tác theo tiết") -> None:
@@ -167,10 +171,18 @@ def _resolve_exemption(
     )
 
 
-def _report_done(case: CaseFacts, period: PeriodFacts, actor: Actor, config: ApprovalConfig) -> PeriodTransition:
-    """Hoàn thành: người thay báo xong tiết được bố trí, hoặc người điều phối xác nhận tiết đã dạy bù."""
+def _report_done(
+    case: CaseFacts, period: PeriodFacts, actor: Actor, config: ApprovalConfig, today: date | None
+) -> PeriodTransition:
+    """Hoàn thành: người thay báo xong tiết được bố trí (chỉ khi ngày của tiết <= `today`, nếu service truyền `today`),
+    hoặc người điều phối xác nhận tiết đã dạy bù."""
     if period.status == ASSIGNED:
         _require_substitute(period, actor)
+        if today is not None and period.date is not None and period.date > today:
+            raise InvalidTransition(
+                f"Chưa báo hoàn thành được {period.label}: tiết dạy vào ngày {period.date.isoformat()}, "
+                f"hôm nay mới là {today.isoformat()}"
+            )
         return PeriodTransition(Action.REPORT_DONE, period.status, DONE, actor.id)
     if period.status == MAKEUP:
         acting_for = coordinator_authority(case, actor, config)

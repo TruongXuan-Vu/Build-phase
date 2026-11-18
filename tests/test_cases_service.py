@@ -47,6 +47,19 @@ MON, TUE, WED, FRI = date(2026, 11, 23), date(2026, 11, 24), date(2026, 11, 25),
 SAT, SUN = date(2026, 11, 28), date(2026, 11, 29)
 
 
+@pytest.fixture(autouse=True)
+def set_today(monkeypatch):
+    """Cố định "hôm nay" (giờ Việt Nam) SAU mọi ngày dùng trong test, để người thay báo xong được các tiết mẫu. Trả hàm
+    `set_today(ngày)` để đổi trong test (kiểm tra báo hoàn thành sớm hơn ngày dạy)."""
+    state = {"today": date(2026, 12, 31)}
+    monkeypatch.setattr(clock, "today", lambda: state["today"])
+
+    def _set(day):
+        state["today"] = day if isinstance(day, date) else date.fromisoformat(day)
+
+    return _set
+
+
 @pytest.fixture
 def session():
     engine = create_engine("sqlite://")
@@ -645,3 +658,79 @@ def test_case_state_follows_the_periods_through_a_full_cycle(session):
     assert (c.state, c.version) == ("completed", 9)
     assert [p.status for p in periods.list_periods(session, c)] == ["done", "done"]
     assert [r.tool_result["version"] for r in svc.audit_trail(session, PRINCIPAL, c.id)] == list(range(1, 10))
+
+
+# ---------- mỗi tiết tối đa một bản ghi đang hiệu lực (chỉ mục duy nhất một phần, migration 0007) ----------
+
+
+def _proposal(period, status, rank, teacher="u-teacher-van"):
+    return substitutes.SubstituteProposal(
+        id=f"x-{period.id}-{status}-{rank}-{teacher}",
+        tenant_id="t1",
+        case_id=period.case_id,
+        case_period_id=period.id,
+        teacher_id=teacher,
+        rank=rank,
+        status=status,
+        violations=[],
+    )
+
+
+@pytest.mark.parametrize("first", ["assigned", "exemption_requested"])
+@pytest.mark.parametrize("second", ["assigned", "exemption_requested"])
+def test_database_rejects_two_active_proposals_for_one_period(session, first, second):
+    c = awaiting_substitute(session)
+    [period] = periods.list_periods(session, c)
+    session.add(_proposal(period, first, 1))
+    session.flush()
+    session.add(_proposal(period, second, 2, "u-teacher2"))
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+
+def test_released_and_done_proposals_do_not_count_as_active(session):
+    c = awaiting_substitute(session)
+    [period] = periods.list_periods(session, c)
+    for rank, status in enumerate(("released", "done", "released", "assigned"), start=1):
+        session.add(_proposal(period, status, rank, f"u-t{rank}"))
+    session.commit()  # nhiều bản ghi không hiệu lực + đúng một bản ghi hiệu lực cho cùng tiết: được
+
+
+def test_active_proposals_of_different_periods_do_not_clash(session):
+    session.add_all([_slot("u-teacher", 1, 1), _slot("u-teacher", 1, 3, "7A")])
+    session.commit()
+    c = draft(session, date_to=MON)
+    svc.submit(session, TEACHER, c.id, 1)
+    svc.decide(session, PRINCIPAL, c.id, action="approve", version=2)
+    p1, p2 = periods.list_periods(session, c)
+    session.add_all([_proposal(p1, "assigned", 1), _proposal(p2, "assigned", 1)])
+    session.commit()
+
+
+def test_inserting_a_second_active_proposal_through_the_service_layer_is_409(session):
+    """Hai người cùng bố trí một tiết: bản chèn thứ hai bị chỉ mục chặn và báo 409, không phải lỗi 500."""
+    c = awaiting_substitute(session)
+    [period] = periods.list_periods(session, c)
+    session.add(_proposal(period, "assigned", 1))
+    session.flush()
+    with pytest.raises(VersionConflict):
+        substitutes._insert(session, _proposal(period, "assigned", 2, "u-teacher2"))
+    session.rollback()
+
+
+def test_replacing_the_active_proposal_does_not_trip_the_index(session):
+    c = awaiting_substitute(session)
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    svc.request_exemption(session, TEACHER2, c.id, reason="Họp", version=4)
+    svc.resolve_exemption(session, HEAD, c.id, option="replace", teacher_id="u-teacher-van", version=5)
+    session.commit()
+    [period] = periods.list_periods(session, c)
+    active = [p for p in svc.list_substitutes(session, PRINCIPAL, c.id) if p.status in substitutes.ACTIVE_STATUSES]
+    assert [p.teacher_id for p in active] == ["u-teacher-van"] and active[0].case_period_id == period.id
+
+
+def test_create_proposal_docstring_forbids_direct_calls():
+    doc = (substitutes.create_proposal.__doc__ or "") + (substitutes.__doc__ or "")
+    assert "CHỈ" in doc and "_period_action" in doc
+    assert "module xếp hạng gọi" not in doc  # không còn mời module xếp hạng gọi thẳng
