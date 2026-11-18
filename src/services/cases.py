@@ -79,12 +79,13 @@ def _scoped_cases(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> S
         SubstituteProposal.status.in_(substitutes.VISIBLE_STATUSES),
     )
     conds = [Case.requester_id == user.id, Case.id.in_(assigned_to_me)]
-    scope = cfg.coordinator_scope(user.role)
-    if scope == "delegation":
+    if cfg.allow_delegation and user.role == cfg.delegate_role:
+        # Vai trò ủy quyền thấy ca của cơ sở được ủy quyền để duyệt, kể cả khi pack không có luồng bố trí người thay
+        # (không có coordinator_roles, vd packs/bo07.yaml)
         campuses = list(delegations.delegated_campuses(session, user.id, user.tenant_id))
         if campuses:
             conds.append(Case.campus_id.in_(campuses))
-    elif scope == "department" and user.department is not None:
+    elif cfg.coordinator_scope(user.role) == "department" and user.department is not None:
         same_department = select(User.id).where(User.tenant_id == user.tenant_id, User.department == user.department)
         conds.append(Case.requester_id.in_(same_department))
     return q.where(or_(*conds))
@@ -175,7 +176,9 @@ def _cas_update(session: Session, case: Case, expected_version: int, **values: A
 def _require_requester_role(user: CurrentUser, cfg: ApprovalConfig) -> None:
     if user.role not in cfg.requester_roles:
         if user.role == cfg.approver_role:
-            raise Forbidden("Hiệu trưởng xin nghỉ ngoài hệ thống, không tạo hay gửi đơn trong hệ thống")
+            raise Forbidden(
+                f"{cfg.role_label(cfg.approver_role)} xin nghỉ ngoài hệ thống, không tạo hay gửi đơn trong hệ thống"
+            )
         raise Forbidden("Vai trò này không tạo hay gửi đơn xin nghỉ")
 
 

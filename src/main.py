@@ -8,12 +8,14 @@ from src.api.cases import router as cases_router
 from src.api.delegations import router as delegations_router
 from src.api.routes import router
 from src.config import get_settings
+from src.core.approval_config import get_approval_config
 from src.core.errors import register_error_handlers
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    get_approval_config()  # pack (PACK_PATH) sai thì dừng ngay lúc khởi động, không đợi request đầu tiên
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
     yield
     print("Shutting down...")

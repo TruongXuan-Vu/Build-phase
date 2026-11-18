@@ -1,6 +1,6 @@
 """Endpoint ca nghỉ theo docs/api-contract.md (Quy trình v2).
 
-Vai trò khai báo ngay trên từng route bằng `require_roles(...)`; engine (src/core/fsm.py) kiểm tra thêm quyền
+Vai trò đọc từ pack (ApprovalConfig) bằng `require_config_roles(...)` ngay trên từng route; engine (src/core/fsm.py) kiểm tra thêm quyền
 chi tiết theo trạng thái (đúng người duyệt, ủy quyền còn hiệu lực cho cơ sở, cùng tổ, đúng người thay).
 `tenant_id` luôn lấy từ token, client không gửi. Mỗi thao tác ghi commit MỘT lần ở cuối;
 lỗi giữa chừng thì rollback cả ca lẫn audit.
@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.core.approval_config import ApprovalConfig, get_approval_config
-from src.core.auth import CurrentUser, get_current_user, require_roles
+from src.core.auth import CurrentUser, get_current_user, require_config_roles
 from src.core.versioning import parse_if_match
 from src.db.base import get_session
 from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, SubstituteProposal
@@ -25,11 +25,30 @@ from src.services import substitutes
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
-# Ai tạo/gửi/sửa/hủy đơn: giáo viên, tổ trưởng, BGH. Hiệu trưởng xin nghỉ NGOÀI hệ thống.
-REQUESTERS = ("teacher", "dept_head", "bgh")
-NO_PRINCIPAL_REQUESTS = {"principal": "Hiệu trưởng xin nghỉ ngoài hệ thống, không tạo hay gửi đơn trong hệ thống"}
-# Ai bố trí người thay, xử lý xin miễn, xếp dạy bù (engine kiểm tra thêm: cùng tổ / ủy quyền cho cơ sở)
-COORDINATORS = ("dept_head", "principal", "bgh")
+# Vai trò đọc từ ApprovalConfig (pack, PACK_PATH) tại thời điểm request, không viết cứng ở đây.
+# Ai tạo/gửi/sửa/hủy đơn: requester_roles. Người duyệt (approver_role) xin nghỉ NGOÀI hệ thống.
+REQUESTER = require_config_roles(
+    lambda cfg: cfg.requester_roles,
+    denied=lambda cfg: {
+        cfg.approver_role: f"{cfg.role_label(cfg.approver_role)} xin nghỉ ngoài hệ thống, không tạo hay gửi đơn trong hệ thống"
+    },
+)
+# Ai bố trí người thay, xử lý xin miễn, xếp dạy bù: coordinator_roles (engine kiểm tra thêm: cùng tổ / ủy quyền cho cơ sở)
+COORDINATOR = require_config_roles(lambda cfg: cfg.coordinator_roles)
+
+
+def _not_a_decider(cfg: ApprovalConfig) -> dict[str, str]:
+    """Lý do riêng cho vai trò điều phối không duyệt đơn (vd tổ trưởng), lấy tên hiển thị từ pack."""
+    who = " hoặc ".join(cfg.role_label(r) for r in cfg.deciding_roles)
+    return {
+        r: f"{cfg.role_label(r)} không duyệt đơn; chỉ {who} được duyệt"
+        for r in cfg.coordinator_roles
+        if r not in cfg.deciding_roles
+    }
+
+
+# Ai duyệt: approver_role, và delegate_role khi cho phép ủy quyền (engine kiểm tra thêm ủy quyền hiệu lực cho cơ sở)
+DECIDER = require_config_roles(lambda cfg: cfg.deciding_roles, denied=_not_a_decider)
 
 
 class CaseCreate(BaseModel):
@@ -323,7 +342,7 @@ def case_periods(
 @router.get("/{case_id}/substitutes", response_model=list[SubstituteOut])
 def list_substitutes(
     case_id: str,
-    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    user: CurrentUser = Depends(COORDINATOR),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[SubstituteOut]:
@@ -340,7 +359,7 @@ def list_substitutes(
 @router.post("", response_model=CaseOut, status_code=201)
 def create_case(
     body: CaseCreate,
-    user: CurrentUser = Depends(require_roles(*REQUESTERS, denied=NO_PRINCIPAL_REQUESTS)),
+    user: CurrentUser = Depends(REQUESTER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -353,7 +372,7 @@ def create_case(
 def patch_case(
     case_id: str,
     body: CasePatch,
-    user: CurrentUser = Depends(require_roles(*REQUESTERS, denied=NO_PRINCIPAL_REQUESTS)),
+    user: CurrentUser = Depends(REQUESTER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -367,7 +386,7 @@ def patch_case(
 def submit_case(
     case_id: str,
     body: VersionBody,
-    user: CurrentUser = Depends(require_roles(*REQUESTERS, denied=NO_PRINCIPAL_REQUESTS)),
+    user: CurrentUser = Depends(REQUESTER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -381,7 +400,7 @@ def submit_case(
 def cancel_case(
     case_id: str,
     if_match: str | None = Header(default=None, alias="If-Match"),
-    user: CurrentUser = Depends(require_roles(*REQUESTERS, denied=NO_PRINCIPAL_REQUESTS)),
+    user: CurrentUser = Depends(REQUESTER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -397,13 +416,7 @@ def cancel_case(
 def decide_case(
     case_id: str,
     body: DecisionBody,
-    user: CurrentUser = Depends(
-        require_roles(
-            "principal",
-            "bgh",
-            denied={"dept_head": "Tổ trưởng không duyệt đơn; chỉ hiệu trưởng hoặc BGH được ủy quyền"},
-        )
-    ),
+    user: CurrentUser = Depends(DECIDER),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
@@ -420,7 +433,7 @@ def decide_case(
 def assign_substitute(
     case_id: str,
     body: AssignBody,
-    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    user: CurrentUser = Depends(COORDINATOR),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
@@ -488,7 +501,7 @@ def request_exemption(
 def resolve_exemption(
     case_id: str,
     body: ResolveExemptionBody,
-    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    user: CurrentUser = Depends(COORDINATOR),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
@@ -514,7 +527,7 @@ def resolve_exemption(
 def schedule_makeup(
     case_id: str,
     body: MakeupBody,
-    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    user: CurrentUser = Depends(COORDINATOR),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:

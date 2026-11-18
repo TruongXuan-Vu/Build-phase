@@ -1,6 +1,7 @@
 """Dependency xác thực/phân quyền cho FastAPI.
 
-Quyền khai báo ngay trên route, không có bảng quyền nơi khác:
+Quyền khai báo ngay trên route, không có bảng quyền nơi khác. Vai trò của pack đọc qua `require_config_roles`
+(tên vai trò lấy từ ApprovalConfig lúc request); `require_roles` cho chỗ chỉ cần tên cố định:
 
     @router.post("/cases/{id}/decision")
     def decide(user: CurrentUser = Depends(require_roles("dept_head", "principal"))): ...
@@ -10,7 +11,7 @@ Quyền khai báo ngay trên route, không có bảng quyền nơi khác:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from fastapi import Depends
@@ -18,6 +19,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
+from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.errors import Forbidden, Unauthenticated
 from src.core.security import decode_access_token
 from src.db.base import get_session
@@ -84,6 +86,29 @@ def require_roles(*roles: str, denied: Mapping[str, str] | None = None) -> Calla
         return user
 
     dependency.allowed_roles = allowed  # type: ignore[attr-defined]  # để test/tài liệu liệt kê quyền của route
+    return dependency
+
+
+def require_config_roles(
+    allowed: Callable[[ApprovalConfig], Iterable[str]],
+    *,
+    denied: Callable[[ApprovalConfig], Mapping[str, str]] | None = None,
+) -> Callable[..., CurrentUser]:
+    """Như `require_roles` nhưng vai trò đọc từ ApprovalConfig (pack) tại thời điểm request, không viết cứng ở import.
+
+    `allowed(cfg)` trả các vai trò được phép; `denied(cfg)` trả {vai trò: lý do} cho vai trò bị chặn có lý do riêng.
+    Đổi tên vai trò chỉ cần sửa pack YAML. Danh sách rỗng (vd pack doanh nghiệp không có luồng bố trí người thay) thì
+    mọi vai trò đều nhận 403. Test thay cấu hình bằng `app.dependency_overrides[get_approval_config]`.
+    """
+
+    def dependency(
+        user: CurrentUser = Depends(get_current_user), config: ApprovalConfig = Depends(get_approval_config)
+    ) -> CurrentUser:
+        if user.role not in frozenset(allowed(config)):
+            reasons = denied(config) if denied else {}
+            raise Forbidden(reasons.get(user.role, "Vai trò không được phép thực hiện thao tác này"))
+        return user
+
     return dependency
 
 
