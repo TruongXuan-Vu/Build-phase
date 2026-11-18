@@ -10,6 +10,8 @@ export default defineConfig({
     // strictPort: cổng bận thì báo lỗi, không tự nhảy sang cổng khác (sẽ bị CORS chặn).
     port: 3000,
     strictPort: true,
+    // Cho phép đọc fixture thẻ dùng chung với backend ở ../tests/fixtures/cards (src/cards/fixtures.ts)
+    fs: { allow: ['..'] },
   },
   test: {
     environment: 'jsdom',
