@@ -96,7 +96,9 @@
                   "name": "Đỗ Văn Em"
                 },
                 "makeup_date": null,
-                "reason": "Cùng tổ Toán, trống tiết 1 ngày 23/11"
+                "reason": "Tiết này đang trống; Cùng môn Toán; Tháng này chưa dạy thay tiết nào",
+                "fallbacks": [],
+                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
               },
               "makeup_date": null,
               "exemption_reason": "Con ốm, cần đưa đi khám",
@@ -295,7 +297,9 @@
                   "name": "Đỗ Văn Em"
                 },
                 "makeup_date": null,
-                "reason": "Cùng tổ Toán, trống tiết 1 ngày 23/11"
+                "reason": "Tiết này đang trống; Cùng môn Toán; Tháng này chưa dạy thay tiết nào",
+                "fallbacks": [],
+                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
               },
               "makeup_date": null,
               "exemption_reason": "Con ốm, cần đưa đi khám",

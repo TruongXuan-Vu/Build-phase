@@ -59,12 +59,22 @@ class PersonRef(_Model):
     name: str
 
 
-class Proposal(_Model):
-    """Đề xuất cho một tiết (do hệ thống gợi ý, chỉ là đề xuất; người điều phối chốt bằng nút)."""
+class Alternative(_Model):
+    """Một ứng viên dự phòng của đề xuất."""
 
-    teacher: PersonRef | None = None  # trống khi đề xuất dạy bù
+    teacher: PersonRef
+    reason: str
+
+
+class Proposal(_Model):
+    """Đề xuất cho một tiết (do hệ thống gợi ý TẤT ĐỊNH, không dùng LLM; chỉ là đề xuất, người điều phối chốt bằng nút)."""
+
+    teacher: PersonRef | None = None  # trống khi đề xuất dạy bù hoặc chưa gợi ý được
     makeup_date: date | None = None
     reason: str  # lý do bằng chữ, tiếng Việt
+    fallbacks: list[Alternative] = Field(default_factory=list)  # dự phòng theo cùng tiêu chí
+    # Thứ tự gợi ý theo tiêu chí TẠM của pack (chờ trường xác nhận), không phải điểm số; nêu rõ khi tắt xếp hạng
+    ranking_note: str | None = None
 
 
 class PeriodRow(_Model):

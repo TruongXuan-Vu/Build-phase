@@ -48,10 +48,13 @@ substitute:                  # gợi ý người thay; hệ thống chỉ gợi 
     - max_periods_per_day: 5    # chờ phỏng vấn (giá trị mẫu)
     - max_periods_per_week: 18  # chờ phỏng vấn (giá trị mẫu)
     # - require_same_subject    # chờ phỏng vấn: có coi "đúng chuyên môn" là điều kiện cứng không (hiện là xếp hạng)
-  soft_preferences:          # chỉ để xếp hạng SAU khi lọc; danh sách tạm, chưa có trọng số (tiêu chí bổ sung sau)
-    - same_department
-    - same_subject
-    - balance_workload
+  soft_preferences:          # chỉ để xếp thứ tự SAU khi lọc; KHÔNG có điểm số: so sánh lần lượt theo thứ tự này (đầu danh sách ưu tiên hơn)
+    - same_subject           # cùng môn với tiết cần dạy
+    - balance_workload       # ít tiết dạy thay trong tháng hơn (tính trước phương án này)
+    - same_department        # cùng tổ với người xin nghỉ
+    - class_continuity       # liền tiết cùng lớp với người đã được gợi ý ở tiết kề, để lớp ít đổi giáo viên
+    # thứ tự và danh sách là TẠM, chờ trường xác nhận (docs/school-pack-s01-s04.md)
+  rank_candidates: true      # false = chỉ lọc điều kiện cứng, ghi rõ "chưa xếp hạng"
   warn_on_exam: true         # cảnh báo nếu rơi tiết hoặc tuần kiểm tra
   response_timeout_hours: 24 # chờ phỏng vấn: nhắc người thay chưa báo kết quả (người thay không từ chối tùy ý)
   max_exemption_requests: 1  # chờ phỏng vấn (PRD #10): số lần xin miễn tối đa mỗi ca; sau đó chỉ còn đổi người hoặc dạy bù

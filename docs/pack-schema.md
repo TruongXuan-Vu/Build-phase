@@ -53,10 +53,12 @@ substitute:                          # S-02..S-04 (chỉ pack Trường)
     - no_timetable_conflict
     - max_periods_per_day: 5
     - max_periods_per_week: 18
-  soft_preferences:                  # chỉ để xếp hạng SAU khi lọc; danh sách tạm, chưa có trọng số (tiêu chí bổ sung sau); hệ thống chỉ gợi ý, không tự phân công
-    - same_department
-    - same_subject
+  soft_preferences:                  # chỉ để xếp thứ tự SAU khi lọc; KHÔNG có điểm số: so sánh lần lượt theo thứ tự này; thứ tự tạm, chờ trường xác nhận; hệ thống chỉ gợi ý, không tự phân công
+    - same_subject                   # engine hiểu: same_subject, balance_workload, same_department, class_continuity, knows_class
     - balance_workload
+    - same_department
+    - class_continuity
+  rank_candidates: true              # false = chỉ lọc điều kiện cứng, ghi rõ "chưa xếp hạng"
   warn_on_exam: true                 # cảnh báo nếu rơi tiết hoặc tuần kiểm tra
   response_timeout_hours: 24         # S-06: nhắc người thay; người thay không từ chối tùy ý nên không còn chuyển người kế tiếp (chưa làm)
 

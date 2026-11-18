@@ -27,7 +27,8 @@ def test_default_pack_pending_interview_parameters_have_documented_defaults():
     assert (hc.no_timetable_conflict, hc.max_periods_per_day, hc.max_periods_per_week) == (True, 5, 18)
     assert hc.require_same_subject is False
     assert (s.top_n, s.response_timeout_hours, s.max_exemption_requests, s.warn_on_exam) == (3, 24, 1, True)
-    assert s.soft_preferences == ["same_department", "same_subject", "balance_workload"]
+    assert s.soft_preferences == ["same_subject", "balance_workload", "same_department", "class_continuity"]
+    assert s.rank_candidates is True
     assert pack.approval.principal_scope == "tenant"
     assert pack.notifications.channel == "in_app"
     assert str(pack.policy_corpus[0].effective_from) == "2021-01-01"

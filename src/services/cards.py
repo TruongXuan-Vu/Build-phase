@@ -11,6 +11,7 @@ Phần nạp dữ liệu: `load_case_input`, `cards_for_case`, `list_threads`, `
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping
@@ -78,7 +79,7 @@ from src.models.cards import (
     TimelineEvent,
 )
 from src.services import cases as case_svc
-from src.services import delegations, periods, substitutes
+from src.services import delegations, periods, substitutes, suggestions
 from src.services.audit import list_audit
 
 API = "/api/v1"
@@ -108,7 +109,8 @@ class Extras:
     suggestions: Mapping[str, Proposal] = field(default_factory=dict)  # {period_id: đề xuất}
     checks: tuple[CheckItem, ...] = ()
     citations: tuple[CitationBlock, ...] = ()
-    impact: tuple[ImpactNote, ...] = ()
+    impact: tuple[ImpactNote, ...] = ()  # hệ quả của phương án ở thẻ period_plan
+    replan_impact: tuple[ImpactNote, ...] = ()  # hệ quả của việc đổi người ở thẻ replan
 
 
 @dataclass(frozen=True)
@@ -634,7 +636,7 @@ def _plan_assignments(inp: CaseCardInput, open_rows: list[tuple[CasePeriod, Subs
     out: list[dict[str, Any]] = []
     for p, _ in open_rows:
         s = inp.extras.suggestions.get(p.id)
-        if s is None:
+        if s is None or (s.teacher is None and s.makeup_date is None):  # chưa gợi ý được (vd tiết đại diện): không đưa vào
             continue
         if s.teacher is not None:
             out.append({"period_id": p.id, "teacher_id": s.teacher.id})
@@ -824,7 +826,8 @@ def _replan(inp: CaseCardInput) -> Card:
         ]
     )
     blocks: list[Block] = [facts, PeriodRowsBlock(title="Các tiết xin miễn", rows=rows)]
-    blocks.extend(_extras_blocks(inp, impact=True))
+    if inp.extras.replan_impact:
+        blocks.append(ImpactNotesBlock(title="Hệ quả nếu đổi người", items=list(inp.extras.replan_impact)))
     return Card(
         id=f"{case_thread_id(c.id)}/replan",
         type="replan",
@@ -1313,6 +1316,26 @@ class _Loader:
             extras=extras or Extras(),
         )
 
+    def with_suggestions(self, inp: CaseCardInput) -> CaseCardInput:
+        """Thêm gợi ý người thay tất định (src/services/suggestions.py) cho người điều phối của ca; người khác không cần."""
+        if not (is_observer(inp) and inp.case.state in POST_APPROVAL_STATES and rules.coordinator_roles(self.cfg)):
+            return inp
+        from src.packs import get_pack
+
+        pack = get_pack()
+        open_rows = [p for p, _ in inp.periods if p.status == pf.OPEN]
+        exempt_rows = [p for p, _ in inp.periods if p.status == pf.EXEMPTION_REQUESTED_PERIOD]
+        if not open_rows and not exempt_rows:
+            return inp
+        plan = suggestions.suggest_for_periods(self.session, inp.case, open_rows, self.cfg, pack)
+        replan = suggestions.suggest_for_periods(self.session, inp.case, exempt_rows, self.cfg, pack)
+        extras = Extras(
+            suggestions={**plan.suggestions, **replan.suggestions},
+            impact=plan.impact,
+            replan_impact=replan.impact,
+        )
+        return dataclasses.replace(inp, extras=extras)
+
     def delegation_input(self, d: Delegation) -> DelegationCardInput:
         return DelegationCardInput(
             delegation=d,
@@ -1344,14 +1367,19 @@ def load_case_input(
 def cards_for_case(session: Session, user: CurrentUser, case_id: str, cfg: ApprovalConfig) -> list[Card]:
     """Thẻ của ca như `user` được thấy. Không xem được ca, hoặc không có việc gì với ca: NotFound."""
     case = case_svc.get_case(session, user, case_id, cfg)
-    cards = build_case_cards(load_case_input(session, user, case, cfg))
+    loader = _loader(session, user, cfg)
+    cards = build_case_cards(loader.with_suggestions(loader.case_input(case)))
     if not cards:
         raise NotFound("Không tìm thấy ca nghỉ")
     return cards
 
 
-def _case_thread(loader: _Loader, case: Case) -> ThreadDetail | None:
+def _case_thread(loader: _Loader, case: Case, *, with_suggestions: bool = False) -> ThreadDetail | None:
+    """Luồng của ca. Gợi ý người thay chỉ tính khi mở một luồng (tốn truy vấn), không tính khi liệt kê sidebar: nhóm và gợi ý
+    việc cần làm không phụ thuộc vào gợi ý."""
     inp = loader.case_input(case)
+    if with_suggestions:
+        inp = loader.with_suggestions(inp)
     cards = build_case_cards(inp)
     if not cards:
         return None
@@ -1410,7 +1438,7 @@ def get_thread(session: Session, user: CurrentUser, thread_id: str, cfg: Approva
     kind, _, ident = thread_id.partition(":")
     loader = _loader(session, user, cfg)
     if kind == "case" and ident:
-        thread = _case_thread(loader, case_svc.get_case(session, user, ident, cfg))
+        thread = _case_thread(loader, case_svc.get_case(session, user, ident, cfg), with_suggestions=True)
         if thread is not None:
             return thread
     elif kind == "delegation" and ident:

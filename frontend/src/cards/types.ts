@@ -36,12 +36,22 @@ export interface PersonRef {
   name: string
 }
 
-/** Đề xuất cho một tiết; chỉ là đề xuất, người điều phối chốt bằng nút. */
+/** Một ứng viên dự phòng của đề xuất. */
+export interface Alternative {
+  teacher: PersonRef
+  reason: string
+}
+
+/** Đề xuất cho một tiết (gợi ý tất định, không dùng LLM); chỉ là đề xuất, người điều phối chốt bằng nút. */
 export interface Proposal {
   /** Null khi đề xuất dạy bù. */
   teacher: PersonRef | null
   makeup_date: string | null // YYYY-MM-DD
   reason: string
+  /** Dự phòng theo cùng tiêu chí. */
+  fallbacks: Alternative[]
+  /** Thứ tự theo tiêu chí TẠM của pack (chờ trường xác nhận), không phải điểm số; hiện cho người dùng. */
+  ranking_note: string | null
 }
 
 export interface PeriodRow {

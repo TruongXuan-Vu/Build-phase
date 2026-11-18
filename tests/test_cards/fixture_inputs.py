@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from src.core.approval_config import get_approval_config
 from src.core.auth import CurrentUser
 from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, Delegation, SubstituteProposal
-from src.models.cards import CheckItem, CitationBlock, ImpactNote, PersonRef, Proposal, ThreadDetail
+from src.models.cards import Alternative, CheckItem, CitationBlock, ImpactNote, PersonRef, Proposal, ThreadDetail
 from src.services import cards as svc
 
 T0 = datetime(2026, 11, 18, 1, 5, tzinfo=UTC)  # 08:05 giờ Việt Nam
@@ -163,10 +163,25 @@ def _assigned_log() -> list[AuditLog]:
     ]
 
 
+NOTE = "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
 SUGGESTIONS = {
-    "p1": Proposal(teacher=PersonRef(id="u-sub1", name="Hoàng Thu Hà"), reason="Cùng tổ Toán, tiết này đang trống, tuần này mới dạy thay 1 tiết"),
-    "p2": Proposal(teacher=PersonRef(id="u-sub1", name="Hoàng Thu Hà"), reason="Liền tiết trước, lớp 7A không phải đổi giáo viên"),
-    "p3": Proposal(teacher=None, makeup_date=date(2026, 11, 30), reason="Không giáo viên nào trống tiết này, đề xuất dạy bù"),
+    "p1": Proposal(
+        teacher=PersonRef(id="u-sub1", name="Hoàng Thu Hà"),
+        reason="Tiết này đang trống; Cùng môn Toán; Tháng này chưa dạy thay tiết nào; Cùng tổ Toán",
+        fallbacks=[Alternative(teacher=PersonRef(id="u-sub2", name="Đỗ Văn Em"), reason="Tiết này đang trống; Cùng môn Toán; Tháng này đã dạy thay 2 tiết")],
+        ranking_note=NOTE,
+    ),
+    "p2": Proposal(
+        teacher=PersonRef(id="u-sub1", name="Hoàng Thu Hà"),
+        reason="Tiết này đang trống; Cùng môn Toán; Tháng này chưa dạy thay tiết nào; Liền tiết trước hoặc sau, lớp 7A không phải đổi giáo viên",
+        fallbacks=[],
+        ranking_note=NOTE,
+    ),
+    "p3": Proposal(
+        teacher=None,
+        makeup_date=date(2026, 12, 1),
+        reason="Không giáo viên nào đủ điều kiện tiết 3 ngày 24/11; đề xuất dạy bù vào 01/12 (cùng thứ, tuần sau), chưa kiểm tra lớp có trống tiết đó (3 người đang nghỉ vào ngày này)",
+    ),
 }
 EXTRAS_PLAN = svc.Extras(
     suggestions=SUGGESTIONS,
@@ -240,7 +255,13 @@ SCENARIOS: dict[str, Callable[[], ThreadDetail]] = {
             _exemption_periods(),
             [*_assigned_log(), audit(5, "case.request_exemption", "u-sub1", {"periods": [{"period_id": "p1", "from": "assigned", "to": "exemption_requested"}]}, minutes=90)],
             extras=svc.Extras(
-                suggestions={"p1": Proposal(teacher=PersonRef(id="u-sub2", name="Đỗ Văn Em"), reason="Cùng tổ Toán, trống tiết 1 ngày 23/11")}
+                suggestions={
+                    "p1": Proposal(
+                        teacher=PersonRef(id="u-sub2", name="Đỗ Văn Em"),
+                        reason="Tiết này đang trống; Cùng môn Toán; Tháng này chưa dạy thay tiết nào",
+                        ranking_note=NOTE,
+                    )
+                }
             ),
         )
     ),

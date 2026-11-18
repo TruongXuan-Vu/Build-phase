@@ -153,8 +153,12 @@ class SubstituteRule(_Strict):
 
     top_n: int = Field(default=3, ge=1, le=10)
     hard_constraints: HardConstraints = HardConstraints()
-    # Chỉ để xếp hạng SAU khi lọc; danh sách tạm, chưa có trọng số (tiêu chí bổ sung sau nên chưa cố định trọng số).
-    soft_preferences: list[Slug] = ["same_department", "same_subject", "balance_workload"]
+    # Chỉ để xếp thứ tự SAU khi lọc; danh sách tạm, KHÔNG có điểm số hay trọng số: so sánh lần lượt theo thứ tự trong danh
+    # sách (đầu danh sách ưu tiên hơn). Engine (src/core/ranking.py) hiểu: same_subject, balance_workload, same_department,
+    # class_continuity, knows_class; tiêu chí lạ bị bỏ qua. Thứ tự tạm, chờ trường xác nhận.
+    soft_preferences: list[Slug] = ["same_subject", "balance_workload", "same_department", "class_continuity"]
+    # Tắt thì chỉ lọc điều kiện cứng, các ứng viên xếp theo id và ghi rõ "chưa xếp hạng" (chờ trường chốt tiêu chí).
+    rank_candidates: bool = True
     warn_on_exam: bool = True
     # S-06: nhắc người thay chưa báo kết quả. Người thay không từ chối tùy ý nên không còn "chuyển người kế tiếp".
     response_timeout_hours: int = Field(default=24, ge=1, le=24 * 30)  # giá trị mẫu, chờ phỏng vấn
