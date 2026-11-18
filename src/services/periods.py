@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from datetime import date
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from src.core import period_fsm as pf
@@ -47,7 +48,13 @@ def current_proposals(session: Session, case: Case) -> dict[str, SubstitutePropo
     return current
 
 
+def slot_valid_on(slot: TimetableSlot, day: date) -> bool:
+    """Dòng thời khóa biểu có hiệu lực vào `day` (khoảng ngày gồm cả hai đầu; `valid_to` trống = chưa kết thúc)."""
+    return slot.valid_from <= day and (slot.valid_to is None or day <= slot.valid_to)
+
+
 def teacher_slots(session: Session, tenant_id: str, teacher_id: str) -> list[TimetableSlot]:
+    """Mọi dòng thời khóa biểu của giáo viên (mọi bản); lọc theo ngày bằng `slot_valid_on`."""
     return list(
         session.scalars(
             select(TimetableSlot)
@@ -68,6 +75,8 @@ def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
     created: list[CasePeriod] = []
     for day in school_days(case.date_from, case.date_to):
         for slot in by_weekday.get(day.isoweekday(), []):
+            if not slot_valid_on(slot, day):  # nhiều bản thời khóa biểu (học kỳ): chỉ dùng bản đang áp dụng vào ngày đó
+                continue
             created.append(
                 CasePeriod(
                     id=uuid.uuid4().hex,
@@ -110,6 +119,8 @@ def find_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str 
             TimetableSlot.teacher_id == teacher_id,
             TimetableSlot.weekday == period.date.isoweekday(),
             TimetableSlot.period == period.period,
+            TimetableSlot.valid_from <= period.date,
+            or_(TimetableSlot.valid_to.is_(None), TimetableSlot.valid_to >= period.date),
         )
     ).first()
     if own is not None:

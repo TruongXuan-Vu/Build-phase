@@ -125,15 +125,33 @@ class TimetableSlot(Base):
     """Một tiết trong thời khóa biểu của giáo viên (ontology: TimetableSlot).
 
     Mỗi dòng là một tiết cố định hằng tuần: giáo viên `teacher_id` dạy lớp `class_id` môn `subject` vào thứ `weekday`
-    (1 = thứ Hai ... 6 = thứ Bảy), tiết số `period` (1, 2, 3...), phòng `room` (nếu có). Dữ liệu thật do T-025 nạp
-    (định dạng ở docs/api-contract.md); seed mẫu cho dev ở scripts/seed_dev_users.py.
+    (1 = thứ Hai ... 6 = thứ Bảy), tiết số `period` (1, 2, 3...), phòng `room` (nếu có). Dữ liệu thật nạp bằng
+    scripts/import_timetable_xls.py rồi scripts/seed_timetable.py; seed mẫu cho dev ở scripts/seed_dev_users.py.
+
+    MỘT TIẾT NHIỀU GIÁO VIÊN: các môn dạy ghép (KHTN, LS&ĐL) có nhiều dòng cùng lớp, thứ, tiết, mỗi giáo viên một dòng
+    (mỗi dòng mang môn của chính người đó). Ca nghỉ chỉ sinh tiết cho phần của người xin nghỉ.
+
+    `valid_from` và `valid_to` (gồm cả hai đầu; `valid_to` trống = chưa kết thúc) là khoảng ngày bản thời khóa biểu này
+    áp dụng, để mỗi học kỳ có bản riêng. Dòng chỉ được dùng cho ngày nằm trong khoảng.
     """
 
     __tablename__ = "timetable_slots"
     __table_args__ = (
         CheckConstraint("weekday BETWEEN 1 AND 6", name="ck_timetable_slots_weekday"),
         CheckConstraint("period >= 1", name="ck_timetable_slots_period"),
+        CheckConstraint("valid_to IS NULL OR valid_to >= valid_from", name="ck_timetable_slots_valid_range"),
+        UniqueConstraint(
+            "tenant_id",
+            "teacher_id",
+            "class_id",
+            "weekday",
+            "period",
+            "valid_from",
+            name="uq_timetable_slots_teacher_class_week_period_from",
+        ),
         Index("ix_timetable_slots_teacher_weekday_period", "teacher_id", "weekday", "period"),
+        Index("ix_timetable_slots_class_weekday_period", "tenant_id", "class_id", "weekday", "period"),
+        Index("ix_timetable_slots_weekday_period", "tenant_id", "weekday", "period"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -144,6 +162,8 @@ class TimetableSlot(Base):
     weekday: Mapped[int] = mapped_column(Integer)
     period: Mapped[int] = mapped_column(Integer)
     room: Mapped[str | None] = mapped_column(String(32))
+    valid_from: Mapped[date] = mapped_column(Date, default=date(1970, 1, 1), server_default=text("'1970-01-01'"))
+    valid_to: Mapped[date | None] = mapped_column(Date)
 
 
 class CasePeriod(Base):
