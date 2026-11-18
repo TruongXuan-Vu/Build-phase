@@ -10,6 +10,7 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 - Tiền tố `/api/v1`, JSON UTF-8, thời gian ISO 8601, ngày `YYYY-MM-DD`.
 - Xác thực: `Authorization: Bearer <JWT>`. JWT chứa `user_id`, `tenant_id`, `role`.
 - Mọi truy vấn tự lọc theo `tenant_id` trong JWT; client không gửi `tenant_id`.
+- **Vai trò của route đọc từ domain pack** (`PACK_PATH`, mặc định `packs/truong-thcs.yaml`), tại thời điểm request: tạo/sửa/gửi/hủy đơn = `approval.requester_roles`; `/assignment`, `/exemption/resolve`, `/makeup`, `/substitutes` = `approval.coordinator_roles`; `/decision` = `approver_role` và `delegate_role` (khi `allow_delegation`); tạo và thu hồi ủy quyền = `approver_role`, xem ủy quyền = `approver_role` và `delegate_role`. Tên vai trò trong tài liệu này (`teacher`, `dept_head`, `bgh`, `principal`) là của pack Trường mẫu; đổi tên chỉ cần sửa YAML, tên cũ nhận `403`. Pack thiếu khóa vai trò bắt buộc hoặc sai thì server **không khởi động** (lỗi nêu đường dẫn khóa). Pack không có khối `substitute` (vd `packs/bo07.yaml`) thì `coordinator_roles` rỗng: các route bố trí trả `403` cho mọi người.
 - Ca ngoài phạm vi xem (khác tenant, khác tổ với tổ trưởng, khác cơ sở không được ủy quyền với BGH, đơn của người khác với giáo viên) trả `404`, không lộ việc ca có tồn tại. Ngoại lệ: BGH từng được ủy quyền cho cơ sở của ca nay hết hạn hoặc bị thu hồi nhận `403` nêu rõ lý do.
 - Mọi thao tác ghi thành công trên ca trả về ca mới (có `version` mới); các thao tác sau khi duyệt xong (`assignment`, `report-done`, `exemption`, `exemption/resolve`, `makeup`) trả cả `approval_steps` và `substitutes` như `GET /cases/{id}`.
 - **Mọi** hành động ghi trên `Case` (`PATCH`, `submit`, `decision`, `assignment`, `report-done`, `exemption`, `exemption/resolve`, `makeup`, `DELETE`) gửi kèm `version` (khóa lạc quan): trong body với POST/PATCH, và trong header `If-Match` với DELETE. Lệch `version` thì trả `409 version_conflict`. Mỗi lần ghi thành công tăng `version` và trả về giá trị mới.
@@ -23,10 +24,10 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 | HTTP | `code` | Khi nào |
 |---|---|---|
 | 400 | `validation_failed` | Thiếu hoặc sai trường |
-| 401 | `unauthenticated` | Chưa đăng nhập hoặc token hết hạn |
+| 401 | `unauthenticated` | Chưa đăng nhập hoặc token hết hạn (kể cả `/chat` và `/chat/resume`) |
 | 403 | `forbidden` | Sai vai trò (route), hiệu trưởng cố tạo/gửi đơn, tổ trưởng cố duyệt, BGH từng được ủy quyền cho cơ sở của đơn nhưng nay hết hạn hoặc bị thu hồi, đơn của BGH mà người duyệt không phải hiệu trưởng, tự duyệt hoặc tự bố trí đơn của mình, không phải người tạo đơn khi sửa/gửi/hủy, không phải người thay được bố trí, hoặc token lệch tenant |
-| 404 | `not_found` | Không có ca hoặc không được xem (khác tenant, khác tổ, BGH chưa được ủy quyền cho cơ sở của ca, đơn của người khác) |
-| 409 | `version_conflict` / `invalid_transition` | Lệch `version` (kể cả người duyệt thứ hai khi đã có người duyệt trước), hoặc chuyển trạng thái không hợp lệ (kể cả sửa ca không còn ở `draft`/`changes_requested`, hủy ca đã duyệt xong, thao tác sai trạng thái) |
+| 404 | `not_found` | Không có ca hoặc không được xem (khác tenant, khác tổ, BGH chưa được ủy quyền cho cơ sở của ca, đơn của người khác); `session_id` của `/chat` hoặc `/chat/resume` không phải thread của chính người gọi (kể cả không tồn tại) |
+| 409 | `version_conflict` / `invalid_transition` | Lệch `version` (kể cả người duyệt thứ hai khi đã có người duyệt trước), hoặc chuyển trạng thái không hợp lệ (kể cả sửa ca không còn ở `draft`/`changes_requested`, hủy ca đã duyệt xong, thao tác sai trạng thái, thu hồi ủy quyền đã được thu hồi, kể cả hai người thu hồi cùng lúc) |
 | 422 | `citation_unverified` | Verifier chặn trích dẫn không khớp |
 | 503 | `llm_unavailable` | Hết quota và model dự phòng cũng lỗi; ca không mất |
 
@@ -41,10 +42,10 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 ### Chat tạo đơn (giáo viên) — US-001
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/chat` | Gửi `{session_id, message}`. Trả `{response, parsed_leave?, citations[], balance?, missing_fields[], session_id}`. Thiếu trường thì `missing_fields` không rỗng và `response` là câu hỏi lại |
-| POST | `/chat/resume` | Resume sau interrupt: `{session_id, resume: "approve" \| "reject"}` (đã có trong `src/api/routes.py`) |
+| POST | `/chat` | **Cần Bearer token** (thiếu: `401`). Gửi `{message, session_id?}`; bỏ trống `session_id` thì server mở thread mới và trả `session_id` trong response; có `session_id` thì phải là thread của chính người gọi (do server cấp), nếu không `404 not_found` (không phân biệt thread của người khác với thread không tồn tại; client không tự đặt được id mới). Trả `{response, parsed_leave?, citations[], balance?, missing_fields[], session_id}`. Thiếu trường thì `missing_fields` không rỗng và `response` là câu hỏi lại |
+| POST | `/chat/resume` | **Cần Bearer token** (thiếu: `401`). Resume sau interrupt: `{session_id, resume: "approve" \| "reject"}`; chỉ chủ của thread, người khác hoặc `session_id` không có: `404 not_found` (đã có trong `src/api/routes.py`) |
 
-`parsed_leave` = `{leave_type, date_from, date_to, working_days, reason, urgent}`. `working_days` do code tính, không do LLM (code hiện tại mới trừ thứ Bảy và Chủ nhật, **chưa trừ ngày lễ**); chỉ để hiển thị, **không** dùng để định tuyến duyệt. `working_days` luôn là số ngày **T2 đến T6** (hiển thị); danh sách tiết của ca (`periods`) thì theo thời khóa biểu thật, nên có tiết thứ Bảy nếu thời khóa biểu có (xem mục "Bố trí theo từng tiết"). `/chat` và `/chat/resume` hiện chưa gắn xác thực.
+`parsed_leave` = `{leave_type, date_from, date_to, working_days, reason, urgent}`. `working_days` do code tính, không do LLM (code hiện tại mới trừ thứ Bảy và Chủ nhật, **chưa trừ ngày lễ**); chỉ để hiển thị, **không** dùng để định tuyến duyệt. `working_days` luôn là số ngày **T2 đến T6** (hiển thị); danh sách tiết của ca (`periods`) thì theo thời khóa biểu thật, nên có tiết thứ Bảy nếu thời khóa biểu có (xem mục "Bố trí theo từng tiết"). Chủ thread (tenant, người dùng) lưu **trong bộ nhớ** cùng vòng đời với checkpointer của graph: khởi động lại server thì `session_id` cũ nhận `404`.
 
 ### Ca nghỉ
 Người tạo đơn là `teacher`, `dept_head` hoặc `bgh` (như nhau). `principal` (hiệu trưởng) **không tạo hay gửi đơn** (xin nghỉ ngoài hệ thống): `403` nêu rõ.
@@ -72,7 +73,7 @@ Hiệu trưởng ủy cho một thành viên BGH duyệt đơn của một cơ s
 |---|---|---|---|
 | POST | `/delegations` | principal | `{delegate_id, campus_id, valid_from, valid_to}`; `201`. `delegate_id` phải là người dùng cùng tenant có vai trò `bgh`, `campus_id` thuộc tenant, `valid_to` ≥ `valid_from` (sai: `400` kèm `fields`) |
 | GET | `/delegations` | principal, bgh | Hiệu trưởng xem tất cả ủy quyền của tenant; BGH chỉ xem ủy quyền của mình; lọc `active=true\|false`. Mỗi phần tử có `active` (đang hiệu lực hôm nay) |
-| DELETE | `/delegations/{id}` | principal | Thu hồi bằng đặt `revoked_at` (không xóa dòng); có hiệu lực ngay. Thu hồi lần hai: `409` |
+| DELETE | `/delegations/{id}` | principal | Thu hồi bằng đặt `revoked_at` (không xóa dòng); có hiệu lực ngay. Thu hồi lần hai, hoặc hai người thu hồi cùng lúc (người đến sau thua): `409 invalid_transition`, chỉ ghi MỘT dòng audit `delegation.revoke` |
 
 ### Bố trí người thay, xin miễn, dạy bù THEO TỪNG TIẾT — US-002, US-006
 Khi ca được duyệt (cùng giao dịch với `approve`), hệ thống **sinh các tiết cần dạy thay** từ thời khóa biểu của người xin nghỉ: mọi tiết của người đó rơi vào các ngày trong `[date_from, date_to]` khớp thứ (tính cả thứ Bảy, loại Chủ nhật; chưa trừ ngày lễ). Người xin nghỉ **không có thời khóa biểu**, hoặc không có tiết nào rơi vào khoảng nghỉ, thì ca có **MỘT tiết đại diện cả ca** (`slot_id`, `period`, `class_id`, `subject` là `null`, `date` = `date_from`) để luồng cũ vẫn chạy: bố trí một người cho cả ca.
@@ -139,6 +140,8 @@ Ví dụ CSV nạp: `id,tenant_id,teacher_id,class_id,subject,weekday,period,roo
 | GET | `/health` | không | Kiểm tra sống |
 
 ## Ma trận quyền (tóm tắt)
+Tên cột là vai trò của pack Trường mẫu; route thật đọc vai trò từ pack (xem Quy ước chung).
+
 | Endpoint | teacher | dept_head | bgh | principal | admin |
 |---|---|---|---|---|---|
 | `/chat`, `POST /cases`, `/submit`, `PATCH`, `DELETE /cases/{id}` | có (người tạo) | có (người tạo) | có (người tạo) | **không** (xin nghỉ ngoài hệ thống) | không |
@@ -780,7 +783,9 @@ Ca ngoài phạm vi xem, ví dụ BGH chưa có ủy quyền cho cơ sở (`404`
 - Hết đề xuất, quá hạn, nhắc lại sau 24 giờ; đường quay về `submitted`.
 - Hủy ca sau khi duyệt xong: trả `409` (cần cả người tạo và người duyệt, PRD §5).
 - Số ngày làm việc chưa trừ ngày lễ (chưa có bảng `Holiday`).
-- Lọc `department` và `campus` ở `GET /cases`. Chưa có `/balances/me`, `/packs/current`; `/chat` và `/chat/resume` chưa gắn xác thực.
+- Lọc `department` và `campus` ở `GET /cases`. Chưa có `/balances/me`, `/packs/current`.
+- Vai trò `admin` xem cả trường vẫn **viết cứng** trong `src/services/cases.py` (`EXTRA_VIEW_ALL_ROLES`), chưa đọc từ pack.
+- Thread chat (`session_id`) và checkpointer chỉ ở trong bộ nhớ một tiến trình: mất khi khởi động lại, chưa dùng chung giữa nhiều worker, chưa có hết hạn.
 - Hiệu trưởng theo cơ sở: code giả định một hiệu trưởng cấp trường duyệt mọi cơ sở (xem Việc chưa chốt).
 
 ## Việc chưa chốt
