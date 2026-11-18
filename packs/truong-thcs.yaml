@@ -1,0 +1,69 @@
+# Pack mặc định: Trường THCS, theo Quy trình v2 (docs/pack-schema.md).
+#
+# Quy trình v2 là ý kiến của một thành viên nhóm, đã được nhóm xác nhận nhưng CHƯA kiểm chứng với trường.
+# Chỗ ghi "chờ phỏng vấn" là giá trị mẫu, sẽ chốt sau khi phỏng vấn (T-007/T-008, docs/interview-guide.md).
+# Đổi quy chế = sửa file này (hoặc dùng pack khác qua PACK_PATH), không sửa code lõi.
+pack_id: truong_thcs
+version: 1
+name: "Trường THCS (mẫu)"
+locale: vi-VN
+
+roles:                       # vai trò hệ thống -> tên hiển thị (chuỗi tự do, không enum)
+  teacher: "Giáo viên"
+  dept_head: "Tổ trưởng chuyên môn"
+  bgh: "Thành viên Ban Giám hiệu"
+  principal: "Hiệu trưởng"
+  admin: "Điều phối viên"
+
+leave_types:
+  - code: annual
+    name: "Nghỉ phép năm"
+    yearly_quota_days: 12
+    needs_attachment: false
+  - code: sick
+    name: "Nghỉ ốm"
+    yearly_quota_days: 30
+    needs_attachment: true
+  - code: personal
+    name: "Nghỉ việc riêng"
+    yearly_quota_days: 3
+    needs_attachment: false
+
+approval:                    # MỘT bước duyệt, định tuyến theo cơ sở của người tạo đơn
+  approver_role: principal   # duyệt đơn của mọi cơ sở trong trường
+  allow_delegation: true     # hiệu trưởng được ủy quyền (theo cơ sở, theo khoảng ngày, thu hồi được)
+  delegate_role: bgh         # vai trò được ủy quyền; đơn của chính vai trò này chỉ hiệu trưởng duyệt
+  route_by: campus           # chỉ hỗ trợ campus; không định tuyến theo số ngày hay loại nghỉ
+  principal_scope: tenant    # chờ phỏng vấn (PRD #9): hiện giả định một hiệu trưởng cấp trường
+  requester_roles: [teacher, dept_head, bgh]       # hiệu trưởng xin nghỉ ngoài hệ thống
+  coordinator_roles: [dept_head, principal, bgh]   # bố trí người thay, xử lý xin miễn, xếp dạy bù (tổ trưởng không duyệt)
+  substitute_roles: [teacher, dept_head]           # ai được bố trí dạy thay
+  urgent:                    # nghỉ đột xuất chỉ là cờ ưu tiên, KHÔNG đổi luồng
+    notify_priority: high    # dành cho thông báo in-app (chưa làm)
+
+substitute:                  # gợi ý người thay; hệ thống chỉ gợi ý, không tự phân công
+  top_n: 3
+  hard_constraints:          # lọc TRƯỚC: vi phạm là loại, 0% cho phép
+    - no_timetable_conflict
+    - max_periods_per_day: 5    # chờ phỏng vấn (giá trị mẫu)
+    - max_periods_per_week: 18  # chờ phỏng vấn (giá trị mẫu)
+    # - require_same_subject    # chờ phỏng vấn: có coi "đúng chuyên môn" là điều kiện cứng không (hiện là xếp hạng)
+  soft_preferences:          # chỉ để xếp hạng SAU khi lọc; danh sách tạm, chưa có trọng số (tiêu chí bổ sung sau)
+    - same_department
+    - same_subject
+    - balance_workload
+  warn_on_exam: true         # cảnh báo nếu rơi tiết hoặc tuần kiểm tra
+  response_timeout_hours: 24 # chờ phỏng vấn: nhắc người thay chưa báo kết quả (người thay không từ chối tùy ý)
+  max_exemption_requests: 1  # chờ phỏng vấn (PRD #10): số lần xin miễn tối đa mỗi ca; sau đó chỉ còn đổi người hoặc dạy bù
+
+holidays:                    # dùng khi đếm ngày làm việc
+  source: data/holidays_2026.csv   # file do T-022 bổ sung; loader chưa kiểm tra file tồn tại
+
+policy_corpus:               # văn bản đưa vào RAG
+  - doc_id: blld_2019
+    title: "Bộ luật Lao động 2019"
+    path: data/policies/blld_2019.md   # file do việc corpus bổ sung; loader chưa kiểm tra file tồn tại
+    effective_from: "2021-01-01"
+
+notifications:
+  channel: in_app            # không email, không Zalo

@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     cors_origins: str = "http://localhost:3000"
 
+    # Domain pack (YAML cấu hình miền: quy trình duyệt, ràng buộc dạy thay...). Đường dẫn tương đối tính từ thư mục
+    # gốc của repo; đổi pack bằng PACK_PATH, không sửa code (XD-01).
+    pack_path: str = "packs/truong-thcs.yaml"
+
     # LLM — cascade router: mỗi task type một model (bài học cost-management:
     # không đốt model mạnh cho việc classify). Judge PHẢI khác model generator
     # để tránh self-preference bias (bài học team 002 — eval judge riêng).

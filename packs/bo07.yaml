@@ -1,0 +1,39 @@
+# Pack doanh nghiệp tối thiểu (nghiệm thu BO-07 gốc, US-008): chỉ là một file cấu hình khác, không có code riêng.
+# Chứng minh XD-01: đổi PACK_PATH=packs/bo07.yaml là đổi vai trò, loại nghỉ và người duyệt mà không sửa code lõi.
+#
+# Khác pack Trường (docs/pack-schema.md "Pack doanh nghiệp"): bỏ khối `substitute` và các khóa bố trí người thay;
+# chỉ giữ leave_types, approval (approver_role, delegate_role, route_by), holidays, policy_corpus.
+# Duyệt MỘT bước theo Quy trình v2 (quản lý duyệt); không còn "quản lý duyệt 2 cấp" của BO-07 gốc.
+pack_id: bo07
+version: 1
+name: "Doanh nghiệp (BO-07, tối thiểu)"
+locale: vi-VN
+
+roles:
+  employee: "Nhân viên"
+  manager: "Quản lý"
+  deputy: "Phó phòng"
+  admin: "Quản trị"
+
+leave_types:
+  - code: annual
+    name: "Nghỉ phép năm"
+    yearly_quota_days: 12
+    needs_attachment: false
+  - code: sick
+    name: "Nghỉ ốm"
+    yearly_quota_days: 30
+    needs_attachment: true
+
+approval:
+  approver_role: manager     # duyệt đơn của mọi chi nhánh (route_by chỉ hỗ trợ campus, hiểu là chi nhánh/cơ sở)
+  allow_delegation: true
+  delegate_role: deputy      # được quản lý ủy quyền duyệt theo chi nhánh
+  route_by: campus
+  requester_roles: [employee, deputy]   # quản lý xin nghỉ ngoài hệ thống
+
+holidays:
+  source: data/holidays_2026.csv   # file do T-022 bổ sung; loader chưa kiểm tra file tồn tại
+
+notifications:
+  channel: in_app

@@ -9,7 +9,7 @@ Một lõi dùng chung, mỗi miền là một file YAML. Đổi quy chế khôn
 ## Cấu trúc
 
 ```yaml
-# packs/truong_thcs.yaml  (ví dụ, giá trị là dữ liệu mẫu)
+# packs/truong-thcs.yaml  (ví dụ, giá trị là dữ liệu mẫu; file thật nằm trong repo)
 pack_id: truong_thcs
 version: 1
 name: "Trường THCS (mẫu)"
@@ -79,6 +79,16 @@ notifications:
 - **Đánh số phiên bản.** Mỗi lần đổi tăng `version`; `AuditLog` ghi `pack_version` đang dùng.
 - **Pack doanh nghiệp:** bỏ khối `substitute` và các khóa bố trí người thay (`coordinator_roles`, `substitute_roles`); chỉ giữ `leave_types`, `approval` (`approver_role`, `delegate_role`, `route_by`), `holidays`, `policy_corpus`.
 
+## Pack Loader (`src/packs/`)
+- `load_pack(path)` đọc YAML bằng `yaml.safe_load`, kiểm tra bằng model Pydantic v2 (`strict`, `extra="forbid"`: sai kiểu hoặc gõ sai tên khóa là lỗi, không tự ép kiểu hay bỏ qua), rồi trả `Pack` bất biến. Lỗi ném `PackError` nêu file và đường dẫn khóa, ví dụ `substitute.hard_constraints.max_periods_per_day: phải >= 1 (nhận -3)`.
+- **Bất biến nông:** `Pack` là `frozen` (không gán lại trường được) nhưng `dict`/`list` bên trong vẫn sửa được tại chỗ; không sửa pack sau khi nạp (đối tượng từ `get_pack()` dùng chung). Đổi cấu hình thì sửa YAML rồi `reload_pack()`.
+- **An toàn `PACK_PATH`:** biến này do bên deploy kiểm soát, không phải input của người dùng cuối. Ở production chỉ trỏ tới file trong `packs/`, không trỏ ra ngoài (loader dùng `yaml.safe_load` nên không thực thi mã; thông báo lỗi có thể in lại giá trị sai nên không nên trỏ vào file nhạy cảm).
+- `get_pack()` trả pack đang dùng, nạp một lần rồi cache; chọn file bằng biến môi trường `PACK_PATH` (mặc định `packs/truong-thcs.yaml`, đường dẫn tương đối tính từ thư mục gốc repo). `reload_pack()` bỏ cache.
+- Pack có sẵn: `packs/truong-thcs.yaml` (Trường THCS) và `packs/bo07.yaml` (doanh nghiệp tối thiểu, duyệt một bước, không có khối `substitute`).
+- Kiểm tra chéo khi nạp: mọi vai trò được nhắc phải có trong `roles`; `approver_role` không nằm trong `requester_roles`; `delegate_role` khác `approver_role` và bắt buộc khi `allow_delegation`; có khối `substitute` thì phải có `coordinator_roles` và `substitute_roles`, không có thì hai khóa này phải trống; `max_periods_per_day` không lớn hơn `max_periods_per_week`.
+- Tham số thêm, đều có mặc định và đang **chờ phỏng vấn**: `approval.principal_scope` (chỉ `tenant`, PRD #9), `substitute.max_exemption_requests` (mặc định 1; bỏ trống = không giới hạn, PRD #10), `substitute.hard_constraints.require_same_subject` (mặc định false). `max_periods_per_day`, `max_periods_per_week` và `response_timeout_hours` vẫn là giá trị mẫu.
+- Chưa nối vào engine duyệt và router: code đang đọc `DEFAULT_PACK` trong `src/core/approval_config.py`. Khi nối, `from_pack(get_pack().model_dump())` cho đúng cấu hình của pack Trường; pack doanh nghiệp (không có `coordinator_roles`) cần `from_pack` chấp nhận danh sách trống.
+
 ## Khóa của khối `approval` (code đọc)
 | Khóa | Kiểu | Mặc định | Ý nghĩa |
 |---|---|---|---|
@@ -101,6 +111,6 @@ Bộ đọc cấu hình **từ chối** (ném lỗi nêu rõ lý do) ba khóa c�
 Các khóa `approval.urgent.enabled`, `same_day_cutoff` và `skip_levels` của bản cũ **không bị từ chối nhưng không còn được đọc**: nghỉ đột xuất chỉ là cờ `urgent` trên đơn, không đổi luồng (bộ đọc hiện bỏ qua cả khối `urgent`).
 
 ## Việc chưa chốt
-- Tên và đường dẫn thư mục `packs/`, `data/` (đề xuất như trên).
+- Thư mục `packs/` đã có (`truong-thcs.yaml`, `bo07.yaml`). Thư mục `data/` (ngày lễ, văn bản chính sách) chưa có file; Pack Loader chưa kiểm tra file đó tồn tại.
 - `max_periods_per_day` và `max_periods_per_week` là giá trị mẫu, cần lấy từ phỏng vấn.
 - Quy trình v2 chưa kiểm chứng với trường: tên vai trò, một bước duyệt, ủy quyền theo cơ sở. Hiệu trưởng cấp trường hay theo cơ sở chưa chốt (khối `approval` hiện giả định cấp trường).
