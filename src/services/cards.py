@@ -952,7 +952,7 @@ def build_case_cards(inp: CaseCardInput) -> list[Card]:
     observer_roles = {*rules.deciding_roles(cfg), *rules.coordinator_roles(cfg), *case_svc.EXTRA_VIEW_ALL_ROLES}
     if v.role in observer_roles:
         cards.append(_pending_approval(inp))
-        if c.state in POST_APPROVAL_STATES and inp.periods:
+        if c.state in POST_APPROVAL_STATES and inp.periods and rules.coordinator_roles(cfg):  # pack không có luồng bố trí (vd bo07): không có thẻ tiết
             statuses = {p.status for p, _ in inp.periods}
             if statuses & {pf.OPEN, pf.ASSIGNED, pf.DONE} or c.state == COMPLETED:
                 cards.append(_period_plan(inp))

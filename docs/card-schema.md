@@ -48,6 +48,8 @@ Khi tài liệu này khác code thì **code thắng**. Quy trình v2 là ý ki�
 
 Một người có thể có nhiều thẻ trong một luồng: tổ trưởng điều phối thấy `pending_approval` (khóa) + `period_plan` + `replan` + `makeup_pending` khi tiết ở các trạng thái đó; tổ trưởng cũng là người thay của một tiết thì thấy thêm `assigned_to_me`. Người xin nghỉ **chỉ** có `own_request` (kể cả khi họ là tổ trưởng: không tự điều phối đơn của mình).
 
+Pack không có luồng bố trí người thay (không có `approval.coordinator_roles`, vd `packs/bo07.yaml`) thì **không có** thẻ `period_plan`, `replan`, `makeup_pending`; người duyệt chỉ thấy `pending_approval`.
+
 Phạm vi xem **giống `GET /cases/{id}`** (tenant + vai trò): ca ngoài phạm vi là `404`. Đơn nháp và đơn bị hủy khi chưa từng gửi chỉ người tạo thấy. Người thay đã bị `released` hết mọi tiết thì mất luồng.
 
 ## 3. Khối (`blocks[]`)
