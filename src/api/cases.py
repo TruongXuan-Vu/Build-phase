@@ -19,7 +19,7 @@ from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user, require_roles
 from src.core.versioning import parse_if_match
 from src.db.base import get_session
-from src.db.models import ApprovalStep, AuditLog, Case, SubstituteProposal
+from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, SubstituteProposal
 from src.services import cases as svc
 from src.services import substitutes
 
@@ -59,21 +59,37 @@ class DecisionBody(BaseModel):
     version: int = Field(ge=1)
 
 
+class AssignmentItem(BaseModel):
+    """Một tiết trong yêu cầu bố trí: có `teacher_id` thì bố trí người thay, không có thì xếp dạy bù."""
+
+    period_id: str = Field(min_length=1, max_length=64)
+    teacher_id: str | None = Field(default=None, min_length=1, max_length=64)
+    makeup_date: date | None = None  # chỉ khi xếp dạy bù
+    note: str | None = Field(default=None, max_length=2000)
+
+
 class AssignBody(BaseModel):
-    teacher_id: str = Field(min_length=1, max_length=64)
+    """Bố trí theo tiết (`assignments`) hoặc dạng cũ (`teacher_id` = một người cho mọi tiết đang open)."""
+
     version: int = Field(ge=1)
+    teacher_id: str | None = Field(default=None, min_length=1, max_length=64)
+    assignments: list[AssignmentItem] | None = Field(default=None, max_length=500)
 
 
-class ExemptionBody(BaseModel):
+class PeriodsBody(BaseModel):
+    version: int = Field(ge=1)
+    period_ids: list[str] | None = Field(default=None, max_length=500)  # bỏ trống = mọi tiết hợp lệ của người gọi
+
+
+class ExemptionBody(PeriodsBody):
     reason: str = Field(min_length=1, max_length=2000)
-    version: int = Field(ge=1)
 
 
-class ResolveExemptionBody(BaseModel):
+class ResolveExemptionBody(PeriodsBody):
     option: str  # keep | replace | makeup (kiểm tra ở service)
     teacher_id: str | None = Field(default=None, max_length=64)  # bắt buộc khi option = replace
     note: str | None = Field(default=None, max_length=2000)
-    version: int = Field(ge=1)
+    makeup_date: date | None = None  # tùy chọn khi option = makeup
 
 
 class MakeupBody(BaseModel):
@@ -85,6 +101,7 @@ class MakeupBody(BaseModel):
 class SubstituteOut(BaseModel):
     id: str
     case_id: str
+    case_period_id: str | None  # tiết được bố trí (trống ở dữ liệu cũ)
     teacher_id: str
     rank: int
     reason: str | None
@@ -92,6 +109,23 @@ class SubstituteOut(BaseModel):
     status: str  # assigned | exemption_requested | done | released
     exemption_reason: str | None
     created_at: datetime
+
+
+class PeriodOut(BaseModel):
+    """Một tiết của ca. `teacher_id` là người thay hiện tại (đang dạy hoặc đã báo xong), trống nếu chưa bố trí hoặc dạy bù."""
+
+    id: str
+    case_id: str
+    date: date
+    slot_id: str | None
+    class_id: str | None
+    subject: str | None
+    period: int | None
+    status: str  # open | assigned | exemption_requested | makeup | done
+    makeup_date: date | None
+    teacher_id: str | None
+    proposal_id: str | None
+    exemption_reason: str | None
 
 
 class StepOut(BaseModel):
@@ -121,6 +155,7 @@ class CaseOut(BaseModel):
 class CaseDetail(CaseOut):
     approval_steps: list[StepOut]
     substitutes: list[SubstituteOut] = []
+    periods: list[PeriodOut] = []
     # Chưa có: impact (tính hệ quả TKB/kiểm tra) và citations (RAG); trả null / rỗng để khớp hình dạng contract
     impact: dict[str, Any] | None = None
     citations: list[Any] = []
@@ -161,6 +196,7 @@ def _substitute(p: SubstituteProposal) -> SubstituteOut:
     return SubstituteOut(
         id=p.id,
         case_id=p.case_id,
+        case_period_id=p.case_period_id,
         teacher_id=p.teacher_id,
         rank=p.rank,
         reason=p.reason,
@@ -171,11 +207,29 @@ def _substitute(p: SubstituteProposal) -> SubstituteOut:
     )
 
 
+def _period(p: CasePeriod, prop: SubstituteProposal | None) -> PeriodOut:
+    return PeriodOut(
+        id=p.id,
+        case_id=p.case_id,
+        date=p.date,
+        slot_id=p.slot_id,
+        class_id=p.class_id,
+        subject=p.subject,
+        period=p.period,
+        status=p.status,
+        makeup_date=p.makeup_date,
+        teacher_id=prop.teacher_id if prop else None,
+        proposal_id=prop.id if prop else None,
+        exemption_reason=prop.exemption_reason if prop and p.status == "exemption_requested" else None,
+    )
+
+
 def _detail(session: Session, case: Case) -> CaseDetail:
     return CaseDetail(
         **_out(case).model_dump(),
         approval_steps=[_step(s) for s in svc.list_steps(session, case)],
         substitutes=[_substitute(p) for p in substitutes.list_proposals(session, case)],
+        periods=[_period(p, prop) for p, prop in svc.period_views(session, case)],
     )
 
 
@@ -219,6 +273,17 @@ def case_audit(
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[AuditOut]:
     return [_audit(a) for a in svc.audit_trail(session, user, case_id, config)]
+
+
+@router.get("/{case_id}/periods", response_model=list[PeriodOut])
+def case_periods(
+    case_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> list[PeriodOut]:
+    """Các tiết của ca (sinh khi duyệt) kèm trạng thái, người thay hiện tại và ngày dạy bù. Ai xem được ca thì xem được."""
+    return [_period(p, prop) for p, prop in svc.list_period_views(session, user, case_id, config)]
 
 
 @router.get("/{case_id}/substitutes", response_model=list[SubstituteOut])
@@ -322,9 +387,20 @@ def assign_substitute(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Bố trí người dạy thay: tổ trưởng cùng tổ, hiệu trưởng, hoặc BGH được ủy quyền cho cơ sở. Ca sang substitute_assigned."""
+    """Bố trí theo từng tiết: tổ trưởng cùng tổ, hiệu trưởng, hoặc BGH được ủy quyền cho cơ sở.
+
+    `assignments` bố trí (hoặc xếp dạy bù) từng tiết đang open, bố trí một phần được. Dạng cũ `teacher_id` áp cho mọi
+    tiết đang open. Trạng thái ca được tổng hợp từ các tiết."""
+    items = (
+        None
+        if body.assignments is None
+        else [
+            svc.Assignment(a.period_id, a.teacher_id, a.makeup_date, (a.note or "").strip() or None)
+            for a in body.assignments
+        ]
+    )
     case = svc.assign_substitute(
-        session, user, case_id, teacher_id=body.teacher_id, version=body.version, config=config
+        session, user, case_id, version=body.version, teacher_id=body.teacher_id, assignments=items, config=config
     )
     session.commit()
     return _detail(session, case)
@@ -333,14 +409,15 @@ def assign_substitute(
 @router.post("/{case_id}/report-done", response_model=CaseDetail)
 def report_done(
     case_id: str,
-    body: VersionBody,
+    body: PeriodsBody,
     user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Người thay báo hoàn thành (substitute_assigned), hoặc người điều phối xác nhận đã dạy bù (makeup_pending).
-    Ai được làm tùy trạng thái nên do engine kiểm tra, không khai báo ở route."""
-    case = svc.report_done(session, user, case_id, version=body.version, config=config)
+    """Người thay báo hoàn thành các tiết được bố trí cho mình, hoặc người điều phối xác nhận các tiết đã dạy bù.
+    `period_ids` bỏ trống = mọi tiết hợp lệ của người gọi. Ai được làm tùy trạng thái từng tiết nên do engine kiểm tra,
+    không khai báo ở route."""
+    case = svc.report_done(session, user, case_id, version=body.version, period_ids=body.period_ids, config=config)
     session.commit()
     return _detail(session, case)
 
@@ -353,8 +430,11 @@ def request_exemption(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Người được bố trí gửi lý do chính đáng để xin miễn/đổi. Người thay không được từ chối tùy ý."""
-    case = svc.request_exemption(session, user, case_id, reason=body.reason, version=body.version, config=config)
+    """Người được bố trí gửi lý do chính đáng để xin miễn/đổi các tiết của mình (chỉ các tiết đó đổi trạng thái).
+    Người thay không được từ chối tùy ý."""
+    case = svc.request_exemption(
+        session, user, case_id, reason=body.reason, version=body.version, period_ids=body.period_ids, config=config
+    )
     session.commit()
     return _detail(session, case)
 
@@ -367,7 +447,8 @@ def resolve_exemption(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Xử lý xin miễn: option keep (giữ phân công), replace (kèm teacher_id khác) hoặc makeup (xếp dạy bù)."""
+    """Xử lý xin miễn các tiết đang chờ: option keep (giữ phân công), replace (kèm teacher_id khác) hoặc makeup
+    (xếp dạy bù, `makeup_date` tùy chọn). `period_ids` bỏ trống = mọi tiết đang xin miễn."""
     case = svc.resolve_exemption(
         session,
         user,
@@ -376,6 +457,8 @@ def resolve_exemption(
         version=body.version,
         teacher_id=body.teacher_id,
         note=body.note,
+        makeup_date=body.makeup_date,
+        period_ids=body.period_ids,
         config=config,
     )
     session.commit()
@@ -390,7 +473,7 @@ def schedule_makeup(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Không tìm được người thay: chuyển ca sang makeup_pending (chờ dạy bù)."""
+    """Không tìm được người thay: chuyển mọi tiết đang open sang dạy bù."""
     case = svc.schedule_makeup(
         session, user, case_id, version=body.version, note=body.note, makeup_date=body.makeup_date, config=config
     )

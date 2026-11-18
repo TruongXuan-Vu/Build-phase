@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -117,10 +120,65 @@ class ApprovalStep(Base):
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
-class SubstituteProposal(Base):
-    """Một lần bố trí người dạy thay cho một ca (ontology §1).
+class TimetableSlot(Base):
+    """Một tiết trong thời khóa biểu của giáo viên (ontology: TimetableSlot).
 
-    `teacher_id` là id của User được bố trí. `rank` là thứ tự bố trí trong ca; `reason` và `violations`
+    Mỗi dòng là một tiết cố định hằng tuần: giáo viên `teacher_id` dạy lớp `class_id` môn `subject` vào thứ `weekday`
+    (1 = thứ Hai ... 6 = thứ Bảy), tiết số `period` (1, 2, 3...), phòng `room` (nếu có). Dữ liệu thật do T-025 nạp
+    (định dạng ở docs/api-contract.md); seed mẫu cho dev ở scripts/seed_dev_users.py.
+    """
+
+    __tablename__ = "timetable_slots"
+    __table_args__ = (
+        CheckConstraint("weekday BETWEEN 1 AND 6", name="ck_timetable_slots_weekday"),
+        CheckConstraint("period >= 1", name="ck_timetable_slots_period"),
+        Index("ix_timetable_slots_teacher_weekday_period", "teacher_id", "weekday", "period"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    teacher_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
+    class_id: Mapped[str] = mapped_column(String(32))
+    subject: Mapped[str] = mapped_column(String(64))
+    weekday: Mapped[int] = mapped_column(Integer)
+    period: Mapped[int] = mapped_column(Integer)
+    room: Mapped[str | None] = mapped_column(String(32))
+
+
+class CasePeriod(Base):
+    """Một tiết của ca cần được dạy thay hoặc dạy bù (bố trí theo từng tiết).
+
+    Sinh khi ca được duyệt: thời khóa biểu của người nghỉ x các ngày trong [date_from, date_to] khớp thứ. Người nghỉ
+    không có thời khóa biểu (hoặc không có tiết nào rơi vào khoảng nghỉ) thì có MỘT tiết đại diện cả ca
+    (`slot_id`, `period`, `class_id`, `subject` để trống). `status` do src/core/period_fsm.py quyết định:
+    open -> assigned | makeup; assigned -> done | exemption_requested; exemption_requested -> assigned | makeup;
+    makeup -> done. Trạng thái của ca được tổng hợp từ các tiết (derive_case_state).
+    """
+
+    __tablename__ = "case_periods"
+    __table_args__ = (
+        UniqueConstraint("case_id", "date", "slot_id", name="uq_case_periods_case_date_slot"),
+        Index("ix_case_periods_date_period", "date", "period"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    case_id: Mapped[str] = mapped_column(String(64), ForeignKey("cases.id"), index=True)
+    date: Mapped[dt.date] = mapped_column(Date)  # `dt.date` vì tên trường `date` che kiểu `date` trong thân lớp
+    slot_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("timetable_slots.id"))
+    class_id: Mapped[str | None] = mapped_column(String(32))
+    subject: Mapped[str | None] = mapped_column(String(64))
+    period: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(24), default="open")
+    makeup_date: Mapped[dt.date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class SubstituteProposal(Base):
+    """Một lần bố trí người dạy thay cho một tiết của ca (ontology §1).
+
+    `teacher_id` là id của User được bố trí. `case_period_id` là tiết được bố trí (trống ở dữ liệu cũ, từ trước khi
+    bố trí theo tiết). `rank` là thứ tự bố trí trong tiết; `reason` và `violations`
     dành cho thuật toán xếp hạng (chưa có), người bố trí chốt tay thì để trống.
     `status` (Quy trình v2, người thay không được từ chối tùy ý):
     assigned -> done (báo hoàn thành) | exemption_requested (xin miễn/đổi, kèm `exemption_reason`);
@@ -128,12 +186,13 @@ class SubstituteProposal(Base):
     """
 
     __tablename__ = "substitute_proposals"
-    # Mỗi ca chỉ có một bản ghi cho mỗi `rank`: chặn hai người ghi đồng thời cùng tính ra một rank (max + 1)
-    __table_args__ = (UniqueConstraint("case_id", "rank", name="uq_substitute_proposals_case_rank"),)
+    # Mỗi tiết chỉ có một bản ghi cho mỗi `rank`: chặn hai người ghi đồng thời cùng tính ra một rank (max + 1)
+    __table_args__ = (UniqueConstraint("case_period_id", "rank", name="uq_substitute_proposals_period_rank"),)
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(64), index=True)
     case_id: Mapped[str] = mapped_column(String(64), ForeignKey("cases.id"), index=True)
+    case_period_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("case_periods.id"), index=True)
     teacher_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), index=True)
     rank: Mapped[int] = mapped_column(Integer)
     reason: Mapped[str | None] = mapped_column(Text)

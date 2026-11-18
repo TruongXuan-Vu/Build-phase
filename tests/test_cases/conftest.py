@@ -12,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 from src.core import clock
 from src.core.security import create_access_token, hash_password
 from src.db.base import Base, get_session
-from src.db.models import Campus, Delegation, User
+from src.db.models import Campus, Delegation, TimetableSlot, User
 
 _HASH = hash_password("mat-khau-test")
 
@@ -125,6 +125,29 @@ def grant(engine):
 
 
 @pytest.fixture
+def timetable(engine):
+    """Thêm tiết vào thời khóa biểu: timetable([(teacher_id, class_id, subject, weekday, period), ...]) (tenant t1)."""
+
+    def _add(rows):
+        with Session(engine) as s:
+            s.add_all(
+                TimetableSlot(
+                    id=f"slot-{teacher}-{weekday}-{period}-{class_id}",
+                    tenant_id="t1",
+                    teacher_id=teacher,
+                    class_id=class_id,
+                    subject=subject,
+                    weekday=weekday,
+                    period=period,
+                )
+                for teacher, class_id, subject, weekday, period in rows
+            )
+            s.commit()
+
+    return _add
+
+
+@pytest.fixture
 def new_case(client, auth):
     """Tạo một draft qua API, trả về JSON của ca."""
 
@@ -169,14 +192,24 @@ class Flow:
     async def assign(self, case, teacher="u-teacher2", who="u-head", expect=200, version=None):
         return await self._post(case, "/assignment", who, {"teacher_id": teacher}, expect, version)
 
-    async def done(self, case, who, expect=200, version=None):
-        return await self._post(case, "/report-done", who, {}, expect, version)
+    async def assign_periods(self, case, assignments, who="u-head", expect=200, version=None):
+        """Bố trí theo tiết: assignments = [{period_id, teacher_id} | {period_id, makeup_date?, note?}]."""
+        return await self._post(case, "/assignment", who, {"assignments": assignments}, expect, version)
 
-    async def exempt(self, case, who, reason="Có việc gia đình đột xuất", expect=200, version=None):
-        return await self._post(case, "/exemption", who, {"reason": reason}, expect, version)
+    async def done(self, case, who, expect=200, version=None, period_ids=None):
+        body = {} if period_ids is None else {"period_ids": period_ids}
+        return await self._post(case, "/report-done", who, body, expect, version)
 
-    async def resolve(self, case, who, option, teacher=None, note=None, expect=200, version=None):
-        body = {"option": option, "teacher_id": teacher, "note": note}
+    async def exempt(self, case, who, reason="Có việc gia đình đột xuất", expect=200, version=None, period_ids=None):
+        body = {"reason": reason, **({} if period_ids is None else {"period_ids": period_ids})}
+        return await self._post(case, "/exemption", who, body, expect, version)
+
+    async def resolve(
+        self, case, who, option, teacher=None, note=None, expect=200, version=None, period_ids=None, makeup_date=None
+    ):
+        body = {"option": option, "teacher_id": teacher, "note": note, "makeup_date": makeup_date}
+        if period_ids is not None:
+            body["period_ids"] = period_ids
         return await self._post(case, "/exemption/resolve", who, body, expect, version)
 
     async def makeup(self, case, who="u-head", note=None, expect=200, version=None):

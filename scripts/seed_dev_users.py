@@ -24,7 +24,7 @@ from src.config import get_settings  # noqa: E402
 from src.core import clock  # noqa: E402
 from src.core.security import hash_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
-from src.db.models import Campus, Delegation, User  # noqa: E402
+from src.db.models import Campus, Delegation, TimetableSlot, User  # noqa: E402
 
 DEV_TENANT_ID = "demo-school"
 DEV_PASSWORD = "dev-only-password"  # dữ liệu dev, ai cũng đọc được trong repo
@@ -47,6 +47,22 @@ DEV_USERS = [
 ]
 
 DEV_DELEGATION_ID = "dlg-dev-bgh-a"
+
+# Thời khóa biểu MẪU cho dev (bảng timetable_slots): (user_id, class_id, subject, weekday 1=T2..6=T7, period, room).
+# Dữ liệu thật do T-025 nạp sau. Thiết kế để thử bố trí theo tiết: u-teacher (Toán, nghỉ) dạy T2 tiết 1 và 3, T4 tiết 2,
+# T6 tiết 4; u-teacher2 bận T2 tiết 1 (trùng lịch, thử bố trí sẽ bị chặn) nhưng rảnh các tiết còn lại; u-teacher-van
+# (Văn) rảnh cả bốn tiết trên.
+DEV_TIMETABLE = [
+    ("u-teacher", "6A", "Toán", 1, 1, "P101"),
+    ("u-teacher", "7A", "Toán", 1, 3, "P203"),
+    ("u-teacher", "6A", "Toán", 3, 2, "P101"),
+    ("u-teacher", "7A", "Toán", 5, 4, "P203"),
+    ("u-teacher2", "8A", "Toán", 1, 1, "P305"),
+    ("u-teacher2", "8B", "Toán", 2, 2, "P306"),
+    ("u-teacher-van", "6A", "Văn", 1, 2, "P101"),
+    ("u-teacher-van", "7A", "Văn", 4, 1, "P203"),
+    ("u-teacher-b", "6C", "Toán", 1, 1, "B101"),
+]
 
 
 def seed_dev_users(session: Session, today: date | None = None) -> list[str]:
@@ -91,7 +107,31 @@ def seed_dev_users(session: Session, today: date | None = None) -> list[str]:
             )
         )
         session.flush()
+    seed_dev_timetable(session)
     return created
+
+
+def seed_dev_timetable(session: Session) -> int:
+    """Thêm thời khóa biểu mẫu chưa có; trả về số tiết vừa thêm. Chạy lặp lại an toàn. Không tự commit."""
+    added = 0
+    for user_id, class_id, subject, weekday, period, room in DEV_TIMETABLE:
+        slot_id = f"slot-{user_id}-{weekday}-{period}"
+        if session.get(TimetableSlot, slot_id) is None:
+            session.add(
+                TimetableSlot(
+                    id=slot_id,
+                    tenant_id=DEV_TENANT_ID,
+                    teacher_id=user_id,
+                    class_id=class_id,
+                    subject=subject,
+                    weekday=weekday,
+                    period=period,
+                    room=room,
+                )
+            )
+            added += 1
+    session.flush()
+    return added
 
 
 def main() -> int:
