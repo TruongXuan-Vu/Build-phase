@@ -12,13 +12,19 @@ của người khác hoặc không tồn tại đều trả 404 như nhau, clien
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from langgraph.types import Command
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from src.agents.graph import agent
+from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user
 from src.core.errors import NotFound
+from src.db.base import get_session
 from src.models.schemas import ChatRequest, ChatResponse
+from src.services import cards as card_svc
+from src.services import chat_stream
 from src.services.chat_threads import chat_threads
 
 logger = logging.getLogger("ai20k.api")
@@ -34,6 +40,14 @@ def _require_own_thread(session_id: str, user: CurrentUser) -> None:
     # Sai chủ và không tồn tại cho cùng một lỗi, để không lộ thread của người khác có tồn tại hay không
     if not chat_threads.owns(session_id, user.tenant_id, user.id):
         raise NotFound("Không tìm thấy phiên chat")
+
+
+def _session_for(request: ChatRequest, user: CurrentUser) -> str:
+    """Bỏ trống `session_id` thì server mở thread mới; có thì phải là thread của chính người gọi (nếu không 404)."""
+    if request.session_id is None:
+        return chat_threads.create(user.tenant_id, user.id)
+    _require_own_thread(request.session_id, user)
+    return request.session_id
 
 
 def _to_chat_response(result: dict, session_id: str) -> ChatResponse:
@@ -56,17 +70,45 @@ async def chat(request: ChatRequest, user: CurrentUser = Depends(get_current_use
     """Chat với AI agent. Nếu agent đang chờ human review, response chứa hướng dẫn resume.
 
     Bỏ trống `session_id` → server mở thread mới. Có `session_id` → phải là thread của chính người gọi, nếu không 404."""
-    if request.session_id is None:
-        session_id = chat_threads.create(user.tenant_id, user.id)
-    else:
-        _require_own_thread(request.session_id, user)
-        session_id = request.session_id
+    session_id = _session_for(request, user)
     try:
         result = await agent.ainvoke({"query": request.message}, config=_config(session_id))
         return _to_chat_response(result, session_id)
     except Exception as exc:
         logger.error("FAILED /chat — %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/chat/stream")
+async def chat_stream_endpoint(
+    request: ChatRequest,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> StreamingResponse:
+    """Như /chat nhưng trả `text/event-stream` (docs/card-schema.md mục 7): meta, status, card, rồi done | interrupt | error.
+
+    Lỗi trước khi stream bắt đầu (chưa đăng nhập, session_id không phải của mình, body sai) vẫn là HTTP 401/404/400 như /chat.
+    Lỗi giữa chừng là sự kiện `error` chung, không lộ chi tiết. Thẻ trong sự kiện `card` dựng từ DB cho đúng người gọi."""
+    session_id = _session_for(request, user)
+
+    def build_cards(refs: list[str]) -> list:
+        cards = []
+        for ref in refs:  # id do agent nêu có thể sai hoặc ngoài quyền: bỏ qua, không lộ
+            try:
+                cards.extend(card_svc.get_thread(session, user, ref, config).cards)
+            except NotFound:
+                continue
+        return cards
+
+    events = chat_stream.stream_events(
+        agent, {"query": request.message}, _config(session_id), session_id, build_cards
+    )
+    return StreamingResponse(
+        chat_stream.with_keepalive(chat_stream.encoded(events)),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+    )
 
 
 class ResumeRequest(BaseModel):

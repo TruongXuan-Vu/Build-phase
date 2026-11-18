@@ -69,6 +69,7 @@ def make_entry_node(max_iterations: int):
             "pending_action": None,
             "human_decisions": [],
             "response": "",
+            "card_refs": [],
         }
 
     return entry_node

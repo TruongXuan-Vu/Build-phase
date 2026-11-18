@@ -50,6 +50,8 @@ class AgentState(TypedDict, total=False):
 
     # Output
     response: str
+    # Id luồng (vd "case:<id>") agent muốn hiện thẻ; server dựng thẻ từ DB cho đúng người xem (docs/card-schema.md)
+    card_refs: list[str]
     refusal_reason: str
     error: str
     metadata: dict
