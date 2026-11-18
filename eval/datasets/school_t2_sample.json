@@ -1,0 +1,4994 @@
+{
+  "dataset_id": "school-t2-synthetic-v1",
+  "tenant_id": "tenant-demo-school",
+  "campus_id": "campus-demo-a",
+  "synthetic": true,
+  "week_start": "2026-11-23",
+  "week_end": "2026-11-27",
+  "subjects": [
+    "math",
+    "literature",
+    "english",
+    "science",
+    "civics",
+    "it"
+  ],
+  "teachers": [
+    {
+      "id": "teacher-math-01",
+      "display_name": "Giáo viên mẫu math 01",
+      "subjects": [
+        "math"
+      ],
+      "department_id": "department-math",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-math-02",
+      "display_name": "Giáo viên mẫu math 02",
+      "subjects": [
+        "math"
+      ],
+      "department_id": "department-math",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-math-03",
+      "display_name": "Giáo viên mẫu math 03",
+      "subjects": [
+        "math"
+      ],
+      "department_id": "department-math",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-math-04",
+      "display_name": "Giáo viên mẫu math 04",
+      "subjects": [
+        "math"
+      ],
+      "department_id": "department-math",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-math-05",
+      "display_name": "Giáo viên mẫu math 05",
+      "subjects": [
+        "math"
+      ],
+      "department_id": "department-math",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-literature-01",
+      "display_name": "Giáo viên mẫu literature 01",
+      "subjects": [
+        "literature"
+      ],
+      "department_id": "department-literature",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-literature-02",
+      "display_name": "Giáo viên mẫu literature 02",
+      "subjects": [
+        "literature"
+      ],
+      "department_id": "department-literature",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-literature-03",
+      "display_name": "Giáo viên mẫu literature 03",
+      "subjects": [
+        "literature"
+      ],
+      "department_id": "department-literature",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-literature-04",
+      "display_name": "Giáo viên mẫu literature 04",
+      "subjects": [
+        "literature"
+      ],
+      "department_id": "department-literature",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-literature-05",
+      "display_name": "Giáo viên mẫu literature 05",
+      "subjects": [
+        "literature"
+      ],
+      "department_id": "department-literature",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-english-01",
+      "display_name": "Giáo viên mẫu english 01",
+      "subjects": [
+        "english"
+      ],
+      "department_id": "department-english",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-english-02",
+      "display_name": "Giáo viên mẫu english 02",
+      "subjects": [
+        "english"
+      ],
+      "department_id": "department-english",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-english-03",
+      "display_name": "Giáo viên mẫu english 03",
+      "subjects": [
+        "english"
+      ],
+      "department_id": "department-english",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-english-04",
+      "display_name": "Giáo viên mẫu english 04",
+      "subjects": [
+        "english"
+      ],
+      "department_id": "department-english",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-english-05",
+      "display_name": "Giáo viên mẫu english 05",
+      "subjects": [
+        "english"
+      ],
+      "department_id": "department-english",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-science-01",
+      "display_name": "Giáo viên mẫu science 01",
+      "subjects": [
+        "science"
+      ],
+      "department_id": "department-science",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-science-02",
+      "display_name": "Giáo viên mẫu science 02",
+      "subjects": [
+        "science"
+      ],
+      "department_id": "department-science",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-science-03",
+      "display_name": "Giáo viên mẫu science 03",
+      "subjects": [
+        "science"
+      ],
+      "department_id": "department-science",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-science-04",
+      "display_name": "Giáo viên mẫu science 04",
+      "subjects": [
+        "science"
+      ],
+      "department_id": "department-science",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-science-05",
+      "display_name": "Giáo viên mẫu science 05",
+      "subjects": [
+        "science"
+      ],
+      "department_id": "department-science",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-civics-01",
+      "display_name": "Giáo viên mẫu civics 01",
+      "subjects": [
+        "civics"
+      ],
+      "department_id": "department-civics",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-civics-02",
+      "display_name": "Giáo viên mẫu civics 02",
+      "subjects": [
+        "civics"
+      ],
+      "department_id": "department-civics",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-civics-03",
+      "display_name": "Giáo viên mẫu civics 03",
+      "subjects": [
+        "civics"
+      ],
+      "department_id": "department-civics",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-civics-04",
+      "display_name": "Giáo viên mẫu civics 04",
+      "subjects": [
+        "civics"
+      ],
+      "department_id": "department-civics",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-civics-05",
+      "display_name": "Giáo viên mẫu civics 05",
+      "subjects": [
+        "civics"
+      ],
+      "department_id": "department-civics",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-it-01",
+      "display_name": "Giáo viên mẫu it 01",
+      "subjects": [
+        "it"
+      ],
+      "department_id": "department-it",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-it-02",
+      "display_name": "Giáo viên mẫu it 02",
+      "subjects": [
+        "it"
+      ],
+      "department_id": "department-it",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-it-03",
+      "display_name": "Giáo viên mẫu it 03",
+      "subjects": [
+        "it"
+      ],
+      "department_id": "department-it",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-it-04",
+      "display_name": "Giáo viên mẫu it 04",
+      "subjects": [
+        "it"
+      ],
+      "department_id": "department-it",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "teacher-it-05",
+      "display_name": "Giáo viên mẫu it 05",
+      "subjects": [
+        "it"
+      ],
+      "department_id": "department-it",
+      "campus_id": "campus-demo-a"
+    }
+  ],
+  "classes": [
+    {
+      "id": "class-6A",
+      "display_name": "Lớp 6A",
+      "grade": 6,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-6B",
+      "display_name": "Lớp 6B",
+      "grade": 6,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-6C",
+      "display_name": "Lớp 6C",
+      "grade": 6,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-6D",
+      "display_name": "Lớp 6D",
+      "grade": 6,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-6E",
+      "display_name": "Lớp 6E",
+      "grade": 6,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-7A",
+      "display_name": "Lớp 7A",
+      "grade": 7,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-7B",
+      "display_name": "Lớp 7B",
+      "grade": 7,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-7C",
+      "display_name": "Lớp 7C",
+      "grade": 7,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-7D",
+      "display_name": "Lớp 7D",
+      "grade": 7,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-7E",
+      "display_name": "Lớp 7E",
+      "grade": 7,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-8A",
+      "display_name": "Lớp 8A",
+      "grade": 8,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-8B",
+      "display_name": "Lớp 8B",
+      "grade": 8,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-8C",
+      "display_name": "Lớp 8C",
+      "grade": 8,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-8D",
+      "display_name": "Lớp 8D",
+      "grade": 8,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-8E",
+      "display_name": "Lớp 8E",
+      "grade": 8,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-9A",
+      "display_name": "Lớp 9A",
+      "grade": 9,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-9B",
+      "display_name": "Lớp 9B",
+      "grade": 9,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-9C",
+      "display_name": "Lớp 9C",
+      "grade": 9,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-9D",
+      "display_name": "Lớp 9D",
+      "grade": 9,
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "class-9E",
+      "display_name": "Lớp 9E",
+      "grade": 9,
+      "campus_id": "campus-demo-a"
+    }
+  ],
+  "timetable": [
+    {
+      "class_id": "class-6A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "monday",
+      "date": "2026-11-23",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "tuesday",
+      "date": "2026-11-24",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "wednesday",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "thursday",
+      "date": "2026-11-26",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 2,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-04",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-6E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-05",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-7E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-01",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-8E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9A",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "science",
+      "teacher_id": "teacher-science-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9B",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9C",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "it",
+      "teacher_id": "teacher-it-02",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9D",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "class_id": "class-9E",
+      "weekday": "friday",
+      "date": "2026-11-27",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-03",
+      "campus_id": "campus-demo-a"
+    }
+  ],
+  "exams": [
+    {
+      "id": "exam-01",
+      "class_id": "class-6A",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "math",
+      "teacher_id": "teacher-math-03",
+      "kind": "scheduled_exam",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "exam-02",
+      "class_id": "class-7B",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-05",
+      "kind": "scheduled_exam",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "exam-03",
+      "class_id": "class-8C",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "english",
+      "teacher_id": "teacher-english-02",
+      "kind": "scheduled_exam",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "exam-04",
+      "class_id": "class-9D",
+      "date": "2026-11-26",
+      "period": 1,
+      "subject": "science",
+      "teacher_id": "teacher-science-04",
+      "kind": "scheduled_exam",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "exam-05",
+      "class_id": "class-6E",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "civics",
+      "teacher_id": "teacher-civics-03",
+      "kind": "scheduled_exam",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "exam-06",
+      "class_id": "class-7A",
+      "date": "2026-11-25",
+      "period": 3,
+      "subject": "it",
+      "teacher_id": "teacher-it-03",
+      "kind": "scheduled_exam",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "exam-07",
+      "class_id": "class-8B",
+      "date": "2026-11-25",
+      "period": 4,
+      "subject": "math",
+      "teacher_id": "teacher-math-05",
+      "kind": "scheduled_exam",
+      "campus_id": "campus-demo-a"
+    },
+    {
+      "id": "exam-08",
+      "class_id": "class-9C",
+      "date": "2026-11-25",
+      "period": 5,
+      "subject": "literature",
+      "teacher_id": "teacher-literature-02",
+      "kind": "scheduled_exam",
+      "campus_id": "campus-demo-a"
+    }
+  ]
+}

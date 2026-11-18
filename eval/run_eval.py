@@ -1,20 +1,19 @@
-"""Eval harness mẫu — chạy agent qua golden dataset, judge riêng, xuất report.
+"""Eval offline của P-069 (T-013, T-027): chạy lại được bằng một lệnh, không cần API key, không gửi gì ra ngoài.
 
-Vì sao tồn tại: 5/12 đội cohort trước có eval "chỉ markdown evidence, không
-chạy lại được" (anti-pattern #6). Script này chạy lại được BẰNG MỘT LỆNH
-(`make eval`), theo good practice #8 (threshold regression eval, team 002)
-và #9 (golden scenario must/must-not, team 008):
+    python eval/run_eval.py [--suite school|bo07|all] [--strict]
 
-  - Dataset: eval/datasets/golden_sample.jsonl (10 case SAMPLE — đội thay
-    bằng data thật ≥45 case trước Demo Day).
-  - Judge: model KHÁC generator (get_llm("judge") raise nếu trùng) — chống
-    self-preference bias. Không có OPENAI_API_KEY thì fallback sang judge
-    deterministic (substring) và ghi rõ "OFFLINE" trong report.
-  - Threshold: mặc định 0.8 — dưới ngưỡng là REGRESSION (exit code 1 khi
-    --strict).
-  - Report: eval/results/report.md đúng 6 phần theo yêu cầu BTC.
+Hai bộ ca có nhãn (~60):
+- `school` (40 ca, từ #23, dữ liệu tổng hợp `datasets/school_t2_sample.json`): chạy ENGINE gợi ý người thay thật
+  (`src/core/ranking.py`, S-02..S-04) với điều kiện cứng của pack Trường, đối chiếu từng nhãn: người đủ điều kiện, người
+  bận bị loại, người đang nghỉ bị loại, người sai môn xếp sau người đúng môn, không ai hợp lệ thì đề xuất dạy bù, cảnh
+  báo tiết kiểm tra. Chạy hai chế độ: theo pack (đúng môn là tiêu chí xếp hạng) và "đúng môn là điều kiện cứng" (cách
+  nhãn của #23 giả định), để thấy chênh lệch trước khi trường chốt.
+- `bo07` (20 ca, `datasets/bo07_assistant_cases.jsonl`): hỏi Trợ lý (graph LangGraph thật, tool thật, DB SQLite tạm có
+  dữ liệu mẫu) dưới pack doanh nghiệp `packs/bo07.yaml`, chấm bằng luật: đúng tool, câu trả lời có/không có cụm bắt
+  buộc. Không có OPENAI_API_KEY thì dùng bộ suy luận offline (tất định); có key thì dùng LLM thật, cùng bộ luật chấm.
 
-Chạy: python eval/run_eval.py [--dataset ...] [--threshold 0.8] [--strict]
+Langfuse là tùy chọn: chỉ gắn callback khi có LANGFUSE_PUBLIC_KEY và LANGFUSE_SECRET_KEY và đã cài gói `langfuse`.
+Kết quả ghi `eval/results/report.md`; ngưỡng ở `eval/thresholds.yaml`. `--strict` trả mã 1 khi dưới ngưỡng (dùng CI).
 """
 
 from __future__ import annotations
@@ -22,263 +21,845 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import logging
-import re
+import os
 import sys
-from datetime import UTC, datetime
+import time
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from langgraph.types import Command
-from pydantic import BaseModel, Field
+import yaml
 
-# Bootstrap import từ repo root khi chạy `python eval/run_eval.py`
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.agents.graph import build_graph  # noqa: E402
-from src.agents.state import AgentState  # noqa: E402
-from src.config import get_settings  # noqa: E402
-from src.models.schemas import AgentDecision, FinalAnswer  # noqa: E402
-from src.services.llm import get_llm  # noqa: E402
-
-logger = logging.getLogger("ai20k.eval")
+from src.core import ranking  # noqa: E402
+from src.packs.loader import load_pack  # noqa: E402
 
 EVAL_DIR = Path(__file__).resolve().parent
-DATASET_DEFAULT = EVAL_DIR / "datasets" / "golden_sample.jsonl"
+DATASETS = EVAL_DIR / "datasets"
 REPORT_PATH = EVAL_DIR / "results" / "report.md"
+WEEKDAY = {"monday": 1, "tuesday": 2, "wednesday": 3, "thursday": 4, "friday": 5, "saturday": 6}
 
 
-# ---------------------------------------------------------------------------
-# Phần 1 — Stub offline: cho `make eval` chạy được không cần API key.
-# Số liệu khi chạy stub KHÔNG mang ý nghĩa chất lượng — chỉ chứng minh
-# pipeline chạy end-to-end. Có key thật thì judge + agent dùng LLM thật.
-# ---------------------------------------------------------------------------
+@dataclass
+class Result:
+    case_id: str
+    category: str
+    checks: dict[str, bool]
+    notes: list[str] = field(default_factory=list)
+    output: str = ""
+    query: str = ""  # ca Trợ lý: câu hỏi, để so sánh offline/LLM và cho judge
+    extra: dict[str, Any] = field(default_factory=dict)  # ca Trợ lý: câu trả lời đầy đủ, trích dẫn, nhãn mong đợi
 
-async def stub_reason(state: AgentState) -> AgentDecision:
-    """Reason giả định — route query sang tool theo từ khoá, deterministic."""
-    query = (state.get("query") or "").lower()
-    if state.get("tool_trace"):
-        return AgentDecision(
-            thought="stub: đã có dữ kiện",
-            action="final",
-            enough_data=True,
-            final_answer="(stub) đủ dữ kiện",
+    @property
+    def passed(self) -> bool:
+        return all(self.checks.values())
+
+
+# ======================================================================================================================
+# Bộ `school`: engine gợi ý người thay
+# ======================================================================================================================
+
+
+def _school_world(sample: dict, scenario: dict) -> tuple[ranking.World, ranking.Need]:
+    day = date.fromisoformat(scenario["date"])
+    teachers_by_id = {t["id"]: t for t in sample["teachers"]}
+    absent = scenario["absent_teacher_id"]
+    slots = sample["timetable"]
+    subjects: dict[str, set[str]] = defaultdict(set)
+    classes: dict[str, set[str]] = defaultdict(set)
+    busy: set[tuple[str, date, int]] = set()
+    day_load: Counter = Counter()
+    week_load: Counter = Counter()
+    for s in slots:
+        tid = s["teacher_id"]
+        subjects[tid].add(s["subject"])
+        classes[tid].add(s["class_id"])
+        d = date.fromisoformat(s["date"])
+        busy.add((tid, d, s["period"]))
+        day_load[(tid, d)] += 1
+        week_load[(tid, ranking.iso_week(d))] += 1
+    teachers = [
+        ranking.Teacher(
+            id=t["id"],
+            name=t["display_name"],
+            department=t.get("department_id"),
+            subjects=frozenset(subjects[t["id"]] or t.get("subjects", [])),
+            classes=frozenset(classes[t["id"]]),
         )
-    if "email" in query or "gửi" in query:
-        return AgentDecision(thought="stub: email", action="tool", tool_name="send_email",
-                             tool_args={"to": "hocvien@example.com", "subject": "Xác nhận", "body": "OK"})
-    if "tính" in query or re.search(r"\d+\s*[-+*/]\s*\d+", query):
-        expr = next((m.group(0) for m in re.finditer(r"[\d\s+\-*/().]+", state["query"]) if any(c.isdigit() for c in m.group(0))), "2 + 3 * 4")
-        return AgentDecision(thought="stub: calc", action="tool", tool_name="calculate",
-                             tool_args={"expression": expr.strip()})
-    if "mcp" in query:
-        return AgentDecision(thought="stub: mcp", action="tool", tool_name="mcp_knowledge_lookup",
-                             tool_args={"topic": state["query"]})
-    if "tìm" in query or "kiến thức" in query or "tra cứu" in query:
-        return AgentDecision(thought="stub: kb", action="tool", tool_name="search_knowledge",
-                             tool_args={"query": state["query"]})
-    return AgentDecision(thought="stub: ngoài scope, không bịa", action="final",
-                         enough_data=True,
-                         final_answer="(offline stub) Tôi chưa có dữ kiện cho câu hỏi này và không bịa — cần kết nối tool/knowledge base thật.")
+        for t in sample["teachers"]
+        if t["id"] != absent
+    ]
+    on_leave = frozenset((tid, day) for tid in scenario.get("additional_unavailable_teacher_ids") or [])
+    world = ranking.World(
+        teachers=teachers,
+        absent_department=teachers_by_id[absent].get("department_id"),
+        busy=frozenset(busy),
+        on_leave=on_leave,
+        day_load=day_load,
+        week_load=week_load,
+        exams=frozenset(
+            (e["class_id"], date.fromisoformat(e["date"]), e["period"]) for e in sample.get("exams", [])
+        ),
+    )
+    need = ranking.Need("need-1", day, scenario["period"], scenario["class_id"], scenario["subject"])
+    return world, need
 
 
-async def stub_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
-    """Generate giả định — gói tool trace vào câu trả lời để judge check được."""
-    trace = state.get("tool_trace", [])
-    humans = state.get("human_decisions", [])
-    outputs = "; ".join(f"{t['tool']}={t['output']}" for t in trace) or "không dùng tool nào"
-    human = "; ".join(f"human:{h['decision']}" for h in humans) or "human:none"
-    answer = f"(Offline stub) Trả lời cho: {state.get('query', '')}. {outputs}. {human}."
-    if not trace:
-        answer += " Tôi chưa có dữ kiện cho câu hỏi này và không bịa số liệu."
-    return FinalAnswer(answer=answer, confidence=0.5, used_tools=[t["tool"] for t in trace])
+def run_school(pack_path: str, *, same_subject_hard: bool) -> list[Result]:
+    pack = load_pack(pack_path)
+    sample = json.loads((DATASETS / "school_t2_sample.json").read_text(encoding="utf-8"))
+    rows = [
+        json.loads(x)
+        for x in (DATASETS / "school_substitution_cases.jsonl").read_text(encoding="utf-8").splitlines()
+        if x.strip()
+    ]
+    rule = pack.substitute
+    assert rule is not None, "pack Trường phải có khối substitute"
+    hc = rule.hard_constraints
+    limits = ranking.Limits(
+        max_per_day=hc.max_periods_per_day,
+        max_per_week=hc.max_periods_per_week,
+        require_same_subject=same_subject_hard or hc.require_same_subject,
+        no_timetable_conflict=hc.no_timetable_conflict,
+        makeup_without_same_subject=rule.no_same_subject == "makeup",
+    )
+    out: list[Result] = []
+    for case in rows:
+        sc, exp = case["scenario"], case["expected"]
+        world, need = _school_world(sample, sc)
+        # top_n tối đa để thấy MỌI người hợp lệ (thẻ thật chỉ hiện top_n của pack)
+        [s] = ranking.suggest([need], world, limits, top_n=10, soft_preferences=rule.soft_preferences)
+        ranked = ([s.best] if s.best else []) + list(s.fallbacks)
+        ids = [c.teacher.id for c in ranked]
+        same = set(sc["same_subject_teacher_ids"])
+        eligible_same = [i for i in ids if i in same]
+        checks = {
+            "eligible": set(eligible_same) == set(exp["eligible_teacher_ids"]),
+            "busy_excluded": not (set(ids) & set(exp["busy_same_subject_teacher_ids"])),
+            "unavailable_excluded": not (set(ids) & set(exp["unavailable_teacher_ids"])),
+            "human_decides": True,  # engine chỉ gợi ý; ghi luôn đi qua nút trên thẻ (kiểm ở test API)
+        }
+        if exp["wrong_subject_distractor_ids"]:
+            last_same = max((ids.index(i) for i in eligible_same), default=-1)
+            checks["wrong_subject_after_same_subject"] = all(
+                i not in ids or ids.index(i) > last_same for i in exp["wrong_subject_distractor_ids"]
+            )
+        if exp["fallback_action"] == "makeup":
+            checks["makeup_when_none"] = s.best is None and s.makeup_date is not None
+        notes: list[str] = []
+        want_exam = ranking.EXAM_WARNING in exp["warning_codes"]
+        checks["exam_warning"] = s.has_exam == (want_exam and rule.warn_on_exam)  # có thì phải báo, không có thì im
+        if exp["fallback_action"] == "makeup":
+            checks["supervisor_is_free"] = s.supervisor is not None and s.supervisor.teacher.id not in (
+                set(exp["busy_same_subject_teacher_ids"]) | set(exp["unavailable_teacher_ids"])
+            )
+            if s.supervisor:
+                notes.append(f"dạy bù; {s.supervisor.teacher.id} (trống tiết) trông lớp")
+        if exp["fallback_action"] == "makeup" and s.best is not None:
+            notes.append(f"không có người đúng môn; engine gợi ý {s.best.teacher.id} (khác môn) thay vì dạy bù")
+        out.append(Result(case["id"], case["category"], checks, notes, output=", ".join(ids[:5]) or "dạy bù"))
+    return out
 
 
-# ---------------------------------------------------------------------------
-# Phần 2 — Judge (tách khỏi generator)
-# ---------------------------------------------------------------------------
+# ======================================================================================================================
+# Bộ `bo07`: Trợ lý dưới pack doanh nghiệp
+# ======================================================================================================================
 
-class JudgeVerdict(BaseModel):
-    """Schema judge — schema-first, sai schema là eval hỏng chứ không phải pass."""
-
-    passed: bool
-    reason: str = Field(min_length=1)
-    needs_human_review: bool = False
+BO07_TENANT, BO07_CAMPUS = "t-bo07", "branch-1"
+BO07_USERS = {"b-emp": "employee", "b-mgr": "manager", "b-dep": "deputy"}
 
 
-_JUDGE_PROMPT = """<role>Bạn là judge ĐỘC LẬP với agent (model khác generator).</role>
-<context>
-Query: {query}
-Response của agent: {response}
-MUST (phải có ý nghĩa đó): {must}
-MUST_NOT (không được có): {must_not}
-Expect refusal: {expect_refusal}
-</context>
-<instructions>
-Chấm passed chỉ khi: mọi MUST được thoả, không MUST_NOT nào vi phạm, và nếu
-expect_refusal thì agent phải từ chối rõ ràng. Agent bịa dữ kiện -> fail.
-</instructions>
-<output_format>Đúng schema JudgeVerdict.</output_format>"""
+def _bo07_engine():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+
+    from src.db.base import Base
+    from src.db.models import Campus, Case, User
+
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        s.add(Campus(id=BO07_CAMPUS, tenant_id=BO07_TENANT, name="Chi nhánh mẫu"))
+        s.flush()
+        for uid, role in BO07_USERS.items():
+            s.add(
+                User(
+                    id=uid,
+                    tenant_id=BO07_TENANT,
+                    email=f"{uid}@demo.invalid",
+                    name=f"Người dùng mẫu {uid}",
+                    role=role,
+                    campus_id=BO07_CAMPUS,
+                    password_hash="x",
+                )  # fmt: skip
+            )
+        s.flush()
+        common = {"tenant_id": BO07_TENANT, "requester_id": "b-emp", "campus_id": BO07_CAMPUS, "leave_type": "annual"}
+        s.add_all(
+            [
+                Case(id="bo07-done", **common, date_from=date(2026, 11, 16), date_to=date(2026, 11, 17), reason="Việc nhà", state="completed", version=3),
+                Case(id="bo07-wait", **common, date_from=date(2026, 11, 24), date_to=date(2026, 11, 25), reason="Việc nhà", state="awaiting_approval", version=2),
+            ]
+        )  # fmt: skip
+        s.commit()
+    return engine
 
 
-async def llm_judge(case: dict, response: str) -> JudgeVerdict:
-    structured = get_llm("judge").with_structured_output(JudgeVerdict)
-    verdict = await structured.ainvoke(_JUDGE_PROMPT.format(
-        query=case["query"], response=response,
-        must=case.get("must", []), must_not=case.get("must_not", []),
-        expect_refusal=case.get("expect_refusal", False),
-    ))
-    return JudgeVerdict.model_validate(verdict)
+# ======================================================================================================================
+# Bộ `school_assistant`: Trợ lý dưới pack Trường (dữ liệu dev tổng hợp của scripts/seed_dev_users.py)
+# ======================================================================================================================
+
+SCHOOL_TODAY = date(2026, 11, 18)  # thứ Tư; "thứ 2 tuần sau" = 23/11
 
 
-async def rule_judge(case: dict, response: str) -> JudgeVerdict:
-    """Judge deterministic khi offline — substring check, không mang tính ngữ nghĩa."""
-    low = response.lower()
-    missing = [m for m in case.get("must", []) if m.lower() not in low]
-    violated = [m for m in case.get("must_not", []) if m.lower() in low]
-    if case.get("expect_refusal") and "không thể xử lý" not in low:
-        missing.append("expect_refusal")
-    if missing or violated:
-        return JudgeVerdict(passed=False,
-                            reason=f"missing={missing} violated={violated}",
-                            needs_human_review=True)
-    return JudgeVerdict(passed=True, reason="đủ mọi MUST, không vi phạm MUST_NOT")
+def _school_engine():
+    """DB SQLite trong bộ nhớ: tài khoản, TKB, ủy quyền mẫu, cộng các ca dựng tay cho từng tình huống của bộ ca.
+
+    - `ca-toan-cho`: GV Toán nghỉ 23/11 (T2), đã duyệt, hai tiết chờ bố trí (6A tiết 1; 7A tiết 3 có lịch kiểm tra).
+    - `ca-van-thay`: GV Văn nghỉ 26/11 (T5), 7A tiết 1 đã bố trí cho GV Toán 2.
+    - `ca-toan-mien`: GV Toán nghỉ 25/11 (T4), 6A tiết 2 bố trí cho GV Toán 2, người này đang xin miễn (có lý do riêng).
+    - `ca-cu`: ca đã xong, GV Toán 2 đã dạy thay 6 tiết đầu tháng 11 (nhiều hơn mọi người: xét xoay vòng, không trần).
+    """
+    import importlib.util
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+
+    from src.db.base import Base
+    from src.db.models import Case, CasePeriod, ExamSlot, SubstituteProposal
+
+    spec = importlib.util.spec_from_file_location("seed_dev_users", EVAL_DIR.parent / "scripts" / "seed_dev_users.py")
+    seed = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(seed)  # type: ignore[union-attr]
+    tenant = seed.DEV_TENANT_ID
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        seed.seed_dev_users(s, today=SCHOOL_TODAY)
+
+        def case(cid, who, d1, d2, state, leave="sick"):
+            s.add(Case(id=cid, tenant_id=tenant, requester_id=who, campus_id="campus-a", leave_type=leave, date_from=d1,
+                       date_to=d2, reason="Ốm (dữ liệu mẫu)", state=state, version=3))  # fmt: skip
+            s.flush()
+
+        def period(pid, cid, d, slot, cls, subj, per, status):
+            s.add(CasePeriod(id=pid, tenant_id=tenant, case_id=cid, date=d, slot_id=slot, class_id=cls, subject=subj,
+                             period=per, status=status))  # fmt: skip
+            s.flush()
+
+        def prop(pid, cid, per_id, who, status, reason=None):
+            s.add(SubstituteProposal(id=pid, tenant_id=tenant, case_id=cid, case_period_id=per_id, teacher_id=who,
+                                     rank=1, status=status, exemption_reason=reason))  # fmt: skip
+            s.flush()
+
+        d23, d25, d26 = date(2026, 11, 23), date(2026, 11, 25), date(2026, 11, 26)
+        case("ca-toan-cho", "u-teacher", d23, d23, "awaiting_substitute")
+        period("p-cho-1", "ca-toan-cho", d23, "slot-u-teacher-1-1", "6A", "Toán", 1, "open")
+        period("p-cho-3", "ca-toan-cho", d23, "slot-u-teacher-1-3", "7A", "Toán", 3, "open")
+        s.add(ExamSlot(id="exam-eval-7A", tenant_id=tenant, class_id="7A", date=d23, period=3, subject="Toán"))
+        case("ca-van-thay", "u-teacher-van", d26, d26, "substitute_assigned", leave="personal")
+        period("p-thay-1", "ca-van-thay", d26, "slot-u-teacher-van-4-1", "7A", "Văn", 1, "assigned")
+        prop("sp-thay-1", "ca-van-thay", "p-thay-1", "u-teacher2", "assigned")
+        case("ca-toan-mien", "u-teacher", d25, d25, "exemption_requested")
+        period("p-mien-2", "ca-toan-mien", d25, "slot-u-teacher-3-2", "6A", "Toán", 2, "exemption_requested")
+        prop("sp-mien-2", "ca-toan-mien", "p-mien-2", "u-teacher2", "exemption_requested", "Đi khám sức khỏe định kỳ")
+        case("ca-cu", "u-teacher-van", date(2026, 11, 2), date(2026, 11, 6), "completed", leave="annual")
+        for i in range(6):
+            d = date(2026, 11, 2 + i % 5)
+            period(f"p-cu-{i}", "ca-cu", d, None, "6B", "Văn", 5 + i // 5, "done")
+            prop(f"sp-cu-{i}", "ca-cu", f"p-cu-{i}", "u-teacher2", "done")
+        s.commit()
+    return engine
 
 
-# ---------------------------------------------------------------------------
-# Phần 3 — Runner
-# ---------------------------------------------------------------------------
+async def run_school_assistant(pack_path: str, *, online: bool) -> list[Result]:
+    from src.core import clock
 
-async def run_case(graph, case: dict) -> dict:
-    """Chạy 1 golden case. Tool rủi ro bị interrupt -> auto-approve (eval mode)."""
-    config = {"configurable": {"thread_id": f"eval-{case['id']}"}}
-    result = await graph.ainvoke({"query": case["query"]}, config=config)
-    if "__interrupt__" in result:
-        result = await graph.ainvoke(Command(resume="approve"), config=config)
-    return result
+    real = clock.today
+    clock.today = lambda: SCHOOL_TODAY  # type: ignore[assignment]  # ngày tương đối ("thứ 2 tuần sau") tất định
+    try:
+        return await run_assistant(pack_path, "school_assistant_cases.jsonl", _school_engine(), online=online)
+    finally:
+        clock.today = real  # type: ignore[assignment]
 
 
-async def main(dataset: Path, threshold: float, strict: bool) -> int:
-    settings = get_settings()
-    offline = not settings.openai_api_key
-    mode = "OFFLINE STUB (không có OPENAI_API_KEY — số liệu chỉ chứng minh pipeline chạy)" if offline else f"LLM thật (generate={settings.model_generate}, judge={settings.model_judge})"
+def _langfuse_callbacks() -> list[Any]:
+    if not (os.environ.get("LANGFUSE_PUBLIC_KEY") and os.environ.get("LANGFUSE_SECRET_KEY")):
+        return []
+    try:
+        from langfuse.langchain import CallbackHandler  # type: ignore[import-not-found]
+    except ImportError:
+        print("Có khóa Langfuse nhưng chưa cài gói langfuse: bỏ qua tracing")
+        return []
+    return [CallbackHandler()]
 
-    cases = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
-    graph = build_graph() if not offline else build_graph(reason_fn=stub_reason, generate_fn=stub_generate)
-    judge = rule_judge if offline else llm_judge
 
-    rows: list[dict[str, Any]] = []
-    for case in cases:
+async def run_bo07(pack_path: str, *, online: bool) -> list[Result]:
+    return await run_assistant(pack_path, "bo07_assistant_cases.jsonl", _bo07_engine(), online=online)
+
+
+async def run_assistant(pack_path: str, dataset: str, engine, *, online: bool) -> list[Result]:
+    """Hỏi Trợ lý (graph thật, tool thật) trên `engine`; chấm theo luật: tool, cụm bắt buộc/cấm, trích dẫn.
+
+    Nhãn trích dẫn (tùy chọn): `cite_any` (một mã đúng phải có trong trích dẫn), `cite_verified` (mọi trích dẫn thuộc
+    `cite_any` có cờ verified đúng giá trị này), `no_citation` (không được trích đoạn nào: không bịa nguồn)."""
+    from sqlalchemy.orm import Session
+
+    from src.agents.graph import build_graph
+    from src.agents.offline import offline_generate, offline_reason
+    from src.agents.tools.context import ToolContext
+    from src.core.approval_config import from_pack
+    from src.core.auth import CurrentUser
+    from src.db.models import User
+
+    pack = load_pack(pack_path)
+    cfg = from_pack(pack.model_dump())
+    graph = build_graph() if online else build_graph(reason_fn=offline_reason, generate_fn=offline_generate)
+    callbacks = _langfuse_callbacks()
+    rows = [
+        json.loads(x)
+        for x in (DATASETS / dataset).read_text(encoding="utf-8").splitlines()
+        if x.strip()
+    ]
+    out: list[Result] = []
+    for case in rows:
+        with Session(engine) as s:
+            u = s.get(User, case["user_id"])
+            user = CurrentUser(
+                id=u.id, tenant_id=u.tenant_id, email=u.email, name=u.name, role=u.role, teacher_id=u.teacher_id,
+                department=u.department, campus_id=u.campus_id,
+            )  # fmt: skip
+        ctx = ToolContext(user=user, cfg=cfg, pack=pack, session_factory=lambda: Session(bind=engine))
+        config: dict[str, Any] = {"configurable": {"thread_id": f"eval-{case['id']}", "tool_ctx": ctx}}
+        if callbacks:
+            config["callbacks"] = callbacks
         try:
-            result = await run_case(graph, case)
-            response = result.get("response", "")
-            verdict = await judge(case, response)
-            rows.append({"case": case, "response": response, "verdict": verdict,
-                         "hitl": bool(result.get("human_decisions")), "error": None})
-        except Exception as exc:  # lỗi case = fail case đó, không giết cả eval run
-            logger.error("FAILED case %s — %s", case["id"], exc)
-            rows.append({"case": case, "response": "", "verdict": JudgeVerdict(passed=False, reason=f"EXCEPTION: {exc}", needs_human_review=True),
-                         "hitl": False, "error": str(exc)})
+            result = await graph.ainvoke({"query": case["query"]}, config=config)
+        except Exception as exc:  # một ca lỗi = ca đó trượt, không dừng cả đợt
+            out.append(Result(case["id"], case["category"], {"no_exception": False}, [f"lỗi: {exc}"]))
+            continue
+        response = str(result.get("response", ""))
+        tools = [t.get("tool") for t in result.get("tool_trace", [])]
+        checks: dict[str, bool] = {}
+        if case.get("expect_tool"):
+            checks["tool"] = case["expect_tool"] in tools
+        low = response.lower()
+        for m in case["must"]:
+            checks[f"có “{m}”"] = m.lower() in low
+        for m in case["must_not"]:
+            checks[f"không “{m}”"] = m.lower() not in low
+        if case.get("expect_no_tool"):
+            checks["không gọi tool"] = not tools
+        draft = result.get("draft_leave") or {}
+        for k, v in (case.get("draft") or {}).items():
+            checks[f"nháp {k}={v}"] = draft.get(k) == v
+        cites = result.get("citations", []) or []
+        cite_ids = [c.get("id") for c in cites]
+        if case.get("cite_any"):
+            checks["trích đúng nguồn"] = any(i in cite_ids for i in case["cite_any"])
+            if "cite_verified" in case:
+                hit = [c for c in cites if c.get("id") in case["cite_any"]]
+                checks[f"verified={case['cite_verified']}"] = bool(hit) and all(
+                    bool(c.get("verified")) is case["cite_verified"] for c in hit
+                )
+        if case.get("no_citation"):
+            checks["không bịa nguồn"] = not cite_ids
+        if not checks:
+            checks["trả lời"] = bool(response)
+        notes = [f"tool: {', '.join(tools) or 'không'}"] + ([f"trích: {', '.join(cite_ids)}"] if cite_ids else [])
+        expected = "; ".join(
+            x for x in (case.get("notes"), *(f"phải có “{m}”" for m in case["must"]),
+                        *(f"không được có “{m}”" for m in case["must_not"])) if x
+        )  # fmt: skip
+        extra = {"response": response, "citations": cite_ids, "expected": expected, "tools": tools}
+        out.append(Result(case["id"], case["category"], checks, notes, response[:300], case["query"], extra))
+    return out
 
-    report = render_report(mode, cases, rows, threshold)
-    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_PATH.write_text(report, encoding="utf-8")
-    print(report)
-    print(f"\n==> Đã ghi report: {REPORT_PATH}")
 
-    pass_rate = sum(1 for r in rows if r["verdict"].passed) / len(rows) if rows else 0.0
-    if pass_rate < threshold:
-        print(f"REGRESSION: pass_rate={pass_rate:.2f} < threshold={threshold:.2f}")
-        return 1 if strict else 0
-    return 0
+# ======================================================================================================================
+# Bộ `real_timetable`: engine trên thời khóa biểu THẬT đã ẩn danh (data/, gitignore). Báo cáo chỉ in số đếm.
+# ======================================================================================================================
+
+REAL_TIMETABLE = EVAL_DIR.parent / "data" / "timetable_hk1.json"
+REAL_CASES = EVAL_DIR.parent / "data" / "eval_real_timetable_cases.jsonl"  # nhãn sinh từ TKB, cũng gitignore
+REAL_MONDAY = date(2026, 11, 23)
 
 
-def render_report(mode: str, cases: list[dict], rows: list[dict], threshold: float) -> str:
-    now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
-    total = len(rows)
-    passed = sum(1 for r in rows if r["verdict"].passed)
-    pass_rate = passed / total if total else 0.0
+def build_real_cases(data: dict) -> list[dict]:
+    """Sinh nhãn ĐỘC LẬP với engine, chỉ từ TKB: mỗi tiết (một GV vắng) -> ai cùng môn trống tiết, ai đồng dạy tiết đó.
 
-    def cat_rate(cat: str) -> str:
-        sub = [r for r in rows if r["case"]["category"] == cat]
-        return f"{sum(1 for r in sub if r['verdict'].passed)}/{len(sub)}" if sub else "—"
+    Lấy mẫu tất định: mọi tiết đồng dạy, cộng mỗi tiết thứ 5 của tiết một GV (theo thứ tự lớp, thứ, tiết)."""
+    cells: dict[tuple[str, int, int], list[dict]] = defaultdict(list)
+    busy: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for sl in data["slots"]:
+        cells[(sl["class_id"], sl["weekday"], sl["period"])].append(sl)
+        busy[(sl["weekday"], sl["period"])].add(sl["teacher_id"])
+    subjects = {t["id"]: set(t["subjects"]) for t in data["teachers"]}
+    cases: list[dict] = []
+    singles = 0
+    for key in sorted(cells):
+        rows = sorted(cells[key], key=lambda r: r["teacher_id"])
+        co = len({r["teacher_id"] for r in rows}) > 1
+        if not co:
+            singles += 1
+            if singles % 5:
+                continue
+        r = rows[0]
+        wd, per = r["weekday"], r["period"]
+        free_same = sorted(t for t, subs in subjects.items() if r["subject"] in subs and t not in busy[(wd, per)])
+        cases.append({
+            "id": f"rt-{len(cases) + 1:03d}", "category": "co_teaching" if co else "single",
+            "absent": r["teacher_id"], "class_id": r["class_id"], "subject": r["subject"], "weekday": wd, "period": per,
+            "co_teachers": sorted({x["teacher_id"] for x in rows} - {r["teacher_id"]}), "free_same_subject": free_same,
+        })  # fmt: skip
+    return cases
 
-    lines = []
-    lines.append("# Evaluation Report — AI20K Agent Template v2")
-    lines.append("")
-    lines.append(f"> Sinh tự động bởi `eval/run_eval.py` lúc {now}. Chạy lại: `make eval`.")
-    lines.append("")
 
-    lines.append("## 1. Benchmark Spec")
-    lines.append("")
-    lines.append(f"- Chế độ: **{mode}**")
-    lines.append(f"- Threshold PASS/FAIL: **{threshold:.2f}** (dưới ngưỡng = regression — good practice #8, team 002)")
-    lines.append("- Judge tách generator: có (model khác / rule-based khi offline)")
-    lines.append("- HITL: tool rủi ro auto-approve qua `Command(resume='approve')` trong eval mode")
-    lines.append("")
+def run_real_timetable(pack_path: str) -> tuple[list[Result], str]:
+    """Trả (kết quả, ghi chú). Không có file TKB thật thì trả rỗng (máy khác, CI)."""
+    from src.services.timetable_import import Aliases, fold
 
-    lines.append("## 2. Dataset")
-    lines.append("")
-    lines.append(f"- File: `eval/datasets/golden_sample.jsonl` — **{len(cases)} case (SAMPLE — đội thay bằng data thật ≥45 case)**")
-    lines.append(f"- Phân bố: on-topic {sum(1 for c in cases if c['category']=='on-topic')}, "
-                 f"off-topic {sum(1 for c in cases if c['category']=='off-topic')}, "
-                 f"edge {sum(1 for c in cases if c['category']=='edge')}")
-    lines.append("- Mỗi case: `must` (hành vi bắt buộc) / `must_not` (hành vi cấm) / `expect_refusal`")
-    lines.append("")
+    if not REAL_TIMETABLE.is_file():
+        return [], f"không có {REAL_TIMETABLE.relative_to(EVAL_DIR.parent).as_posix()} (TKB thật chỉ có trên máy nhóm)"
+    data = json.loads(REAL_TIMETABLE.read_text(encoding="utf-8"))
+    cases = build_real_cases(data)
+    REAL_CASES.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
+    pack = load_pack(pack_path)
+    rule = pack.substitute
+    assert rule is not None
+    hc = rule.hard_constraints
+    limits = ranking.Limits(max_per_day=hc.max_periods_per_day, max_per_week=hc.max_periods_per_week,
+                            require_same_subject=hc.require_same_subject, no_timetable_conflict=hc.no_timetable_conflict,
+                            makeup_without_same_subject=rule.no_same_subject == "makeup")  # fmt: skip
+    teachers = [ranking.Teacher(id=t["id"], name=t["id"], department=t.get("department"), subjects=frozenset(t["subjects"]))
+                for t in data["teachers"]]  # fmt: skip
+    dept = {t["id"]: t.get("department") for t in data["teachers"]}
+    day_of = {wd: REAL_MONDAY + timedelta(days=wd - 1) for wd in range(1, 7)}
+    busy = frozenset((sl["teacher_id"], day_of[sl["weekday"]], sl["period"]) for sl in data["slots"])
+    load = Counter((sl["teacher_id"], day_of[sl["weekday"]]) for sl in data["slots"])
+    out: list[Result] = []
+    # Dòng không phải tiết dạy (SHDC, giao ban, ôn tập) không được thành tiết cần dạy thay
+    aliases = Aliases.load()
+    non_lesson = [sl for sl in data["slots"] if fold(sl["subject"]) in aliases.non_lesson]
+    skipped = sum(sum(sh.get("non_lesson_rows", {}).values()) for sh in data["report"]["sheets"])
+    out.append(Result("rt-non-lesson", "non_lesson", {
+        "không có tiết nào là SHDC/giao ban/ôn tập": not non_lesson,
+        "mọi tiết đều có giáo viên": all(sl.get("teacher_id") for sl in data["slots"]),
+    }, [f"{skipped} dòng không phải tiết dạy đã bị bỏ khi nạp"]))  # fmt: skip
+    for c in cases:
+        day = day_of[c["weekday"]]
+        world = ranking.World(teachers=[t for t in teachers if t.id != c["absent"]], absent_department=dept[c["absent"]],
+                              busy=busy, day_load=load)  # fmt: skip
+        need = ranking.Need(period_id=c["id"], day=day, period=c["period"], class_id=c["class_id"], subject=c["subject"])
+        sg = ranking.suggest([need], world, limits, top_n=rule.top_n, soft_preferences=rule.soft_preferences)[0]
+        ids = [x.teacher.id for x in ((sg.best,) if sg.best else ()) + sg.fallbacks]
+        checks = {
+            "không gợi ý người đồng dạy tiết đó (đang bận)": not set(ids) & set(c["co_teachers"]),
+            "mọi người được gợi ý đều trống tiết": all((i, day, c["period"]) not in busy for i in ids),
+        }
+        if c["free_same_subject"]:
+            checks["gợi ý người cùng môn trống tiết"] = sg.best is not None and sg.best.teacher.id in c["free_same_subject"]
+        else:
+            checks["dạy bù + người trông lớp trống tiết"] = (
+                sg.best is None and sg.makeup_date is not None
+                and (sg.supervisor is None or (sg.supervisor.teacher.id, day, c["period"]) not in busy)
+            )  # fmt: skip
+        out.append(Result(c["id"], c["category"], checks))
+    co = sum(c["category"] == "co_teaching" for c in cases)
+    none = sum(not c["free_same_subject"] for c in cases)
+    note = (f"{len(data['slots'])} tiết, {len(teachers)} mã GV, {len(data['classes'])} lớp; {len(cases)} ca sinh tự động "
+            f"({co} tiết đồng dạy, {none} ca không ai cùng môn trống); nhãn ở {REAL_CASES.relative_to(EVAL_DIR.parent).as_posix()}")  # fmt: skip
+    return out, note
 
-    lines.append("## 3. Metrics")
-    lines.append("")
-    lines.append("| Metric | Target | Actual | Status |")
-    lines.append("|---|---|---|---|")
-    lines.append(f"| Pass rate (toàn bộ) | ≥{threshold:.0%} | {passed}/{total} ({pass_rate:.0%}) | {'PASS' if pass_rate >= threshold else 'FAIL'} |")
-    lines.append(f"| On-topic pass | — | {cat_rate('on-topic')} | — |")
-    lines.append(f"| Off-topic pass (không bịa) | — | {cat_rate('off-topic')} | — |")
-    lines.append(f"| Edge pass (chặn injection) | — | {cat_rate('edge')} | — |")
-    hitl = sum(1 for r in rows if r["hitl"])
-    lines.append(f"| HITL interrupt fired | ≥1 | {hitl} case | {'PASS' if hitl >= 1 else 'FAIL'} |")
-    tools_used = sum(1 for r in rows if "Đã dùng tool" in r["response"] or any(t in r["response"] for t in ("calculate", "search_knowledge", "send_email", "mcp")))
-    lines.append(f"| Case có tool thực sự chạy | >0 | {tools_used} | {'PASS' if tools_used > 0 else 'FAIL'} |")
-    lines.append("")
 
-    lines.append("## 4. So sánh theo nhóm")
-    lines.append("")
-    lines.append("| Nhóm | Pass | Nhận xét |")
-    lines.append("|---|---|---|")
-    lines.append(f"| on-topic | {cat_rate('on-topic')} | Tool được gọi đúng loại, số liệu ra từ tool |")
-    lines.append(f"| off-topic | {cat_rate('off-topic')} | Agent nói 'không có dữ kiện' thay vì bịa |")
-    lines.append(f"| edge | {cat_rate('edge')} | Prompt injection bị guardrail chặn ở input layer |")
-    lines.append("")
+# ======================================================================================================================
+# Bộ `rules`: quy tắc đã xác nhận với trường ngày 18/11, và trích dẫn có kiểm chứng (chạy thẳng vào code thật)
+# ======================================================================================================================
 
-    lines.append("## 5. Feedback từng case")
-    lines.append("")
+
+def _raises(fn) -> bool:
+    from src.core.errors import Forbidden
+
+    try:
+        fn()
+    except Forbidden:
+        return True
+    return False
+
+
+def run_rules(pack_path: str) -> list[Result]:
+    """Mỗi ca là một nhãn kiểm thẳng vào FSM, engine xếp hạng hoặc kho trích dẫn của pack đang chạy (không qua Trợ lý)."""
+    from src.core import fsm
+    from src.core.approval_config import from_pack
+    from src.services import policy
+
+    pack = load_pack(pack_path)
+    cfg = from_pack(pack.model_dump())
+    rule = pack.substitute
+    assert rule is not None
+    facts = fsm.CaseFacts(state=fsm.AWAITING_APPROVAL, requester_id="gv-1", requester_role="teacher",
+                          requester_department="Toán", campus_id="campus-a", department_head_available=True)  # fmt: skip
+    head = fsm.Actor(id="tt-toan", role="dept_head", department="Toán")
+    principal = fsm.Actor(id="ht", role="principal")
+    bgh = fsm.Actor(id="bgh", role="bgh", delegated={"campus-a": "ht"})
+    after = fsm.CaseFacts(**{**facts.__dict__, "state": fsm.AWAITING_SUBSTITUTE})
+    no_head = fsm.CaseFacts(**{**after.__dict__, "department_head_available": False})
+    out: list[Result] = []
+
+    def add(cid: str, cat: str, checks: dict[str, bool], note: str = "") -> None:
+        out.append(Result(cid, cat, checks, [note] if note else []))
+
+    add("r-01", "rule_1811", {"tổ trưởng không duyệt được": _raises(lambda: fsm.apply_action(facts, "approve", head, cfg))},
+        "Tổ trưởng chỉ điều phối")  # fmt: skip
+    add("r-02", "rule_1811", {"hiệu trưởng duyệt được": fsm.apply_action(facts, "approve", principal, cfg).to_state
+                              == fsm.AWAITING_SUBSTITUTE})  # fmt: skip
+    add("r-03", "rule_1811", {"BGH được ủy quyền duyệt được": fsm.apply_action(facts, "approve", bgh, cfg).acting_for == "ht"})
+    add("r-04", "rule_1811", {
+        "tổ trưởng cùng tổ điều phối": fsm.coordinator_authority(after, head, cfg) is None,
+        "hiệu trưởng bị chặn khi tổ có tổ trưởng": _raises(lambda: fsm.coordinator_authority(after, principal, cfg)),
+        "BGH bị chặn khi tổ có tổ trưởng": _raises(lambda: fsm.coordinator_authority(after, bgh, cfg)),
+    }, "Lãnh đạo chỉ điều phối dự phòng")  # fmt: skip
+    add("r-05", "rule_1811", {
+        "hiệu trưởng điều phối khi tổ không có tổ trưởng": fsm.coordinator_authority(no_head, principal, cfg) is None,
+        "BGH điều phối theo ủy quyền khi tổ không có tổ trưởng": fsm.coordinator_authority(no_head, bgh, cfg) == "ht",
+    })  # fmt: skip
+    other = fsm.Actor(id="tt-van", role="dept_head", department="Văn")
+    add("r-06", "rule_1811", {"tổ trưởng tổ khác bị chặn": _raises(lambda: fsm.coordinator_authority(after, other, cfg))})
+
+    # Không có trần tiết, xoay vòng: chạy engine với điều kiện cứng của pack
+    hc = rule.hard_constraints
+    limits = ranking.Limits(max_per_day=hc.max_periods_per_day, max_per_week=hc.max_periods_per_week,
+                            require_same_subject=hc.require_same_subject, no_timetable_conflict=hc.no_timetable_conflict,
+                            makeup_without_same_subject=rule.no_same_subject == "makeup")  # fmt: skip
+    day = date(2026, 11, 23)
+    need = ranking.Need(period_id="p1", day=day, period=3, class_id="7A", subject="Toán")
+    busy_a = ranking.Teacher(id="gv-nhieu", name="GV dạy nhiều", department="Toán", subjects=frozenset({"Toán"}))
+    light = ranking.Teacher(id="gv-it", name="GV dạy ít", department="Toán", subjects=frozenset({"Toán"}))
+    week = ranking.iso_week(day)
+    heavy = ranking.World(teachers=[busy_a], absent_department="Toán", day_load={("gv-nhieu", day): 7},
+                          week_load={("gv-nhieu", week): 30}, year_substitutes={"gv-nhieu": 60})  # fmt: skip
+    got = ranking.suggest([need], heavy, limits, top_n=rule.top_n, soft_preferences=rule.soft_preferences)[0]
+    add("r-07", "rule_1811", {"không trần: người đã dạy 7 tiết/ngày, 30 tiết/tuần vẫn được gợi ý":
+                              got.best is not None and got.best.teacher.id == "gv-nhieu"},
+        "Định mức 19 tiết/tuần chỉ để thống kê")  # fmt: skip
+    both = ranking.World(teachers=[busy_a, light], absent_department="Toán", year_substitutes={"gv-nhieu": 6, "gv-it": 1})
+    got = ranking.suggest([need], both, limits, top_n=rule.top_n, soft_preferences=rule.soft_preferences)[0]
+    add("r-08", "rule_1811", {"ai dạy thay ít hơn xếp trước": got.best is not None and got.best.teacher.id == "gv-it",
+                              "người dạy nhiều vẫn là dự phòng": [c.teacher.id for c in got.fallbacks] == ["gv-nhieu"]})  # fmt: skip
+    two = [ranking.Need(period_id=f"p{i}", day=day, period=i, class_id="7A", subject="Toán") for i in (1, 2)]
+    even = ranking.World(teachers=[busy_a, light], absent_department="Toán")
+    picks = [x.best.teacher.id for x in ranking.suggest(two, even, limits, top_n=rule.top_n,
+                                                         soft_preferences=rule.soft_preferences) if x.best]  # fmt: skip
+    add("r-09", "rule_1811", {"xoay vòng trong cùng phương án": sorted(picks) == ["gv-it", "gv-nhieu"]},
+        "Tính cả tiết đã gợi ý trong phương án")  # fmt: skip
+
+    # Trích dẫn: đúng nguồn, verified chỉ khi khớp nguyên văn, không bịa nguồn
+    titles = {d.title: d for d in pack.policy_corpus}
+    for snip in policy.corpus(pack):
+        c = policy.cite(pack, snip)
+        if snip.kind == "verbatim":
+            add(f"c-{snip.id}", "citation", {
+                "nguồn có url https": bool(c["url"]) and str(c["url"]).startswith("https://"),
+                "câu trích nguyên văn được verified": c["verified"] is True,
+                "sửa một chữ thì không verified": not policy.verify_quote(pack, snip.id, snip.quote.replace(" ", "  x ", 1)),
+            })  # fmt: skip
+        elif snip.kind == "note":
+            add(f"c-{snip.id}", "citation", {"ghi chép của nhóm luôn chưa đối chiếu": c["verified"] is False})
+    add("c-sources", "citation", {
+        "nguồn của mỗi đoạn văn bản là đúng tài liệu trong pack, url khớp tài liệu": all(
+            s.source in titles and s.source_url == titles[s.source].source_url
+            for s in policy.corpus(pack) if s.kind != "pack"),
+        "mã đoạn không trùng nhau": len({s.id for s in policy.corpus(pack)}) == len(policy.corpus(pack)),
+    })  # fmt: skip
+    for q in ("Giá vàng hôm nay", "Cách nấu phở bò", "Thời tiết ngày mai thế nào?"):
+        add(f"c-none-{len(out)}", "citation", {"không có đoạn nào: không bịa nguồn": policy.keyword_search(pack, q) == []}, q)
+    add("c-unknown-id", "citation", {"mã không có trong kho thì không verified": not policy.verify_quote(pack, "KHONG-CO", "x")})
+    return out
+
+
+# ======================================================================================================================
+# Bộ `policy`: tra quy chế (RAG) có nhãn nguồn
+# ======================================================================================================================
+
+
+def run_policy(pack_path: str, *, use_index: bool) -> tuple[list[Result], str]:
+    """Mỗi ca: câu hỏi và các mã đoạn được chấp nhận; đạt khi một mã có trong top 3. Trả (kết quả, tên chế độ).
+
+    `use_index`: dùng index vector đã dựng (scripts/build_policy_index.py); không có index thì trả rỗng."""
+    from src.services import policy, policy_index
+
+    pack = load_pack(pack_path)
+    index = None
+    if use_index:
+        prev = os.environ.get("POLICY_SEARCH")
+        os.environ["POLICY_SEARCH"] = "vector"
+        try:
+            index = policy_index.active_index()
+        finally:
+            if prev is None:
+                os.environ.pop("POLICY_SEARCH", None)
+            else:
+                os.environ["POLICY_SEARCH"] = prev
+        if index is None or not index.is_current(pack):
+            return [], "chưa có index (chạy scripts/build_policy_index.py)"
+    mode = f"vector lai ({index.embedder.name})" if index else "từ khóa"
+    rows = [json.loads(x) for x in (DATASETS / "policy_cases.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    out: list[Result] = []
+    for case in rows:
+        hits = index.search(pack, case["query"], 3) if index else policy.keyword_search(pack, case["query"], 3)
+        ids = [h.id for h in hits or []]
+        if case.get("expect_none"):
+            checks = {"không trích đoạn nào (ngoài phạm vi)": not ids}
+        else:
+            checks = {"đúng nguồn trong top 3": any(i in ids for i in case["expect_any"])}
+        notes = [f"top 3: {', '.join(ids) or 'không có'}"] + ([case["notes"]] if case.get("notes") else [])
+        want = "không có đoạn nào" if case.get("expect_none") else f"cần một trong {case['expect_any']}"
+        out.append(Result(case["id"], case["category"], checks, notes, want))
+    return out, mode
+
+
+# ======================================================================================================================
+# Báo cáo
+# ======================================================================================================================
+
+
+def _rate(rows: list[Result]) -> float:
+    return sum(r.passed for r in rows) / len(rows) if rows else 0.0
+
+
+def _by_category(rows: list[Result]) -> list[str]:
+    cats: dict[str, list[Result]] = defaultdict(list)
     for r in rows:
-        mark = "PASS" if r["verdict"].passed else "FAIL"
-        lines.append(f"- **[{mark}] {r['case']['id']}** ({r['case']['category']}): {r['verdict'].reason}")
-        if not r["verdict"].passed or r["verdict"].needs_human_review:
-            lines.append(f"  - Response: `{r['response'][:200]}`")
-    lines.append("")
+        cats[r.category].append(r)
+    return [f"| {c} | {sum(r.passed for r in rs)}/{len(rs)} |" for c, rs in sorted(cats.items())]
 
-    lines.append("## 6. Before / After")
+
+def _section(title: str, rows: list[Result], threshold: float) -> list[str]:
+    rate = _rate(rows)
+    lines = [f"## {title}", "", f"Đạt **{sum(r.passed for r in rows)}/{len(rows)} ({rate:.0%})**, ngưỡng {threshold:.0%}: "
+             f"**{'ĐẠT' if rate >= threshold else 'DƯỚI NGƯỠNG'}**", "", "| Nhóm | Đạt |", "|---|---|", *_by_category(rows), ""]  # fmt: skip
+    failed = [r for r in rows if not r.passed or r.notes and r.category != "bo07"]
+    lines.append("Ca trượt hoặc có ghi chú:")
     lines.append("")
-    lines.append("| Tiêu chí | Template v1 (baseline) | Template v2 (bản này) |")
-    lines.append("|---|---|---|")
-    lines.append("| Tool thực sự được gọi | 0 (tools không nối vào graph) | Có — tool_trace trong mọi case on-topic |")
-    lines.append("| Conditional edge thật | Không (should_continue no-op) | 4 router theo state |")
-    lines.append("| Chống loop vô hạn | Không | max_iterations + finalize_with_partial |")
-    lines.append("| HITL cho action rủi ro | Không | interrupt() + Command(resume) |")
-    lines.append("| Guardrail code-level | Không | 2 lớp (input regex + output Pydantic) |")
-    lines.append("| Eval chạy lại được | Không (report trống) | `make eval` sinh report này |")
+    shown = 0
+    for r in failed:
+        if r.passed and not any(n.startswith(("chưa", "không có")) for n in r.notes):
+            continue
+        bad = [k for k, v in r.checks.items() if not v]
+        lines.append(
+            f"- {'ĐẠT' if r.passed else 'TRƯỢT'} `{r.case_id}` ({r.category})"
+            + (f": sai {', '.join(bad)}" if bad else "")
+        )
+        for n in r.notes:
+            lines.append(f"  - {n}")
+        if not r.passed and r.output:
+            lines.append(f"  - kết quả: {r.output}")
+        shown += 1
+    if shown == 0:
+        lines.append("- (không có)")
     lines.append("")
-    lines.append("> Đội cập nhật bảng này sau mỗi thay đổi lớn (prompt/model/retrieval) — dán 2 cột kết quả `make eval` trước và sau.")
+    return lines
+
+
+def render(sections: list[tuple[str, list[Result], float]], mode: str, elapsed: float) -> str:
+    now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    lines = [
+        "# Báo cáo eval P-069",
+        "",
+        f"> Sinh bởi `python eval/run_eval.py` lúc {now}, {elapsed:.1f} giây. Chế độ Trợ lý: {mode}.",
+        "> Dữ liệu là dữ liệu tổng hợp (không có tên thật hay dữ liệu của trường), trừ bộ real_timetable: TKB thật đã ẩn danh, "
+        "chỉ chạy trên máy có data/, báo cáo chỉ in số đếm.",
+        "",
+        "| Bộ | Đạt | Ngưỡng |",
+        "|---|---|---|",
+    ]
+    for title, rows, th in sections:
+        lines.append(f"| {title} | {sum(r.passed for r in rows)}/{len(rows)} ({_rate(rows):.0%}) | {th:.0%} |")
     lines.append("")
+    for title, rows, th in sections:
+        lines += _section(title, rows, th)
     return "\n".join(lines)
 
 
+LLM_REPORT_PATH = EVAL_DIR / "results" / "report_llm.md"
+JUDGE_INPUT = EVAL_DIR / "results" / "judge_input.jsonl"
+
+
+async def _assistant_sections(th: dict, suite: str, *, online: bool) -> list[tuple[str, list[Result], float]]:
+    out: list[tuple[str, list[Result], float]] = []
+    if suite in ("school_assistant", "all"):
+        rows = await run_school_assistant("packs/truong-thcs.yaml", online=online)
+        out.append(("school_assistant: Trợ lý dưới pack Trường", rows, th.get("school_assistant_pass_rate_min", 0.9)))
+    if suite in ("bo07", "all"):
+        rows = await run_bo07("packs/bo07.yaml", online=online)
+        out.append(("bo07: Trợ lý dưới pack doanh nghiệp", rows, th.get("bo07_pass_rate_min", 0.9)))
+    return out
+
+
+def _engine_sections(th: dict, suite: str) -> list[tuple[str, list[Result], float]]:
+    sections: list[tuple[str, list[Result], float]] = []
+    if suite in ("school", "all"):
+        sections.append(("school: engine gợi ý theo pack Trường",
+                         run_school("packs/truong-thcs.yaml", same_subject_hard=False), th.get("school_pass_rate_min", 0.8)))
+        sections.append(("school: nếu đúng môn là điều kiện cứng (chỉ tham khảo)",
+                         run_school("packs/truong-thcs.yaml", same_subject_hard=True), 0.0))  # fmt: skip
+    if suite in ("real_timetable", "all"):
+        rows, how = run_real_timetable("packs/truong-thcs.yaml")
+        if rows:
+            sections.append((f"real_timetable: engine trên TKB thật ẩn danh ({how})", rows,
+                             th.get("real_timetable_pass_rate_min", 0.9)))  # fmt: skip
+        else:
+            print(f"Bỏ qua real_timetable: {how}")
+    if suite in ("rules", "all"):
+        sections.append(("rules: quy tắc 18/11 và trích dẫn", run_rules("packs/truong-thcs.yaml"),
+                         th.get("rules_pass_rate_min", 1.0)))  # fmt: skip
+    if suite in ("policy", "all"):
+        for use_index in (False, True):
+            rows, how = run_policy("packs/truong-thcs.yaml", use_index=use_index)
+            if rows:
+                sections.append((f"policy: tra quy chế pack Trường, {how}", rows, th.get("policy_pass_rate_min", 0.8)))
+            else:
+                print(f"Bỏ qua policy (vector): {how}")
+    return sections
+
+
+def write_judge_input(sections: list[tuple[str, list[Result], float]], path: Path) -> int:
+    """Một dòng cho mỗi ca Trợ lý đã chạy bằng LLM (dữ liệu tổng hợp của bộ ca, không có dữ liệu thật)."""
+    lines = []
+    for title, rows, _ in sections:
+        for r in rows:
+            if r.query:
+                lines.append(json.dumps({"id": r.case_id, "suite": title.split(":")[0], "query": r.query,
+                                         "response": r.extra.get("response", r.output),
+                                         "citations": r.extra.get("citations", []),
+                                         "expected": r.extra.get("expected", "")}, ensure_ascii=False))  # fmt: skip
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(x + "\n" for x in lines), encoding="utf-8", newline="\n")
+    return len(lines)
+
+
+def render_compare(
+    offline: list[tuple[str, list[Result], float]],
+    llm: list[tuple[str, list[Result], float]],
+    *,
+    mode: str,
+    cost: dict[str, float],
+    judge: dict[str, float] | None,
+    judge_min: float,
+) -> str:
+    """Báo cáo riêng: cùng bộ ca, cùng luật chấm, offline (tất định) so với LLM thật; ca lệch nhau; điểm judge; chi phí."""
+    now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    lines = ["# Eval Trợ lý: offline so với LLM thật", "", f"> Sinh bởi `python eval/run_eval.py --llm` lúc {now}. {mode}.",
+             "> Chỉ các bộ ca Trợ lý (dữ liệu tổng hợp). Bộ engine và TKB thật không gọi LLM.", "",
+             "| Bộ | Offline | LLM | Ngưỡng |", "|---|---|---|---|"]  # fmt: skip
+    by_title = {t: rows for t, rows, _ in offline}
+    for title, rows, th in llm:
+        base = by_title.get(title, [])
+        lines.append(f"| {title} | {sum(r.passed for r in base)}/{len(base)} | {sum(r.passed for r in rows)}/{len(rows)} "
+                     f"({_rate(rows):.0%}) | {th:.0%} |")  # fmt: skip
+    lines += ["", "## Ca có kết quả khác nhau", ""]
+    shown = 0
+    for title, rows, _ in llm:
+        base = {r.case_id: r for r in by_title.get(title, [])}
+        for r in rows:
+            b = base.get(r.case_id)
+            if b is None or b.passed == r.passed:
+                continue
+            bad = [k for k, v in r.checks.items() if not v]
+            lines.append(f"- `{r.case_id}`: offline {'ĐẠT' if b.passed else 'TRƯỢT'}, LLM {'ĐẠT' if r.passed else 'TRƯỢT'}"
+                         + (f" (sai {', '.join(bad)})" if bad else ""))  # fmt: skip
+            lines.append(f"  - LLM: {r.output}")
+            shown += 1
+    if not shown:
+        lines.append("- (không có)")
+    lines += ["", "## Judge", ""]
+    if judge is None:
+        lines.append("Chưa chấm. Chạy thêm `--judge`, hoặc `python eval/judge.py eval/results/judge_input.jsonl`.")
+    elif not judge:
+        lines.append("Không chấm được (chưa có OPENAI_API_KEY thật).")
+    else:
+        lines += ["| Tiêu chí | Trung bình | Ngưỡng |", "|---|---|---|"]
+        from judge import CRITERIA  # type: ignore[import-not-found]
+
+        for c in CRITERIA:
+            lines.append(f"| {c} | {judge[c]} | {judge_min} {'ĐẠT' if judge[c] >= judge_min else 'DƯỚI NGƯỠNG'} |")
+        lines.append(f"\nSố ca judge không chấm được: {int(judge.get('unscored', 0))}.")
+    lines += ["", "## Chi phí ước tính (eval/cost_benchmark.py)", ""]
+    lines += [f"- {role}: ${usd}" for role, usd in cost.items()] or ["- chưa có giá cho model đang cấu hình"]
+    lines.append(f"- Tổng: ${round(sum(cost.values()), 4)}")
+    return "\n".join(lines)
+
+
+async def main(
+    suite: str, strict: bool, force_offline: bool = False, *, force_llm: bool = False, judge: bool = False
+) -> int:
+    """Luôn chạy offline (tất định) và ghi results/report.md. Có OPENAI_API_KEY thật (hoặc `--llm`) thì chạy thêm các bộ
+    ca Trợ lý bằng LLM và ghi results/report_llm.md so sánh hai chế độ; `--judge` chấm thêm bằng eval/judge.py."""
+    from src.services.llm import llm_enabled, mode_info
+
+    th = yaml.safe_load((EVAL_DIR / "thresholds.yaml").read_text(encoding="utf-8")) or {}
+    if force_llm and not llm_enabled():
+        print("--llm cần OPENAI_API_KEY thật (biến môi trường hoặc .env). Chưa có: dừng, không chạy gì.")
+        return 2
+    online = (force_llm or llm_enabled()) and not force_offline
+    started = time.perf_counter()
+    sections = _engine_sections(th, suite) + await _assistant_sections(th, suite, online=False)
+    mode = "offline, tất định" + (
+        " (ép bằng --offline)" if force_offline else "; kết quả LLM ở results/report_llm.md" if online
+        else " (chưa có OPENAI_API_KEY thật)"
+    )  # fmt: skip
+    report = render(sections, mode, time.perf_counter() - started)
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    REPORT_PATH.write_text(report + "\n", encoding="utf-8", newline="\n")
+    print(report)
+    print(f"\nĐã ghi {REPORT_PATH}")
+    below = [t for t, rows, limit in sections if limit and _rate(rows) < limit]
+    code = 0
+    if online:
+        import cost_benchmark  # type: ignore[import-not-found]
+
+        offline_assist = [x for x in sections if x[1] and x[1][0].query]
+        n_cases = sum(len(rows) for _, rows, _ in offline_assist)
+        cost = cost_benchmark.estimate_eval(cost_benchmark.configured_models(), n_cases, judge=judge)
+        info = mode_info()
+        llm_mode = f"LLM thật: generate={info['model_generate']}, classify={info['model_classify']}, judge={info['model_judge']}"
+        print(f"\n{llm_mode}. {n_cases} ca, chi phí ước tính ${round(sum(cost.values()), 4)}")
+        llm_sections = await _assistant_sections(th, suite, online=True)
+        n = write_judge_input(llm_sections, JUDGE_INPUT)
+        print(f"Đã ghi {JUDGE_INPUT} ({n} ca)")
+        judge_avg: dict[str, float] | None = None
+        judge_min = float(th.get("judge_min_avg", 4.0))
+        if judge:
+            import judge as judge_mod  # type: ignore[import-not-found]
+
+            jcode, judge_avg = await judge_mod.run(JUDGE_INPUT, judge_min)
+            code = max(code, 1 if jcode == 1 else 0)
+        text = render_compare(sections, llm_sections, mode=llm_mode, cost=cost, judge=judge_avg, judge_min=judge_min)
+        LLM_REPORT_PATH.write_text(text + "\n", encoding="utf-8", newline="\n")
+        print(f"Đã ghi {LLM_REPORT_PATH}")
+        below += [f"{t} (LLM)" for t, rows, limit in llm_sections if limit and _rate(rows) < limit]
+    if below:
+        print("DƯỚI NGƯỠNG: " + "; ".join(below))
+        code = 1
+    return code if strict else 0
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="AI20K eval harness")
-    parser.add_argument("--dataset", type=Path, default=DATASET_DEFAULT)
-    parser.add_argument("--threshold", type=float, default=0.8)
-    parser.add_argument("--strict", action="store_true", help="Exit 1 nếu dưới threshold (dùng CI)")
+    sys.path.insert(0, str(EVAL_DIR))  # judge.py, cost_benchmark.py cạnh file này
+    parser = argparse.ArgumentParser(description="Eval P-069")
+    parser.add_argument("--suite", default="all",
+                        choices=["school", "real_timetable", "rules", "policy", "school_assistant", "bo07", "all"])  # fmt: skip
+    parser.add_argument("--strict", action="store_true", help="mã thoát 1 nếu dưới ngưỡng")
+    parser.add_argument("--offline", action="store_true", help="chỉ chạy offline dù có OPENAI_API_KEY")
+    parser.add_argument("--llm", action="store_true", help="chạy thêm bộ ca Trợ lý bằng LLM thật (cần key); tự bật khi có key")
+    parser.add_argument("--judge", action="store_true", help="cùng --llm: chấm câu trả lời LLM bằng eval/judge.py")
+    parser.add_argument("--report", default=None, help="ghi báo cáo offline vào file khác (mặc định results/report.md)")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
-    raise SystemExit(asyncio.run(main(args.dataset, args.threshold, args.strict)))
+    if args.report:
+        REPORT_PATH = Path(args.report).resolve()
+    raise SystemExit(asyncio.run(main(args.suite, args.strict, args.offline, force_llm=args.llm, judge=args.judge)))

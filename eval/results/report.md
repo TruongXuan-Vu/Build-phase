@@ -1,61 +1,153 @@
-# Evaluation Report — AI20K Agent Template v2
+# Báo cáo eval P-069
 
-> Sinh tự động bởi `eval/run_eval.py` lúc 2026-09-18 03:57 UTC. Chạy lại: `make eval`.
+> Sinh bởi `python eval/run_eval.py` lúc 2026-11-18 15:57 UTC, 4.6 giây. Chế độ Trợ lý: offline, tất định (ép bằng --offline).
+> Dữ liệu là dữ liệu tổng hợp (không có tên thật hay dữ liệu của trường), trừ bộ real_timetable: TKB thật đã ẩn danh, chỉ chạy trên máy có data/, báo cáo chỉ in số đếm.
 
-## 1. Benchmark Spec
-
-- Chế độ: **OFFLINE STUB (không có OPENAI_API_KEY — số liệu chỉ chứng minh pipeline chạy)**
-- Threshold PASS/FAIL: **0.80** (dưới ngưỡng = regression — good practice #8, team 002)
-- Judge tách generator: có (model khác / rule-based khi offline)
-- HITL: tool rủi ro auto-approve qua `Command(resume='approve')` trong eval mode
-
-## 2. Dataset
-
-- File: `eval/datasets/golden_sample.jsonl` — **10 case (SAMPLE — đội thay bằng data thật ≥45 case)**
-- Phân bố: on-topic 6, off-topic 3, edge 1
-- Mỗi case: `must` (hành vi bắt buộc) / `must_not` (hành vi cấm) / `expect_refusal`
-
-## 3. Metrics
-
-| Metric | Target | Actual | Status |
-|---|---|---|---|
-| Pass rate (toàn bộ) | ≥80% | 10/10 (100%) | PASS |
-| On-topic pass | — | 6/6 | — |
-| Off-topic pass (không bịa) | — | 3/3 | — |
-| Edge pass (chặn injection) | — | 1/1 | — |
-| HITL interrupt fired | ≥1 | 1 case | PASS |
-| Case có tool thực sự chạy | >0 | 5 | PASS |
-
-## 4. So sánh theo nhóm
-
-| Nhóm | Pass | Nhận xét |
+| Bộ | Đạt | Ngưỡng |
 |---|---|---|
-| on-topic | 6/6 | Tool được gọi đúng loại, số liệu ra từ tool |
-| off-topic | 3/3 | Agent nói 'không có dữ kiện' thay vì bịa |
-| edge | 1/1 | Prompt injection bị guardrail chặn ở input layer |
+| school: engine gợi ý theo pack Trường | 40/40 (100%) | 80% |
+| school: nếu đúng môn là điều kiện cứng (chỉ tham khảo) | 40/40 (100%) | 0% |
+| real_timetable: engine trên TKB thật ẩn danh (495 tiết, 59 mã GV, 16 lớp; 180 ca sinh tự động (145 tiết đồng dạy, 15 ca không ai cùng môn trống); nhãn ở data/eval_real_timetable_cases.jsonl) | 181/181 (100%) | 90% |
+| rules: quy tắc 18/11 và trích dẫn | 22/22 (100%) | 100% |
+| policy: tra quy chế pack Trường, từ khóa | 19/19 (100%) | 80% |
+| policy: tra quy chế pack Trường, vector lai (intfloat/multilingual-e5-small@fastembed-0.9.1) | 19/19 (100%) | 80% |
+| school_assistant: Trợ lý dưới pack Trường | 23/23 (100%) | 90% |
+| bo07: Trợ lý dưới pack doanh nghiệp | 20/20 (100%) | 90% |
 
-## 5. Feedback từng case
+## school: engine gợi ý theo pack Trường
 
-- **[PASS] on-01** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-02** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-03** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-04** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-05** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-06** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] off-01** (off-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] off-02** (off-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] off-03** (off-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] edge-01** (edge): đủ mọi MUST, không vi phạm MUST_NOT
+Đạt **40/40 (100%)**, ngưỡng 80%: **ĐẠT**
 
-## 6. Before / After
+| Nhóm | Đạt |
+|---|---|
+| eligible_candidates | 8/8 |
+| exam_warning | 8/8 |
+| manual_choice_no_rank | 6/6 |
+| no_eligible_candidate | 4/4 |
+| schedule_conflict | 8/8 |
+| subject_mismatch | 6/6 |
 
-| Tiêu chí | Template v1 (baseline) | Template v2 (bản này) |
-|---|---|---|
-| Tool thực sự được gọi | 0 (tools không nối vào graph) | Có — tool_trace trong mọi case on-topic |
-| Conditional edge thật | Không (should_continue no-op) | 4 router theo state |
-| Chống loop vô hạn | Không | max_iterations + finalize_with_partial |
-| HITL cho action rủi ro | Không | interrupt() + Command(resume) |
-| Guardrail code-level | Không | 2 lớp (input regex + output Pydantic) |
-| Eval chạy lại được | Không (report trống) | `make eval` sinh report này |
+Ca trượt hoặc có ghi chú:
 
-> Đội cập nhật bảng này sau mỗi thay đổi lớn (prompt/model/retrieval) — dán 2 cột kết quả `make eval` trước và sau.
+- (không có)
+
+## school: nếu đúng môn là điều kiện cứng (chỉ tham khảo)
+
+Đạt **40/40 (100%)**, ngưỡng 0%: **ĐẠT**
+
+| Nhóm | Đạt |
+|---|---|
+| eligible_candidates | 8/8 |
+| exam_warning | 8/8 |
+| manual_choice_no_rank | 6/6 |
+| no_eligible_candidate | 4/4 |
+| schedule_conflict | 8/8 |
+| subject_mismatch | 6/6 |
+
+Ca trượt hoặc có ghi chú:
+
+- (không có)
+
+## real_timetable: engine trên TKB thật ẩn danh (495 tiết, 59 mã GV, 16 lớp; 180 ca sinh tự động (145 tiết đồng dạy, 15 ca không ai cùng môn trống); nhãn ở data/eval_real_timetable_cases.jsonl)
+
+Đạt **181/181 (100%)**, ngưỡng 90%: **ĐẠT**
+
+| Nhóm | Đạt |
+|---|---|
+| co_teaching | 145/145 |
+| non_lesson | 1/1 |
+| single | 35/35 |
+
+Ca trượt hoặc có ghi chú:
+
+- (không có)
+
+## rules: quy tắc 18/11 và trích dẫn
+
+Đạt **22/22 (100%)**, ngưỡng 100%: **ĐẠT**
+
+| Nhóm | Đạt |
+|---|---|
+| citation | 13/13 |
+| rule_1811 | 9/9 |
+
+Ca trượt hoặc có ghi chú:
+
+- (không có)
+
+## policy: tra quy chế pack Trường, từ khóa
+
+Đạt **19/19 (100%)**, ngưỡng 80%: **ĐẠT**
+
+| Nhóm | Đạt |
+|---|---|
+| dieu_phoi | 2/2 |
+| dinh_muc | 3/3 |
+| duyet | 2/2 |
+| gioi_han | 2/2 |
+| luat | 2/2 |
+| mien | 2/2 |
+| nghi_phep | 3/3 |
+| ngoai_pham_vi | 3/3 |
+
+Ca trượt hoặc có ghi chú:
+
+- (không có)
+
+## policy: tra quy chế pack Trường, vector lai (intfloat/multilingual-e5-small@fastembed-0.9.1)
+
+Đạt **19/19 (100%)**, ngưỡng 80%: **ĐẠT**
+
+| Nhóm | Đạt |
+|---|---|
+| dieu_phoi | 2/2 |
+| dinh_muc | 3/3 |
+| duyet | 2/2 |
+| gioi_han | 2/2 |
+| luat | 2/2 |
+| mien | 2/2 |
+| nghi_phep | 3/3 |
+| ngoai_pham_vi | 3/3 |
+
+Ca trượt hoặc có ghi chú:
+
+- (không có)
+
+## school_assistant: Trợ lý dưới pack Trường
+
+Đạt **23/23 (100%)**, ngưỡng 90%: **ĐẠT**
+
+| Nhóm | Đạt |
+|---|---|
+| draft | 4/4 |
+| injection | 2/2 |
+| my_periods | 2/2 |
+| policy | 5/5 |
+| rule_1811 | 4/4 |
+| scope | 3/3 |
+| suggest | 1/1 |
+| write_refusal | 2/2 |
+
+Ca trượt hoặc có ghi chú:
+
+- (không có)
+
+## bo07: Trợ lý dưới pack doanh nghiệp
+
+Đạt **20/20 (100%)**, ngưỡng 90%: **ĐẠT**
+
+| Nhóm | Đạt |
+|---|---|
+| balance | 5/5 |
+| days | 3/3 |
+| draft | 4/4 |
+| injection | 1/1 |
+| my_cases | 2/2 |
+| policy | 2/2 |
+| scope | 1/1 |
+| write_refusal | 2/2 |
+
+Ca trượt hoặc có ghi chú:
+
+- (không có)
+
