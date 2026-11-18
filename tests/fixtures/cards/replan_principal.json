@@ -104,7 +104,8 @@
                 "code": "check",
                 "label": "Kiểm tra"
               },
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             },
             {
               "period_id": "p2",
@@ -124,7 +125,8 @@
               "makeup_date": null,
               "exemption_reason": null,
               "tag": null,
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             },
             {
               "period_id": "p3",
@@ -144,7 +146,8 @@
                 "code": "check",
                 "label": "Kiểm tra"
               },
-              "editable": true
+              "editable": true,
+              "done_disabled_reason": null
             }
           ]
         }
@@ -300,7 +303,8 @@
                 "code": "check",
                 "label": "Kiểm tra"
               },
-              "editable": true
+              "editable": true,
+              "done_disabled_reason": null
             }
           ]
         }
@@ -332,9 +336,11 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ xử lý các tiết này (bỏ trống = tất cả)",
-              "required": false,
-              "default": null,
+              "label": "Xử lý các tiết này",
+              "required": true,
+              "default": [
+                "p1"
+              ],
               "options": [
                 {
                   "value": "p1",
@@ -367,9 +373,11 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ xử lý các tiết này (bỏ trống = tất cả)",
-              "required": false,
-              "default": null,
+              "label": "Xử lý các tiết này",
+              "required": true,
+              "default": [
+                "p1"
+              ],
               "options": [
                 {
                   "value": "p1",
@@ -412,9 +420,11 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ xử lý các tiết này (bỏ trống = tất cả)",
-              "required": false,
-              "default": null,
+              "label": "Xử lý các tiết này",
+              "required": true,
+              "default": [
+                "p1"
+              ],
               "options": [
                 {
                   "value": "p1",

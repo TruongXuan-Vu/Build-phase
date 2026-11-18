@@ -46,8 +46,8 @@
       "actions": [
         {
           "id": "renew",
-          "label": "Xác nhận gia hạn",
-          "kind": "primary",
+          "label": "Cấp lại ủy quyền",
+          "kind": "secondary",
           "method": "POST",
           "path": "/api/v1/delegations",
           "headers": null,
@@ -69,8 +69,8 @@
             }
           ],
           "confirm": {
-            "title": "Gia hạn ủy quyền?",
-            "consequence": "Lê Minh Cường được duyệt đơn của Cơ sở A thêm đến ngày bạn chọn. Bạn thu hồi được bất cứ lúc nào.",
+            "title": "Cấp lại ủy quyền đã thu hồi?",
+            "consequence": "Bạn đã thu hồi ủy quyền này. Bấm sẽ tạo một ủy quyền MỚI để Lê Minh Cường duyệt lại đơn của Cơ sở A.",
             "irreversible": false
           },
           "disabled_reason": null

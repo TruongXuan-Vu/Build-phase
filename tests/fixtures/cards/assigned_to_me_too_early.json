@@ -60,7 +60,8 @@
               "makeup_date": null,
               "exemption_reason": null,
               "tag": null,
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": "Chưa báo hoàn thành được tiết 1 ngày 23/11/2026: tiết dạy vào ngày 23/11/2026, hôm nay mới là 20/11/2026"
             },
             {
               "period_id": "p2",
@@ -80,7 +81,8 @@
               "makeup_date": null,
               "exemption_reason": null,
               "tag": null,
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": "Chưa báo hoàn thành được tiết 2 ngày 23/11/2026: tiết dạy vào ngày 23/11/2026, hôm nay mới là 20/11/2026"
             }
           ]
         }
@@ -101,8 +103,8 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ báo các tiết này (bỏ trống = mọi tiết đã tới ngày)",
-              "required": false,
+              "label": "Báo xong các tiết này (chỉ tiết đã tới ngày dạy)",
+              "required": true,
               "default": null,
               "options": [
                 {
@@ -122,7 +124,7 @@
             "consequence": "Các tiết được ghi là đã dạy. Không hoàn tác được.",
             "irreversible": true
           },
-          "disabled_reason": "Chưa báo hoàn thành được tiết 1 ngày 2026-11-23: tiết dạy vào ngày 2026-11-23, hôm nay mới là 2026-11-20"
+          "disabled_reason": "Chưa báo hoàn thành được tiết 1 ngày 23/11/2026: tiết dạy vào ngày 23/11/2026, hôm nay mới là 20/11/2026"
         },
         {
           "id": "request_exemption",
@@ -149,9 +151,12 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ xin miễn các tiết này (bỏ trống = tất cả)",
-              "required": false,
-              "default": null,
+              "label": "Xin miễn các tiết này",
+              "required": true,
+              "default": [
+                "p1",
+                "p2"
+              ],
               "options": [
                 {
                   "value": "p1",

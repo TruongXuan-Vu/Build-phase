@@ -15,6 +15,8 @@ import logging
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
+from starlette.concurrency import run_in_threadpool
+
 from src.models.cards import Card
 
 logger = logging.getLogger("ai20k.stream")
@@ -83,11 +85,13 @@ async def stream_events(
                     for ref in update.get("card_refs") or []:
                         if isinstance(ref, str) and ref not in refs:
                             refs.append(ref)
+        # build_cards dùng SQLAlchemy đồng bộ: chạy trong threadpool để không chặn event loop (và keep-alive)
+        cards = await run_in_threadpool(build_cards, refs[:MAX_CARD_REFS]) if refs else []
+        for card in cards:  # thẻ phát trước cả khi dừng ở interrupt: agent đã nêu ca liên quan tới câu hỏi xác nhận
+            yield "card", {"card": card.model_dump(mode="json")}
         if interrupts:
             yield _interrupt_event(session_id, interrupts)
             return
-        for card in build_cards(refs[:MAX_CARD_REFS]):
-            yield "card", {"card": card.model_dump(mode="json")}
         yield "done", {"session_id": session_id, "response": response}
     except Exception:  # noqa: BLE001  mọi lỗi của graph/LLM thành sự kiện error chung, chi tiết chỉ vào log
         logger.exception("FAILED /chat/stream session=%s", session_id)

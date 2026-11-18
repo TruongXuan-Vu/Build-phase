@@ -97,7 +97,8 @@
                 "code": "check",
                 "label": "Kiểm tra"
               },
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             },
             {
               "period_id": "p2",
@@ -117,7 +118,8 @@
               "makeup_date": null,
               "exemption_reason": null,
               "tag": null,
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             },
             {
               "period_id": "p3",
@@ -137,7 +139,8 @@
                 "code": "check",
                 "label": "Kiểm tra"
               },
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             }
           ]
         }
@@ -286,7 +289,8 @@
                 "code": "check",
                 "label": "Kiểm tra"
               },
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             }
           ]
         }
@@ -318,8 +322,8 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ xử lý các tiết này (bỏ trống = tất cả)",
-              "required": false,
+              "label": "Xử lý các tiết này",
+              "required": true,
               "default": null,
               "options": [
                 {
@@ -353,8 +357,8 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ xử lý các tiết này (bỏ trống = tất cả)",
-              "required": false,
+              "label": "Xử lý các tiết này",
+              "required": true,
               "default": null,
               "options": [
                 {
@@ -398,8 +402,8 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ xử lý các tiết này (bỏ trống = tất cả)",
-              "required": false,
+              "label": "Xử lý các tiết này",
+              "required": true,
               "default": null,
               "options": [
                 {
