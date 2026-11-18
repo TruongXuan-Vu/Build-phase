@@ -51,7 +51,7 @@ Một giáo viên bị loại khỏi một tiết nếu:
 1. không thuộc `substitute_roles` của pack, khác tenant, hoặc chính là người xin nghỉ;
 2. đang nghỉ vào ngày đó (ca nghỉ khác còn "sống");
 3. đã có tiết khác đúng ngày và tiết đó (thời khóa biểu có hiệu lực hoặc đã nhận dạy thay; kể cả người đồng giảng cùng tiết);
-4. nhận thêm tiết này sẽ vượt `substitute.hard_constraints.max_periods_per_day` hoặc `max_periods_per_week` của pack (hiện 5 và 18, **giá trị mẫu chờ phỏng vấn**): đếm tiết dạy của mình theo thời khóa biểu cộng tiết dạy thay (đang hiệu lực hoặc đã xong) cộng các tiết đã gợi ý trước đó trong cùng phương án; `null` = không giới hạn;
+4. nhận thêm tiết này sẽ vượt `substitute.hard_constraints.max_periods_per_day` hoặc `max_periods_per_week` của pack (**đã xác nhận với trường 18/11: trường không dùng trần**, pack Trường để trống; đơn vị khác vẫn cấu hình được): đếm tiết dạy của mình theo thời khóa biểu cộng tiết dạy thay (đang hiệu lực hoặc đã xong) cộng các tiết đã gợi ý trước đó trong cùng phương án; `null` = không giới hạn;
 5. `require_same_subject` bật (mặc định tắt) mà không cùng môn;
 6. đã từng được bố trí hoặc đã xin miễn đúng tiết đó (khi lập lại phương án).
 
@@ -63,13 +63,14 @@ Sau khi lọc, các ứng viên được so sánh **lần lượt theo thứ t�
 
 | Tiêu chí | Ý nghĩa | Tốt hơn khi |
 |---|---|---|
+| `rotation` | Xoay vòng (**đã xác nhận với trường 18/11**): số tiết dạy thay từ đầu năm học (1/8, đang hiệu lực hoặc đã xong) **cộng các tiết đã gợi ý trước đó trong cùng phương án** | ít hơn |
 | `same_subject` | Cùng môn với tiết cần dạy (môn lấy từ thời khóa biểu của người đó) | có |
-| `balance_workload` | Số tiết dạy thay đã nhận trong tháng, **tính trước phương án này** | ít hơn |
+| `balance_workload` | Số tiết dạy thay đã nhận trong tháng, tính trước phương án này (giữ cho pack cũ; pack Trường dùng `rotation`) | ít hơn |
 | `same_department` | Cùng tổ với người xin nghỉ | có |
 | `class_continuity` | Liền tiết cùng lớp với người đã được gợi ý ở tiết kề trong phương án, để lớp ít đổi giáo viên | có |
 | `knows_class` | Đã dạy lớp này | có |
 
-Thứ tự mặc định trong `packs/truong-thcs.yaml`: `same_subject`, `balance_workload`, `same_department`, `class_continuity` (**tạm**, chờ trường xác nhận). Tiêu chí lạ bị bỏ qua. `top_n` (mặc định 3) là số ứng viên hiện ra sau khi có thứ tự: một ứng viên chính cộng các **dự phòng** theo cùng tiêu chí; mỗi ứng viên có **lý do bằng chữ** theo từng tiêu chí phù hợp ("Cùng môn Toán", "Tháng này đã dạy thay 1 tiết", "Liền tiết trước hoặc sau, lớp 7A không phải đổi giáo viên"...).
+Thứ tự mặc định trong `packs/truong-thcs.yaml`: `rotation` (đứng đầu: đã xác nhận với trường 18/11), rồi `same_subject`, `same_department`, `class_continuity` (thứ tự phần sau **tạm**, chờ trường xác nhận). Vì là thứ tự từ điển nên `rotation` đứng đầu làm cùng môn chỉ còn phân định khi hai người có cùng số tiết dạy thay (câu hỏi cho trường). Trước đây (`balance_workload` tính trước phương án) một người có thể nhận 8/17 tiết trong một phương án; `rotation` tính cả tiết đã gợi ý nên chia đều. Tiêu chí lạ bị bỏ qua. `top_n` (mặc định 3) là số ứng viên hiện ra sau khi có thứ tự: một ứng viên chính cộng các **dự phòng** theo cùng tiêu chí; mỗi ứng viên có **lý do bằng chữ** theo từng tiêu chí phù hợp ("Năm học này đã dạy thay 2 tiết, thêm 1 tiết trong phương án này", "Cùng môn Toán", "Liền tiết trước hoặc sau, lớp 7A không phải đổi giáo viên"...).
 
 Cờ `substitute.rank_candidates` (mặc định `true`): đặt `false` thì **tắt xếp hạng**, chỉ lọc điều kiện cứng, ứng viên xếp theo id và `proposal.ranking_note` ghi "Chưa xếp hạng...". Khi bật, mọi đề xuất kèm `ranking_note`: "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số".
 
@@ -106,8 +107,8 @@ Không sửa file nào của M3.
 
 1. **Thứ 7 có học không?** File học kỳ 1 có thứ 7 (sheet "TH"), file học kỳ 2 thì không; `working_days` hiển thị chỉ tính thứ 2 đến thứ 6 trong khi tiết sinh theo thời khóa biểu thật.
 2. **Giờ chuông từng tiết** (tiết 1 đến 5 bắt đầu và kết thúc lúc nào): cần cho nhắc việc và kiểm "đã tới giờ dạy"; hiện chỉ có số tiết.
-3. **Ngưỡng giấy khám** (nghỉ ốm bao nhiêu ngày thì cần giấy) và các ngưỡng tải 5 tiết một ngày, 18 tiết một tuần (số mẫu).
-4. Thứ tự ưu tiên các tiêu chí (cùng môn, ít tiết dạy thay trong tháng, cùng tổ, liền tiết cùng lớp...) và có coi "đúng chuyên môn" là điều kiện cứng không.
+3. **Ngưỡng giấy khám** (nghỉ ốm bao nhiêu ngày thì cần giấy): chờ xác nhận. (Trần 5 tiết/ngày, 18 tiết/tuần: **đã xác nhận với trường 18/11 là không dùng**; định mức 19 tiết/tuần THCS, 23 tiểu học, 35 tuần chỉ để thống kê, xem `GET /stats/substitutes`.)
+4. Sau `rotation` (đã xác nhận 18/11), thứ tự các tiêu chí còn lại (cùng môn, cùng tổ, liền tiết cùng lớp...) và có coi "đúng chuyên môn" là điều kiện cứng không; khi hai yêu cầu xung đột (người ít tiết nhất nhưng khác môn) thì ưu tiên bên nào.
 5. Người ở **cơ sở khác** có dạy thay được không; tiết "Sinh hoạt dưới cờ" có cần người dạy thay không.
 6. Có tên tắt giáo viên trùng nhau (hai người cùng tên gọi) không: script đoán và tách, cần xác nhận số giáo viên thật.
 7. Dạy bù: ngày dạy bù chọn theo quy tắc nào (đề xuất tạm: cùng thứ, tuần sau).

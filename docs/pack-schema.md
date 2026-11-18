@@ -43,33 +43,45 @@ approval:                            # Quy trình v2: MỘT bước duyệt, đ�
   route_by: campus                   # chỉ hỗ trợ "campus"; KHÔNG định tuyến theo số ngày hay loại nghỉ
   requester_roles: [teacher, dept_head, bgh]   # ai tạo/gửi đơn được; approver_role xin nghỉ ngoài hệ thống
   coordinator_roles: [dept_head, principal, bgh]  # bố trí người thay, xử lý xin miễn, xếp dạy bù
+  leadership_backup_only: true       # đã xác nhận với trường 18/11: tổ trưởng cùng tổ điều phối; hiệu trưởng/BGH chỉ dự phòng
   substitute_roles: [teacher, dept_head]       # ai được bố trí dạy thay
   urgent:                            # C-15: chỉ là cờ ưu tiên, KHÔNG đổi luồng (không còn skip_levels)
     notify_priority: high            # dành cho thông báo in-app (chưa làm)
+    pin_to_top: true                 # luồng đơn đột xuất còn cần xử lý đứng đầu nhóm "Cần bạn xử lý"
+    auto_flag_same_day: true         # nháp của Trợ lý có ngày bắt đầu <= hôm nay tự bật cờ urgent
 
 substitute:                          # S-02..S-04 (chỉ pack Trường)
   top_n: 3
   hard_constraints:                  # lọc TRƯỚC: vi phạm = loại, 0% cho phép (đề xuất thêm: đúng chuyên môn; chốt sau phỏng vấn)
     - no_timetable_conflict
-    - max_periods_per_day: 5
-    - max_periods_per_week: 18
-  soft_preferences:                  # chỉ để xếp thứ tự SAU khi lọc; KHÔNG có điểm số: so sánh lần lượt theo thứ tự này; thứ tự tạm, chờ trường xác nhận; hệ thống chỉ gợi ý, không tự phân công
-    - same_subject                   # engine hiểu: same_subject, balance_workload, same_department, class_continuity, knows_class
-    - balance_workload
-    - same_department
+    - same_campus                    # đã xác nhận với trường: người dạy thay chỉ lấy trong cơ sở của đơn (gợi ý, bố trí tay, ô chọn người). Mặc định bật; tắt bằng dạng bảng `same_campus: false`. Đơn không có cơ sở: lấy cơ sở của người xin nghỉ, vẫn không có thì không lọc và cảnh báo
+    # không có trần tiết/ngày, tiết/tuần (đã xác nhận với trường 18/11); đơn vị khác vẫn thêm được:
+    # - max_periods_per_day: 5         (tổng tiết dạy chính + dạy thay + đã gợi ý trong phương án)
+    # - max_periods_per_week: 18
+  soft_preferences:                  # chỉ để xếp thứ tự SAU khi lọc; KHÔNG có điểm số: so sánh lần lượt theo thứ tự này; hệ thống chỉ gợi ý, không tự phân công
+    - rotation                       # đã xác nhận 18/11: ít tiết dạy thay nhất từ đầu năm học (1/8), tính cả tiết đã gợi ý trong phương án
+    - same_subject                   # engine hiểu thêm: balance_workload (theo tháng), same_department, class_continuity, knows_class
+    - same_department                # thứ tự từ same_subject trở đi là tạm, chờ trường xác nhận
     - class_continuity
   rank_candidates: true              # false = chỉ lọc điều kiện cứng, ghi rõ "chưa xếp hạng"
-  warn_on_exam: true                 # cảnh báo nếu rơi tiết hoặc tuần kiểm tra
+  workload_standard:                 # đã xác nhận 18/11: CHỈ để thống kê (GET /stats/substitutes), không lọc hay xếp hạng
+    periods_per_week: 19             # THCS 19, tiểu học 23
+    weeks_per_year: 35
+  warn_on_exam: true                 # cảnh báo khi tiết cần dạy thay trùng lịch kiểm tra của lớp (bảng exam_slots)
+  no_same_subject: makeup            # không ai cùng môn trống tiết: makeup = dạy bù + gợi ý người trống tiết trông lớp
+                                     # (phỏng vấn buổi 1, 4); other_subject (mặc định) = gợi ý người khác môn
   response_timeout_hours: 24         # S-06: nhắc người thay; người thay không từ chối tùy ý nên không còn chuyển người kế tiếp (chưa làm)
 
 holidays:                            # dùng khi đếm ngày làm việc
   source: data/holidays_2026.csv
 
-policy_corpus:                       # văn bản đưa vào RAG
+policy_corpus:                       # văn bản đưa vào RAG (docs/policy-rag.md); thiếu file chỉ là cảnh báo
   - doc_id: blld_2019
-    title: "Bộ luật Lao động 2019"
-    path: data/policies/blld_2019.md
+    title: "Bộ luật Lao động 2019 (Luật số 45/2019/QH14)"
+    path: docs/policies/blld_2019.md   # mỗi mục `## [MÃ] Tiêu đề` là một đoạn
     effective_from: "2021-01-01"
+    verbatim: true                   # nguyên văn văn bản gốc -> trích dẫn "đã đối chiếu"; false (mặc định) = ghi chép
+    source_url: "https://luatvietnam.vn/..."   # nơi lấy văn bản gốc
 
 notifications:
   channel: in_app                    # không email, không Zalo
@@ -88,8 +100,10 @@ notifications:
 - `get_pack()` trả pack đang dùng, nạp một lần rồi cache; chọn file bằng biến môi trường `PACK_PATH` (mặc định `packs/truong-thcs.yaml`, đường dẫn tương đối tính từ thư mục gốc repo). `reload_pack()` bỏ cache.
 - Pack có sẵn: `packs/truong-thcs.yaml` (Trường THCS) và `packs/bo07.yaml` (doanh nghiệp tối thiểu, duyệt một bước, không có khối `substitute`).
 - Kiểm tra chéo khi nạp: mọi vai trò được nhắc phải có trong `roles`; `approver_role` không nằm trong `requester_roles`; `delegate_role` khác `approver_role` và bắt buộc khi `allow_delegation`; có khối `substitute` thì phải có `coordinator_roles` và `substitute_roles`, không có thì hai khóa này phải trống; `max_periods_per_day` không lớn hơn `max_periods_per_week`.
-- Tham số thêm, đều có mặc định và đang **chờ phỏng vấn**: `approval.principal_scope` (chỉ `tenant`, PRD #9), `substitute.max_exemption_requests` (mặc định 1; bỏ trống = không giới hạn, PRD #10), `substitute.hard_constraints.require_same_subject` (mặc định false), `substitute.rank_candidates` (mặc định true; false = chỉ lọc cứng, ghi "chưa xếp hạng"). `max_periods_per_day`, `max_periods_per_week` và `response_timeout_hours` vẫn là giá trị mẫu.
-- Chưa nối vào engine duyệt và router: code đang đọc `DEFAULT_PACK` trong `src/core/approval_config.py`. Khi nối, `from_pack(get_pack().model_dump())` cho đúng cấu hình của pack Trường; pack doanh nghiệp (không có `coordinator_roles`) cần `from_pack` chấp nhận danh sách trống.
+- Tham số thêm, đều có mặc định và đang **chờ phỏng vấn**: `approval.principal_scope` (chỉ `tenant`, PRD #9), `substitute.max_exemption_requests` (mặc định 1; bỏ trống = không giới hạn, PRD #10), `substitute.hard_constraints.require_same_subject` (mặc định false), `substitute.rank_candidates` (mặc định true; false = chỉ lọc cứng, ghi "chưa xếp hạng"), `response_timeout_hours` (giá trị mẫu).
+- **Đã xác nhận với trường 18/11:** BGH duyệt đơn; tổ trưởng cùng tổ điều phối người dạy thay, hiệu trưởng/BGH chỉ dự phòng (`leadership_backup_only`); tổ trưởng không duyệt; bỏ trần 5 tiết/ngày và 18 tiết/tuần (`max_periods_per_day`, `max_periods_per_week` mặc định trống = không giới hạn, vẫn cấu hình được); định mức 19 tiết/tuần (THCS), 23 (tiểu học), 35 tuần chỉ để thống kê (`workload_standard`); xếp hạng ưu tiên người dạy thay ít nhất (`rotation` đứng đầu).
+- Engine duyệt và router đọc pack qua `from_pack(get_pack().model_dump())` (`src/core/approval_config.py`); pack doanh nghiệp (không có `coordinator_roles`) được chấp nhận.
+- Kiểm tra một pack trước khi dùng: `python scripts/check_pack.py packs/<file>.yaml` (lỗi schema, lịch lễ, văn bản quy chế; mã thoát 1 khi lỗi). Xem `docs/xd01-k9.md`.
 
 ## Khóa của khối `approval` (code đọc)
 | Khóa | Kiểu | Mặc định | Ý nghĩa |
@@ -100,8 +114,11 @@ notifications:
 | `route_by` | `campus` | `campus` | Duyệt định tuyến theo `Case.campus_id` (cơ sở của người tạo) |
 | `requester_roles` | danh sách chuỗi | `[teacher, dept_head, bgh]` | Ai tạo/gửi đơn; vai trò ngoài danh sách (hiệu trưởng) nhận `403` |
 | `coordinator_roles` | danh sách chuỗi | `[dept_head, principal, bgh]` | Bố trí người thay, xử lý xin miễn, xếp dạy bù. Phạm vi suy từ vai trò: `approver_role` là cả trường, `delegate_role` theo cơ sở được ủy quyền, vai trò còn lại (tổ trưởng) theo tổ (`department`) của người xin nghỉ |
+| `leadership_backup_only` | bool | `false` (pack Trường: `true`) | Đã xác nhận 18/11. `true`: `approver_role` và `delegate_role` chỉ điều phối khi tổ của người xin nghỉ không có tổ trưởng khác (không có, hoặc tổ trưởng là người xin nghỉ); ngược lại nhận `403` và nút trên thẻ bị khóa có lý do |
 | `substitute_roles` | danh sách chuỗi | `[teacher, dept_head]` | Ai được bố trí dạy thay |
 | `urgent.notify_priority` | chuỗi | (không dùng) | Ưu tiên thông báo cho đơn `urgent`; chưa làm |
+| `urgent.pin_to_top` | bool | `true` | C-15: luồng đơn đột xuất cần xử lý đứng đầu `/threads` |
+| `urgent.auto_flag_same_day` | bool | `true` | C-15: nháp do Trợ lý soạn có ngày bắt đầu <= hôm nay tự bật `urgent` (kèm cảnh báo) |
 
 ## Khóa đã bỏ và khóa trung gian
 Bộ đọc cấu hình **từ chối** (ném lỗi nêu rõ lý do) ba khóa cũ, để pack cũ không chạy sai âm thầm:
@@ -113,6 +130,6 @@ Bộ đọc cấu hình **từ chối** (ném lỗi nêu rõ lý do) ba khóa c�
 Các khóa `approval.urgent.enabled`, `same_day_cutoff` và `skip_levels` của bản cũ **không bị từ chối nhưng không còn được đọc**: nghỉ đột xuất chỉ là cờ `urgent` trên đơn, không đổi luồng (bộ đọc hiện bỏ qua cả khối `urgent`).
 
 ## Việc chưa chốt
-- Thư mục `packs/` đã có (`truong-thcs.yaml`, `bo07.yaml`). Thư mục `data/` (ngày lễ, văn bản chính sách) chưa có file; Pack Loader chưa kiểm tra file đó tồn tại.
-- `max_periods_per_day` và `max_periods_per_week` là giá trị mẫu, cần lấy từ phỏng vấn.
+- Lịch lễ: `data/holidays_2026.csv` (cột `date,name`, nằm trong repo; mọi thứ khác trong `data/` vẫn bị gitignore). Đọc ở `src/services/calendar.py`: đếm ngày làm việc của đơn bỏ cuối tuần và ngày lễ; sinh tiết bỏ Chủ nhật và ngày lễ. File thiếu thì coi như không có ngày lễ (ghi cảnh báo một lần); sai định dạng thì lỗi nêu dòng. Danh sách 2026 lấy theo tin báo chí về thông báo nghỉ lễ, **chưa đối chiếu văn bản gốc**; chưa có 2027.
+- Chờ xác nhận với trường: thứ Bảy có học không, giờ chuông từng tiết, ngưỡng số ngày cần giấy khám.
 - Quy trình v2 chưa kiểm chứng với trường: tên vai trò, một bước duyệt, ủy quyền theo cơ sở. Hiệu trưởng cấp trường hay theo cơ sở chưa chốt (khối `approval` hiện giả định cấp trường).

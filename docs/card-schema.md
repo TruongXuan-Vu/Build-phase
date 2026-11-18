@@ -18,7 +18,7 @@ Khi tài liệu này khác code thì **code thắng**. Quy trình v2 là ý ki�
 ```jsonc
 {
   "id": "case:3f9c.../period_plan",   // "<thread_id>/<type>", mỗi loại thẻ tối đa một lần trong một luồng
-  "type": "own_request",              // own_request | pending_approval | period_plan | replan | assigned_to_me | makeup_pending | delegation_draft
+  "type": "own_request",              // own_request | pending_approval | period_plan | replan | assigned_to_me | makeup_pending | delegation_draft | leave_draft
   "thread_id": "case:3f9c...",
   "case_id": "3f9c...",               // null với delegation_draft
   "delegation_id": null,              // chỉ có ở delegation_draft
@@ -34,7 +34,7 @@ Khi tài liệu này khác code thì **code thắng**. Quy trình v2 là ý ki�
 
 `stamp` là dấu "ai làm gì lúc nào" của lần thay đổi gần nhất liên quan tới thẻ, **kể cả khi người khác đã xử lý trước người xem**: "Trần Thị Bình đã duyệt đơn lúc 08:35 18/11. Đơn đã được xử lý, bạn không cần làm gì thêm"; "Phạm Quốc Dũng đã bố trí bạn dạy thay 2 tiết lúc 09:05 18/11". Người xem là chính người làm thì chủ ngữ là "Bạn". Giờ hiển thị theo giờ Việt Nam; `at` là ISO 8601 UTC.
 
-### 2.1 Bảy loại thẻ
+### 2.1 Tám loại thẻ
 
 | `type` | Ai thấy | Khi nào có | Nội dung chính |
 |---|---|---|---|
@@ -45,6 +45,7 @@ Khi tài liệu này khác code thì **code thắng**. Quy trình v2 là ý ki�
 | `assigned_to_me` | Người thay | Người này đang (hoặc đã) được bố trí ít nhất một tiết của ca | Các tiết của riêng mình, số lượt xin miễn còn lại; báo xong, xin miễn |
 | `makeup_pending` | Người điều phối (quản trị chỉ xem) | Có tiết `makeup` | Các tiết dạy bù, ngày dạy bù; xác nhận đã dạy bù (điều phối viên xác nhận, **không phải người xin nghỉ**) |
 | `delegation_draft` | Hiệu trưởng (đủ nút); BGH được ủy quyền (chỉ xem) | Luồng ủy quyền | Người được ủy quyền, cơ sở, hiệu lực cũ → mới đề xuất; gia hạn, thu hồi |
+| `leave_draft` | Người hỏi Trợ lý (vai trò được xin nghỉ) | Chỉ trên `/chat/stream`, khi Trợ lý soạn nháp đơn từ lời người dùng (S1). **Không có trong DB**, không có ở `GET /threads`; `thread_id` là `chat:<session_id>` | Loại nghỉ, thời gian, số ngày làm việc, lý do, đột xuất; khối `checks` "Kiểm tra bản nháp" (chỗ cần sửa, lưu ý như cần giấy tờ, ngày đã qua). Một nút `create_draft` "Tạo đơn nháp" `POST /cases` với `body_template` đã điền đủ; khóa kèm lý do khi thiếu trường, có chỗ cần sửa, hoặc vai trò không được xin nghỉ. Bấm xong thì đơn ở trạng thái Nháp và luồng `case:<id>` có thẻ `own_request` (nút Gửi duyệt) |
 
 Một người có thể có nhiều thẻ trong một luồng: tổ trưởng điều phối thấy `pending_approval` (khóa) + `period_plan` + `replan` + `makeup_pending` khi tiết ở các trạng thái đó; tổ trưởng cũng là người thay của một tiết thì thấy thêm `assigned_to_me`. Người xin nghỉ **chỉ** có `own_request` (kể cả khi họ là tổ trưởng: không tự điều phối đơn của mình).
 
@@ -73,10 +74,10 @@ Mỗi khối có `type` để phân biệt.
 | `date`, `period`, `class_name`, `subject` | Ngày, số tiết (null ở tiết đại diện cả ca), lớp, môn |
 | `status` | `{code, label}`: nhãn tiếng Việt (Chưa có người, Đã bố trí, Xin miễn, Dạy bù, Đã xong); `code` chỉ để chọn màu |
 | `current_teacher` | `{id, name}` người đang được bố trí hoặc đã dạy; null nếu chưa có |
-| `proposal` | Đề xuất tất định (không dùng LLM): `{teacher: {id, name} \| null, makeup_date \| null, reason, fallbacks: [{teacher, reason}], ranking_note}`. `teacher` null = đề xuất dạy bù (kèm `makeup_date`) hoặc chưa gợi ý được. `reason` là lý do bằng chữ theo từng tiêu chí; `fallbacks` là dự phòng theo cùng tiêu chí; `ranking_note` nhắc thứ tự là theo tiêu chí tạm của pack, không phải điểm số (hoặc "Chưa xếp hạng" khi pack tắt xếp hạng). Chỉ là đề xuất, người điều phối chốt bằng nút. null khi chưa có đề xuất (người không điều phối, hoặc ca chưa duyệt) |
+| `proposal` | Đề xuất tất định (không dùng LLM): `{teacher: {id, name} \| null, makeup_date \| null, reason, fallbacks: [{teacher, reason}], ranking_note, supervisor, warnings}`. `teacher` null = đề xuất dạy bù (kèm `makeup_date`) hoặc chưa gợi ý được. `reason` là lý do bằng chữ theo từng tiêu chí; `fallbacks` là dự phòng theo cùng tiêu chí; `ranking_note` nhắc thứ tự là theo tiêu chí tạm của pack, không phải điểm số (hoặc "Chưa xếp hạng" khi pack tắt xếp hạng). `supervisor` `{id, name} \| null`: khi đề xuất dạy bù vì không ai cùng môn trống tiết (pack `substitute.no_same_subject: makeup`), người trống tiết lên **trông lớp** (không phải người dạy thay; mục `assign_plan` vẫn là dạy bù, ghi chú nêu người trông lớp). `warnings`: mã cảnh báo, hiện có `exam_scheduled_in_affected_slot` (lớp có lịch kiểm tra đúng tiết đó, bảng `exam_slots`, khi pack bật `warn_on_exam`). Chỉ là đề xuất, người điều phối chốt bằng nút. null khi chưa có đề xuất (người không điều phối, hoặc ca chưa duyệt) |
 | `makeup_date` | Ngày dạy bù đã xếp (null nếu chưa) |
 | `exemption_reason` | Lý do xin miễn. **Luôn null với người xin nghỉ** |
-| `tag` | `{code, label}` hoặc null: "Kiểm tra" (tiết chưa có người hoặc đang xin miễn, cần người điều phối chú ý) hoặc "Dạy bù" |
+| `tag` | `{code, label}` hoặc null: `makeup` "Dạy bù"; `exam` "Có kiểm tra" (đề xuất có cảnh báo lịch kiểm tra); `check` "Kiểm tra" (tiết chưa có người hoặc đang xin miễn, cần người điều phối chú ý). Theo thứ tự ưu tiên đó |
 | `editable` | true nếu người xem đổi được người cho dòng này. Khi người dùng đổi một dòng, client sửa mục tương ứng trong `body_template.assignments` (mục 4.2) |
 | `done_disabled_reason` | Chỉ ở thẻ `assigned_to_me`: lý do tiết này **chưa** báo xong được (vd "Chưa báo hoàn thành được tiết 1 ngày 23/11/2026: ... hôm nay mới là 20/11/2026"); `null` = báo được hoặc không áp dụng. Dùng để khóa từng dòng khi người dùng chọn tiết |
 
@@ -111,7 +112,7 @@ Mỗi khối có `type` để phân biệt.
 |---|---|---|
 | `note` | Ô văn bản | chuỗi |
 | `date` | Chọn ngày (`min` = ngày sớm nhất chọn được) | `YYYY-MM-DD` |
-| `teacher_picker` | Chọn giáo viên theo tên (tìm qua API người dùng khi có; `default` là gợi ý nếu có) | id người dùng |
+| `teacher_picker` | Chọn giáo viên theo tên (tìm qua API người dùng khi có; `default` là gợi ý nếu có). `campus_id` (khi pack bật `same_campus`; đơn không có cơ sở thì cơ sở của người xin nghỉ): chỉ hiện người thuộc cơ sở đó. `substitute_roles`: chỉ hiện người có một vai trò (chính hoặc phụ) trong danh sách. Server cũng từ chối người khác cơ sở hay không có vai trò dạy thay (`400 validation_failed`, `fields: ["teacher_id"]`) | id người dùng |
 | `period_selection` | Chọn một số tiết (`options[{value: period_id, label}]`). `options` và `default` **chỉ gồm các tiết engine cho phép làm hành động này**; luôn `required` và client **luôn gửi `period_ids` tường minh** (không để trống: endpoint hiểu trống là "mọi tiết hợp lệ của người gọi", nên người vừa điều phối vừa dạy thay có thể bị tính nhầm sang tiết dạy bù). Nút khóa thì `options` liệt kê mọi tiết để xem và không có `default` | mảng `period_id` |
 
 Quy tắc thay vào `body_template`: một giá trị chuỗi **đúng bằng** `"{{tên}}"` được thay bằng giá trị của input `tên`; input không bắt buộc mà để trống thì **bỏ hẳn khóa đó** khỏi body. Mọi giá trị khác (số, chuỗi thường, mảng, đối tượng) gửi nguyên văn.
@@ -158,7 +159,11 @@ Bảng này **suy ra từ engine**, không đặt luật mới. Nút "Bấm đư
 
 `T` không bao giờ tự duyệt hay tự điều phối đơn của mình. Hiệu trưởng không tạo đơn trong hệ thống (xin nghỉ ngoài hệ thống).
 
+Thẻ duyệt (`pending_approval`, `own_request`) có thêm dòng `facts` khi cần: "Ngày lễ trong khoảng" (ngày lễ nằm trong khoảng nghỉ, nên số ngày làm việc ít hơn số ngày lịch) và "Trùng ngày" (C-04: đơn đã gửi khác của cùng người trùng ngày; **chỉ cảnh báo, không chặn**, người duyệt quyết).
+
 ### 5.2 Tiết (sau duyệt)
+
+"Điều phối" là tổ trưởng cùng tổ với người xin nghỉ. Hiệu trưởng/BGH được ủy quyền **chỉ điều phối dự phòng** (tổ không còn tổ trưởng khác: không có, hoặc tổ trưởng là người xin nghỉ; **đã xác nhận với trường 18/11**). Ngoài trường hợp đó họ vẫn thấy thẻ nhưng mọi nút điều phối khóa với lý do "Tổ trưởng cùng tổ điều phối ca này; ...", và luồng ở nhóm `waiting_others`.
 
 | Trạng thái tiết | Điều phối | Người thay giữ tiết | Người khác |
 |---|---|---|---|
@@ -176,12 +181,13 @@ Mỗi ca liên quan tới người dùng là một luồng; thêm luồng ủy q
 
 ### `GET /api/v1/threads?group=&limit=`
 
-Trả mảng `ThreadSummary`: `{id, case_id | delegation_id, title, subtitle, group, unread, updated_at}`.
+Trả mảng `ThreadSummary`: `{id, case_id | delegation_id, title, subtitle, group, unread, urgent, updated_at}`.
 
 - `id`: `case:<case_id>` hoặc `delegation:<delegation_id>`.
 - `group`: `need_action` (có ít nhất một nút **chính** bấm được dành cho bạn; hoặc ủy quyền sắp hết hạn) | `waiting_others` | `done` (ca ở trạng thái cuối, hoặc người thay đã báo xong mọi tiết của mình).
 - `subtitle`: nhãn trạng thái tiếng Việt, kèm gợi ý việc cần làm khi `need_action` (vd "Chờ duyệt · Cần bạn duyệt").
 - `unread`: có việc cần bạn mà **người làm gần nhất là người khác**. Chưa lưu mốc "đã đọc" (việc sau), nên đây là xấp xỉ.
+- `urgent`: cờ nghỉ đột xuất của ca (luồng ủy quyền luôn `false`). Giao diện hiện chip "Đột xuất". Khi `approval.urgent.pin_to_top` bật (mặc định), luồng đột xuất trong nhóm `need_action` đứng đầu nhóm (C-15); không đổi luồng duyệt.
 - Xếp theo nhóm (cần làm, chờ người khác, đã xong), rồi `updated_at` mới nhất trước. Luồng đã xong chỉ hiện 14 ngày kể từ lần thay đổi cuối. Lọc nhóm, lọc luồng đã xong cũ và xếp thứ tự đều làm **trước** khi cắt `limit` (tối đa 200 luồng trả về), nên ca cũ còn cần xử lý không bị ca mới hơn đẩy khỏi sidebar. Dữ liệu nạp theo lô (vài truy vấn cho mọi ca), tối đa 2000 ca mới nhất. `group` không hợp lệ: `400`.
 
 **Quy tắc mở và đóng luồng theo vai trò:**
@@ -189,7 +195,7 @@ Trả mảng `ThreadSummary`: `{id, case_id | delegation_id, title, subtitle, gr
 | Vai trò | Luồng mở khi | Đóng (nhóm "đã xong") khi |
 |---|---|---|
 | Người xin nghỉ | Tạo đơn (kể cả nháp) | Ca ở trạng thái cuối |
-| Hiệu trưởng | Đơn của bất kỳ ai đã được gửi | Ca ở trạng thái cuối |
+| Hiệu trưởng | Đơn của bất kỳ ai đã được gửi (điều phối chỉ khi dự phòng, xem 5.2) | Ca ở trạng thái cuối |
 | BGH được ủy quyền | Đơn đã gửi của cơ sở đang được ủy quyền | Ca ở trạng thái cuối; hết ủy quyền thì không còn thấy ca |
 | Tổ trưởng | Đơn đã gửi của người cùng tổ | Ca ở trạng thái cuối |
 | Người thay | Được bố trí ít nhất một tiết còn hiệu lực | Báo xong mọi tiết của mình, hoặc bị miễn hết tiết (mất luồng) |
@@ -207,10 +213,10 @@ Cùng đầu vào và quy tắc đăng nhập với `/chat` (`{message, session_
 |---|---|---|
 | `meta` | `{session_id}` | Đầu tiên, một lần. `session_id` do server sinh nếu client không gửi |
 | `status` | `{text}` | Mỗi bước xử lý, nhãn tiếng Việt ("Đang kiểm tra yêu cầu", "Đang suy nghĩ", "Đang tra cứu thông tin", "Đang kiểm tra lại kết quả", "Đang soạn câu trả lời"). **Không bao giờ có tên công cụ** |
-| `token` | `{text}` | Dành sẵn cho khi LLM phát từng đoạn; hiện chưa phát |
+| `token` | `{text}` | Dành sẵn cho khi LLM phát từng đoạn; **hiện chưa phát** (LLM trả JSON có cấu trúc, đoạn giữa chừng không phải chữ cho người đọc) |
 | `card` | `{card: Card}` | Agent trỏ tới một ca (hoặc ủy quyền) cần hiện thẻ. Thẻ **dựng lại từ DB cho đúng người xem**, không do LLM viết |
 | `interrupt` | `{session_id, question, action, resume_path}` | Agent chờ người xác nhận một hành động rủi ro. `action` là nhãn tiếng Việt. Resume bằng `POST /chat/resume` `{session_id, resume: "approve" \| "reject"}`. Các `card` mà agent đã nêu được phát **trước** `interrupt`. Sau `interrupt` stream kết thúc, **không có `done`** |
-| `done` | `{session_id, response}` | Kết thúc bình thường; `response` là câu trả lời cuối |
+| `done` | `{session_id, response, citations}` | Kết thúc bình thường; `response` là câu trả lời cuối (đã qua bước kiểm tra C-11: bỏ câu tự nhận đã ghi, bỏ mã trích dẫn không có thật, ghi chú khi nêu quy định mà chưa tra). `citations[]` = `{id, source, title, text}` các đoạn quy chế đã tra (mã `PACK-...` sinh từ pack của trường); `response` chỉ nhắc `[id]` có trong danh sách này |
 | `error` | `{code, message}` | Lỗi giữa chừng (LLM hay graph lỗi). `message` là câu tiếng Việt chung ("Trợ lý tạm thời không trả lời được. Thẻ và nút vẫn dùng được."), **không lộ chi tiết lỗi**. Sau `error` stream kết thúc, không có `done` |
 
 Thứ tự: `meta`, rồi các `status`, rồi (tùy) `card`, rồi đúng một trong `done` | `interrupt` | `error`. Thẻ được dựng trong threadpool (truy vấn đồng bộ không chặn event loop và keep-alive). Lỗi **trước** khi stream bắt đầu (chưa đăng nhập, `session_id` không phải của mình, body sai) trả HTTP 401/404/400 như `/chat`, **không** phải sự kiện. Khi LLM lỗi, client vẫn dựng thẻ từ `GET /threads/{id}`: nút không phụ thuộc stream.
@@ -220,5 +226,5 @@ Thứ tự: `meta`, rồi các `status`, rồi (tùy) `card`, rồi đúng một
 - Gợi ý người thay (`proposal`, `impact_notes`) đã có (S-02 đến S-04, `docs/timetable-ranking.md`); chưa có cảnh báo tiết trùng lịch kiểm tra (chưa có dữ liệu lịch kiểm tra).
 - Khối `checks` và `citation` của `pending_approval` chờ nguồn dữ liệu (kiểm tra quy chế/RAG, impact); builder đã nhận và vẽ khi được cấp.
 - Mốc "đã đọc" cho `unread` (cần lưu theo người dùng).
-- API danh sách người dùng/cơ sở để `teacher_picker` chọn theo tên.
-- Luồng sidebar tạo đơn nháp bằng hội thoại (S1) cần phần LLM; thẻ `own_request` đã có nút gửi/sửa/hủy.
+- Trợ lý chỉ đọc và soạn nháp (`list_my_cases`, `get_case_status`, `list_my_substitute_periods`, `lookup_policy`, `draft_leave_request`, `check_leave_balance`, `count_working_days`, `suggest_substitutes`); không có tool ghi nên hiện không có `interrupt` thật (khung HITL giữ lại, test bằng tool giả). Mọi thao tác ghi qua nút trên thẻ.
+- Sự kiện `token`: chưa phát (xem mục 7).
