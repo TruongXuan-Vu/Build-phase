@@ -83,6 +83,8 @@ export type SubstituteStatus = 'assigned' | 'exemption_requested' | 'done' | 're
 export interface SubstituteProposal {
   id: string
   case_id: string
+  /** Tiết được bố trí; null ở dữ liệu cũ (từ trước khi bố trí theo tiết). */
+  case_period_id: string | null
   /** User.id của người được bố trí dạy thay. */
   teacher_id: string
   rank: number
@@ -94,8 +96,39 @@ export interface SubstituteProposal {
   created_at: string
 }
 
+/**
+ * Trạng thái một tiết (bố trí theo từng tiết): open -> assigned | makeup; assigned -> done | exemption_requested;
+ * exemption_requested -> assigned | makeup; makeup -> done. Trạng thái ca tổng hợp từ các tiết.
+ */
+export type PeriodStatus = 'open' | 'assigned' | 'exemption_requested' | 'makeup' | 'done'
+
+/**
+ * Một tiết cần dạy thay của ca, sinh khi ca được duyệt từ thời khóa biểu của người nghỉ. Người nghỉ không có thời khóa
+ * biểu thì ca có MỘT tiết đại diện (slot_id, period, class_id, subject đều null).
+ */
+export interface CasePeriod {
+  id: string
+  case_id: string
+  date: string // YYYY-MM-DD
+  slot_id: string | null
+  class_id: string | null
+  subject: string | null
+  /** Tiết thứ mấy trong ngày; null ở tiết đại diện. */
+  period: number | null
+  status: PeriodStatus
+  /** Ngày dạy bù (khi status = makeup), có thể null nếu chưa chọn ngày. */
+  makeup_date: string | null
+  /** Người thay hiện tại (User.id); null nếu chưa bố trí hoặc dạy bù. */
+  teacher_id: string | null
+  proposal_id: string | null
+  /** Lý do xin miễn (khi status = exemption_requested). */
+  exemption_reason: string | null
+}
+
 export interface CaseDetail extends Case {
   approval_steps: ApprovalStep[]
+  /** Các tiết cần dạy thay; rỗng khi ca chưa được duyệt. */
+  periods: CasePeriod[]
   substitutes: SubstituteProposal[]
   /** Chưa có ở backend: luôn null. */
   impact: Record<string, unknown> | null
@@ -119,33 +152,53 @@ export interface DecisionRequest {
   version: number
 }
 
+/** Một mục bố trí: có teacher_id thì bố trí người thay cho tiết; không có thì xếp tiết đó dạy bù. */
+export interface AssignmentItem {
+  period_id: string
+  teacher_id?: string
+  /** Chỉ khi xếp dạy bù (không có teacher_id). */
+  makeup_date?: string | null
+  note?: string | null
+}
+
+/**
+ * Bố trí THEO TỪNG TIẾT (assignments, bố trí một phần được) hoặc dạng cũ (teacher_id: một người cho mọi tiết đang open).
+ * Chỉ dùng MỘT trong hai.
+ */
 export interface AssignmentRequest {
-  teacher_id: string
   version: number
+  teacher_id?: string
+  assignments?: AssignmentItem[]
 }
 
 export interface VersionRequest {
   version: number
 }
 
-/** Người thay gửi lý do chính đáng để xin miễn/đổi. */
-export interface ExemptionRequest {
-  reason: string
+/** Hành động trên các tiết của người gọi: bỏ trống period_ids = mọi tiết hợp lệ. */
+export interface PeriodsRequest {
   version: number
+  period_ids?: string[]
+}
+
+/** Người thay gửi lý do chính đáng để xin miễn/đổi (các tiết được bố trí cho mình). */
+export interface ExemptionRequest extends PeriodsRequest {
+  reason: string
 }
 
 /** Cách xử lý xin miễn: giữ phân công, chọn giáo viên khác (kèm teacher_id), hoặc xếp lịch dạy bù. */
 export type ExemptionOption = 'keep' | 'replace' | 'makeup'
 
-export interface ResolveExemptionRequest {
+export interface ResolveExemptionRequest extends PeriodsRequest {
   option: ExemptionOption
-  /** Bắt buộc khi option = replace; phải khác người hiện được bố trí. */
+  /** Bắt buộc khi option = replace; phải khác người hiện được bố trí và không trùng lịch. */
   teacher_id?: string | null
   note?: string | null
-  version: number
+  /** Tùy chọn khi option = makeup. */
+  makeup_date?: string | null
 }
 
-/** Không tìm được người thay: chuyển ca sang chờ dạy bù. */
+/** Không tìm được người thay: chuyển mọi tiết đang open sang dạy bù. */
 export interface MakeupRequest {
   note?: string | null
   makeup_date?: string | null // YYYY-MM-DD

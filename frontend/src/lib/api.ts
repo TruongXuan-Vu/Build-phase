@@ -12,11 +12,12 @@ import type {
   DelegationCreate,
   ExemptionRequest,
   LoginResponse,
+  CasePeriod,
   MakeupRequest,
+  PeriodsRequest,
   ResolveExemptionRequest,
   SubstituteProposal,
   User,
-  VersionRequest,
 } from '../types/api.ts'
 import { getApiUrl } from './config.ts'
 import { getToken, handleUnauthorized } from './session.ts'
@@ -143,8 +144,8 @@ export function createApi(deps: ApiDeps) {
 
     assign: (id: string, body: AssignmentRequest) =>
       request<CaseDetail>(`${caseUrl(id)}/assignment`, { method: 'POST', body }),
-    /** Người thay báo hoàn thành; hoặc người điều phối xác nhận đã dạy bù khi ca ở makeup_pending. */
-    reportDone: (id: string, body: VersionRequest) =>
+    /** Người thay báo xong các tiết của mình; hoặc người điều phối xác nhận các tiết dạy bù. period_ids bỏ trống = mọi tiết hợp lệ. */
+    reportDone: (id: string, body: PeriodsRequest) =>
       request<CaseDetail>(`${caseUrl(id)}/report-done`, { method: 'POST', body }),
     /** Người thay xin miễn/đổi kèm lý do chính đáng (người thay không được từ chối tùy ý). */
     requestExemption: (id: string, body: ExemptionRequest) =>
@@ -155,6 +156,8 @@ export function createApi(deps: ApiDeps) {
     /** Không tìm được người thay: chuyển ca sang chờ dạy bù. */
     scheduleMakeup: (id: string, body: MakeupRequest) =>
       request<CaseDetail>(`${caseUrl(id)}/makeup`, { method: 'POST', body }),
+    /** Các tiết của ca (sinh khi duyệt) kèm trạng thái, người thay hiện tại và ngày dạy bù. */
+    periods: (id: string) => request<CasePeriod[]>(`${caseUrl(id)}/periods`),
     substitutes: (id: string) => request<SubstituteProposal[]>(`${caseUrl(id)}/substitutes`),
     audit: (id: string) => request<AuditEntry[]>(`${caseUrl(id)}/audit`),
 
