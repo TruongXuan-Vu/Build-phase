@@ -43,9 +43,19 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 | Method | Path | Mô tả |
 |---|---|---|
 | POST | `/chat` | **Cần Bearer token** (thiếu: `401`). Gửi `{message, session_id?}`; bỏ trống `session_id` thì server mở thread mới và trả `session_id` trong response; có `session_id` thì phải là thread của chính người gọi (do server cấp), nếu không `404 not_found` (không phân biệt thread của người khác với thread không tồn tại; client không tự đặt được id mới). Trả `{response, parsed_leave?, citations[], balance?, missing_fields[], session_id}`. Thiếu trường thì `missing_fields` không rỗng và `response` là câu hỏi lại |
+| POST | `/chat/stream` | **Cần Bearer token** (thiếu: `401`). Cùng đầu vào và quy tắc `session_id` với `/chat` nhưng trả `text/event-stream` (header `Cache-Control: no-cache`, `X-Accel-Buffering: no`): `meta`, các `status` (nhãn tiếng Việt, không có tên công cụ), `card` (thẻ dựng từ DB cho đúng người gọi), rồi đúng một trong `done` \| `interrupt` \| `error`. Lỗi trước khi stream bắt đầu (`401`, `404`, `400`) vẫn là HTTP như `/chat`; lỗi giữa chừng là sự kiện `error` chung, không lộ chi tiết. Cứ 15 giây lặng thì có dòng `: keep-alive`. Chi tiết từng sự kiện: `docs/card-schema.md` mục 7. `/chat` JSON vẫn giữ |
 | POST | `/chat/resume` | **Cần Bearer token** (thiếu: `401`). Resume sau interrupt: `{session_id, resume: "approve" \| "reject"}`; chỉ chủ của thread, người khác hoặc `session_id` không có: `404 not_found` (đã có trong `src/api/routes.py`) |
 
 `parsed_leave` = `{leave_type, date_from, date_to, working_days, reason, urgent}`. `working_days` do code tính, không do LLM (code hiện tại mới trừ thứ Bảy và Chủ nhật, **chưa trừ ngày lễ**); chỉ để hiển thị, **không** dùng để định tuyến duyệt. `working_days` luôn là số ngày **T2 đến T6** (hiển thị); danh sách tiết của ca (`periods`) thì theo thời khóa biểu thật, nên có tiết thứ Bảy nếu thời khóa biểu có (xem mục "Bố trí theo từng tiết"). Chủ thread (tenant, người dùng) lưu **trong bộ nhớ** cùng vòng đời với checkpointer của graph: khởi động lại server thì `session_id` cũ nhận `404`.
+
+### Luồng và thẻ (khung "Trợ lý") — `docs/card-schema.md`
+Chỉ đọc. Hợp đồng đầy đủ ở `docs/card-schema.md`; ví dụ JSON ở `tests/fixtures/cards/`. Agent KHÔNG có tool ghi: mọi thao tác ghi đi qua nút trên thẻ, gọi các endpoint có `version` ở dưới. Thẻ không lưu trong DB mà dựng lại từ trạng thái ca/tiết + vai trò người xem + ủy quyền hiệu lực; nút sinh từ dữ liệu, không do LLM viết, nên vẫn bấm được khi LLM lỗi.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/threads` | Luồng ở sidebar của người gọi: `[{id, case_id \| delegation_id, title, subtitle, group, unread, updated_at}]`. `id` là `case:<id>` hoặc `delegation:<id>`; `group` là `need_action` \| `waiting_others` \| `done`. Lọc `?group=` (sai: `400`), `?limit=` (tối đa 200). Xếp theo nhóm rồi lần thay đổi gần nhất; luồng đã xong chỉ hiện 14 ngày |
+| GET | `/threads/{id}` | `{thread, cards[]}`. Phạm vi xem giống `GET /cases/{id}` (tenant, vai trò, ủy quyền); ngoài phạm vi hoặc không có việc gì với ca: `404`. Luồng ủy quyền chỉ hiệu trưởng (đủ nút) và BGH được ủy quyền (chỉ xem) mở được |
+| GET | `/cases/{id}/cards` | `cards[]` của ca (cùng nội dung với `GET /threads/case:{id}`). Mỗi thẻ: `id`, `type` (`own_request` \| `pending_approval` \| `period_plan` \| `replan` \| `assigned_to_me` \| `makeup_pending` \| `delegation_draft`), `version`, `title`, `subtitle`, `badge {label, tone}`, `blocks[]`, `actions[]`, `stamp`. Mỗi nút: `id`, `label`, `kind`, `method`, `path`, `headers?`, `body_template` (đã có `version`), `inputs[]`, `confirm?`, `disabled_reason` (`null` = bấm được). Nút bấm được thì endpoint thật chấp nhận; nút khóa vẫn được trả về kèm lý do (riêng "Xin miễn" hết lượt thì ẩn). Người xin nghỉ không thấy lý do xin miễn ở bất kỳ thẻ nào |
 
 ### Ca nghỉ
 Người tạo đơn là `teacher`, `dept_head` hoặc `bgh` (như nhau). `principal` (hiệu trưởng) **không tạo hay gửi đơn** (xin nghỉ ngoài hệ thống): `403` nêu rõ.
@@ -153,6 +163,7 @@ Tên cột là vai trò của pack Trường mẫu; route thật đọc vai trò
 | `GET /delegations` | không | không | có (của mình) | có (tất cả) | không |
 | `GET /cases`, `GET /cases/{id}`, `/audit` | đơn của mình; ca được bố trí | như teacher, cộng đơn cùng tổ | như teacher, cộng cơ sở được ủy quyền hiệu lực | cả trường | cả trường |
 | `/packs/current` | không | không | không | không | có |
+| `GET /threads`, `GET /threads/{id}`, `GET /cases/{id}/cards` | có (ca của mình, ca được bố trí) | có (ca cùng tổ) | có (ca của cơ sở được ủy quyền) | có (cả trường) | có (chỉ xem) |
 
 ## Ví dụ (response thật)
 Lấy từ server chạy trên PostgreSQL với tài khoản seed dev (`scripts/seed_dev_users.py`: 2 cơ sở, hiệu trưởng, BGH có ủy quyền cho cơ sở A, tổ trưởng, giáo viên; mật khẩu dev công khai trong repo, không dùng cho production). `id` và thời điểm là giá trị thật của lần chạy; `access_token` rút gọn; vài khối `approval_steps` dài được thay bằng chú thích.
@@ -774,6 +785,7 @@ Ca ngoài phạm vi xem, ví dụ BGH chưa có ủy quyền cho cơ sở (`404`
 ```
 
 ## Chưa làm (đến thời điểm đồng bộ này)
+- **Thẻ**: chưa có đề xuất người thay (`proposal`), `impact_notes`, khối `checks` và `citation` của `pending_approval` (chờ gợi ý tất định và nguồn quy chế); `unread` chưa có mốc "đã đọc" theo người dùng (xấp xỉ: có việc cần bạn mà người làm gần nhất là người khác); `teacher_picker` chưa có API danh sách người dùng để chọn theo tên; `token` của `/chat/stream` chưa phát (LLM chưa stream từng đoạn).
 - **Nạp thời khóa biểu** (`timetable_slots`): chưa có endpoint hay script nạp; dữ liệu thật do T-025 (M4) ghi vào bảng. Ngày lễ chưa loại khi sinh tiết (chưa có bảng `Holiday`).
 - Ca đã duyệt mà người xin nghỉ **có thời khóa biểu nhưng không có tiết nào** trong khoảng nghỉ vẫn có một tiết đại diện (để người điều phối xử lý cả ca); chưa có luồng "không cần dạy thay".
 - Đổi `date_from`/`date_to` hay thời khóa biểu sau khi ca đã duyệt **không sinh lại tiết** (tiết chỉ sinh một lần khi duyệt).
