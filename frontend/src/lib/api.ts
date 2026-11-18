@@ -14,7 +14,7 @@ import type {
   LoginResponse,
   CasePeriod,
   MakeupRequest,
-  PeriodsRequest,
+  ReportDoneRequest,
   ResolveExemptionRequest,
   SubstituteProposal,
   User,
@@ -145,7 +145,7 @@ export function createApi(deps: ApiDeps) {
     assign: (id: string, body: AssignmentRequest) =>
       request<CaseDetail>(`${caseUrl(id)}/assignment`, { method: 'POST', body }),
     /** Người thay báo xong các tiết của mình; hoặc người điều phối xác nhận các tiết dạy bù. period_ids bỏ trống = mọi tiết hợp lệ. */
-    reportDone: (id: string, body: PeriodsRequest) =>
+    reportDone: (id: string, body: ReportDoneRequest) =>
       request<CaseDetail>(`${caseUrl(id)}/report-done`, { method: 'POST', body }),
     /** Người thay xin miễn/đổi kèm lý do chính đáng (người thay không được từ chối tùy ý). */
     requestExemption: (id: string, body: ExemptionRequest) =>

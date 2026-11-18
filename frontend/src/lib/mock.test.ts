@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ApiError, createApi } from './api.ts'
-import { MOCK_PASSWORD, mockFetch, resetMock } from './mock.ts'
+import { MOCK_PASSWORD, mockFetch, resetMock, setMockToday } from './mock.ts'
 
 // Dùng đúng lớp API thật, chỉ thay fetch bằng mockFetch: kiểm tra hình dạng response và lỗi chuẩn (Quy trình v2).
 let token: string | null = null
@@ -192,6 +192,7 @@ describe('mock backend (Quy trình v2): ủy quyền', () => {
 describe('mock backend (Quy trình v2): bố trí, xin miễn, dạy bù', () => {
   beforeEach(() => {
     resetMock()
+    setMockToday('2026-12-31') // sau mọi ngày mẫu: người thay báo xong được
     token = null
   })
 
@@ -245,11 +246,11 @@ describe('mock backend (Quy trình v2): bố trí, xin miễn, dạy bù', () =>
     await loginAs('dept_head@demo.vn')
     await expect(api.resolveExemption('c-exempt', { option: 'replace', version: 5 })).rejects.toMatchObject({ status: 400, fields: ['teacher_id'] })
     await expect(api.resolveExemption('c-exempt', { option: 'replace', teacher_id: 'u-teacher2', version: 5 })).rejects.toMatchObject({ status: 400, fields: ['teacher_id'] })
-    const replaced = await api.resolveExemption('c-exempt', { option: 'replace', teacher_id: 'u-teacher-van', version: 5 })
+    const replaced = await api.resolveExemption('c-exempt', { option: 'replace', teacher_id: 'u-dept-head-van', version: 5 })
     expect(replaced.substitutes.map((p) => [p.teacher_id, p.status])).toEqual([
       ['u-dept-head', 'assigned'], // tiết 1 giữ nguyên
       ['u-teacher2', 'released'],
-      ['u-teacher-van', 'assigned'],
+      ['u-dept-head-van', 'assigned'],
     ])
 
     resetMock()
@@ -287,6 +288,7 @@ describe('mock backend: bố trí THEO TỪNG TIẾT', () => {
 
   beforeEach(() => {
     resetMock()
+    setMockToday('2026-12-31') // sau mọi ngày mẫu: người thay báo xong được
     token = null
   })
 
@@ -368,16 +370,16 @@ describe('mock backend: bố trí THEO TỪNG TIẾT', () => {
     expect(asked.periods[1].exemption_reason).toBe('Họp phụ huynh')
 
     await loginAs('dept_head@demo.vn')
-    const replaced = await api.resolveExemption(detail.id, { option: 'replace', teacher_id: 'u-teacher-b', period_ids: [b], version: 5 })
-    expect(replaced.periods[1]).toMatchObject({ status: 'assigned', teacher_id: 'u-teacher-b' })
+    const replaced = await api.resolveExemption(detail.id, { option: 'replace', teacher_id: 'u-dept-head', period_ids: [b], version: 5 })
+    expect(replaced.periods[1]).toMatchObject({ status: 'assigned', teacher_id: 'u-dept-head' })
 
     await loginAs('dept_head_van@demo.vn')
-    await expect(api.reportDone(detail.id, { period_ids: [b], version: 6 })).rejects.toMatchObject({ status: 403 }) // tiết b của teacher_b
+    await expect(api.reportDone(detail.id, { period_ids: [b], version: 6 })).rejects.toMatchObject({ status: 403 }) // tiết b của u-dept-head
     const part = await api.reportDone(detail.id, { period_ids: [a], version: 6 })
     expect(part.periods.map((p) => p.status)).toEqual(['done', 'assigned', 'assigned', 'assigned'])
     const rest = await api.reportDone(detail.id, { version: 7 }) // bỏ trống: mọi tiết hợp lệ còn lại của van (c và d)
     expect(rest.periods.map((p) => p.status)).toEqual(['done', 'assigned', 'done', 'done'])
-    await loginAs('teacher_b@demo.vn')
+    await loginAs('dept_head@demo.vn')
     expect(await api.reportDone(detail.id, { version: 8 })).toMatchObject({ state: 'completed' })
     expect(c).toBeTruthy()
     expect(d).toBeTruthy()
@@ -404,5 +406,107 @@ describe('mock backend: bố trí THEO TỪNG TIẾT', () => {
     expect(await api.periods(detail.id)).toHaveLength(4)
     await loginAs('teacher2@demo.vn')
     await expect(api.periods(detail.id)).rejects.toMatchObject({ status: 404 })
+  })
+})
+
+describe('mock backend: quy tắc bổ sung của bố trí theo tiết', () => {
+  const put = (period_id: string, teacher_id: string) => ({ period_id, teacher_id })
+
+  beforeEach(() => {
+    resetMock()
+    setMockToday('2026-12-31')
+    token = null
+  })
+
+  async function approvedCase(from = '2026-11-23', to = '2026-11-27') {
+    await loginAs('teacher@demo.vn')
+    const created = await api.createCase({ leave_type: 'annual', date_from: from, date_to: to, reason: 'Việc nhà' })
+    await api.submitCase(created.id, 1)
+    await loginAs('principal@demo.vn')
+    await api.decide(created.id, { action: 'approve', version: 2 })
+    return api.getCase(created.id)
+  }
+
+  /** Giao cả 4 tiết cho tổ trưởng Văn (rảnh, không có ca nghỉ). */
+  async function assignedToHeadVan() {
+    const detail = await approvedCase()
+    await loginAs('dept_head@demo.vn')
+    const assigned = await api.assign(detail.id, { teacher_id: 'u-dept-head-van', version: 3 })
+    return { detail, assigned, ids: detail.periods.map((p) => p.id) }
+  }
+
+  it('giới hạn xin miễn: một lần mỗi (ca, người thay); keep không hoàn lại lượt; exemptions_left cho người thay', async () => {
+    const { detail, assigned, ids } = await assignedToHeadVan()
+    await loginAs('dept_head_van@demo.vn')
+    expect((await api.periods(detail.id)).map((p) => p.exemptions_left)).toEqual([1, 1, 1, 1])
+    const asked = await api.requestExemption(detail.id, { reason: 'Họp', period_ids: [ids[0], ids[1]], version: assigned.version })
+    expect(asked.periods.map((p) => p.exemptions_left)).toEqual([0, 0, 0, 0]) // một yêu cầu hai tiết = một lượt
+    await loginAs('dept_head@demo.vn')
+    const kept = await api.resolveExemption(detail.id, { option: 'keep', version: asked.version })
+    await loginAs('dept_head_van@demo.vn')
+    await expect(api.requestExemption(detail.id, { reason: 'Lại', period_ids: [ids[2]], version: kept.version })).rejects.toMatchObject({
+      status: 409,
+      code: 'invalid_transition',
+    })
+    await loginAs('dept_head@demo.vn')
+    expect((await api.periods(detail.id)).every((p) => p.exemptions_left === null)).toBe(true) // người khác không thấy số lượt
+  })
+
+  it('người xin nghỉ không thấy lý do xin miễn; người điều phối thấy', async () => {
+    const { detail, assigned, ids } = await assignedToHeadVan()
+    await loginAs('dept_head_van@demo.vn')
+    await api.requestExemption(detail.id, { reason: 'Việc riêng kín', period_ids: [ids[0]], version: assigned.version })
+    await loginAs('teacher@demo.vn')
+    const mine = await api.getCase(detail.id)
+    expect(JSON.stringify(mine)).not.toContain('Việc riêng kín')
+    expect((await api.periods(detail.id)).map((p) => p.exemption_reason)).toEqual([null, null, null, null])
+    await loginAs('dept_head@demo.vn')
+    expect(JSON.stringify(await api.periods(detail.id))).toContain('Việc riêng kín')
+    expect(JSON.stringify(await api.substitutes(detail.id))).toContain('Việc riêng kín')
+  })
+
+  it('người thay bị đổi (released) không còn thấy ca', async () => {
+    const { detail, assigned } = await assignedToHeadVan()
+    await loginAs('dept_head_van@demo.vn')
+    const asked = await api.requestExemption(detail.id, { reason: 'Họp', version: assigned.version })
+    await loginAs('dept_head@demo.vn')
+    await api.resolveExemption(detail.id, { option: 'makeup', makeup_date: '2026-12-02', version: asked.version })
+    await loginAs('dept_head_van@demo.vn')
+    await expect(api.getCase(detail.id)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('người thay đang nghỉ (ca khác còn sống) bị từ chối 400; ca nháp thì không chặn', async () => {
+    const detail = await approvedCase()
+    await loginAs('dept_head@demo.vn')
+    const [a] = detail.periods.map((p) => p.id)
+    // u-teacher-van có ca c-wait-van (chờ duyệt, 23 đến 24/11); u-teacher có c-draft nhưng đó là người xin nghỉ
+    await expect(api.assign(detail.id, { assignments: [put(a, 'u-teacher-van')], version: 3 })).rejects.toMatchObject({
+      status: 400,
+      fields: ['assignments'],
+    })
+  })
+
+  it('báo hoàn thành sớm hơn ngày dạy: 409; đúng ngày thì được', async () => {
+    const { detail, assigned } = await assignedToHeadVan() // tiết 23/11, 23/11, 25/11, 27/11
+    await loginAs('dept_head_van@demo.vn')
+    setMockToday('2026-11-22')
+    await expect(api.reportDone(detail.id, { version: assigned.version })).rejects.toMatchObject({ status: 409, code: 'invalid_transition' })
+    setMockToday('2026-11-23')
+    const part = await api.reportDone(detail.id, { version: assigned.version })
+    expect(part.periods.map((p) => p.status)).toEqual(['done', 'done', 'assigned', 'assigned'])
+  })
+
+  it('xác nhận dạy bù cần makeup_date không sớm hơn ngày tiết gốc', async () => {
+    const detail = await approvedCase('2026-11-23', '2026-11-23')
+    await loginAs('dept_head@demo.vn')
+    const made = await api.scheduleMakeup(detail.id, { version: 3 }) // chưa chọn ngày dạy bù
+    await expect(api.reportDone(detail.id, { version: made.version })).rejects.toMatchObject({ status: 400, fields: ['makeup_date'] })
+    await expect(api.reportDone(detail.id, { makeup_date: '2026-11-20', version: made.version })).rejects.toMatchObject({
+      status: 400,
+      fields: ['makeup_date'],
+    })
+    const done = await api.reportDone(detail.id, { makeup_date: '2026-11-24', version: made.version })
+    expect(done).toMatchObject({ state: 'completed' })
+    expect(done.periods.map((p) => p.makeup_date)).toEqual(['2026-11-24', '2026-11-24'])
   })
 })

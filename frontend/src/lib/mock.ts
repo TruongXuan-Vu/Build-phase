@@ -68,11 +68,24 @@ const COORDINATOR_ROLES = ['dept_head', 'principal', 'bgh']
 const SUBSTITUTE_ROLES = ['teacher', 'dept_head']
 const VIEW_ALL_ROLES = [APPROVER_ROLE, 'admin']
 
+let mockToday: string | null = null
+
+/** Đặt "hôm nay" của mock (YYYY-MM-DD) để thử báo hoàn thành theo ngày; null = ngày thật. Chỉ dùng trong test và demo. */
+export function setMockToday(iso: string | null): void {
+  mockToday = iso
+}
+
 function todayIso(offsetDays = 0): string {
-  const d = new Date()
+  const d = mockToday ? new Date(`${mockToday}T00:00:00Z`) : new Date()
   d.setDate(d.getDate() + offsetDays)
   return d.toISOString().slice(0, 10)
 }
+
+/** Người đang gọi API (đặt ở mockFetch); dùng để ẩn lý do xin miễn với người xin nghỉ và tính exemptions_left. */
+let viewer: User | null = null
+
+/** Số lần xin miễn tối đa của một người thay trong một ca (giống DEFAULT_PACK: substitute.max_exemption_requests = 1). */
+const MAX_EXEMPTION_REQUESTS = 1
 
 const campusOf = (userId: string) => USERS.find((u) => u.id === userId)?.campus_id ?? null
 
@@ -97,10 +110,12 @@ function makeCase(id: string, requester: string, state: string, version: number,
 }
 
 /** Tiết lưu trong DB mock (teacher_id, proposal_id, exemption_reason suy ra từ bản ghi bố trí khi trả ra). */
-type MockPeriod = Omit<CasePeriod, 'teacher_id' | 'proposal_id' | 'exemption_reason'>
+type MockPeriod = Omit<CasePeriod, 'teacher_id' | 'proposal_id' | 'exemption_reason' | 'exemptions_left'>
 
 interface Db {
   cases: Case[]
+  /** Số lần xin miễn đã dùng, khóa `${caseId}|${userId}` (mỗi yêu cầu tính một lần dù gồm nhiều tiết). */
+  exemptionUses: Record<string, number>
   steps: Record<string, ApprovalStep[]>
   periods: Record<string, MockPeriod[]>
   proposals: Record<string, SubstituteProposal[]>
@@ -150,6 +165,7 @@ function initialDb(): Db {
   return {
     cases,
     periods,
+    exemptionUses: {},
     steps: {
       'c-await': [approve('u-principal')],
       'c-assigned': [approve('u-principal')],
@@ -184,6 +200,8 @@ let db = initialDb()
 /** Đưa dữ liệu mock về ban đầu (dùng trong test). */
 export function resetMock(): void {
   db = initialDb()
+  mockToday = null
+  viewer = null
 }
 
 // ---------- tiện ích response ----------
@@ -228,7 +246,7 @@ const withActive = (d: Delegation): Delegation => ({ ...d, active: isEffective(d
 function canView(user: User, c: Case): boolean {
   if (VIEW_ALL_ROLES.includes(user.role)) return true
   if (c.requester_id === user.id) return true
-  if ((db.proposals[c.id] ?? []).some((p) => p.teacher_id === user.id)) return true
+  if ((db.proposals[c.id] ?? []).some((p) => p.teacher_id === user.id && p.status !== 'released')) return true
   if (user.role === DELEGATE_ROLE) return c.campus_id !== null && c.campus_id in delegatedCampuses(user)
   if (COORDINATOR_ROLES.includes(user.role)) {
     return user.department !== null && userById(c.requester_id)?.department === user.department
@@ -241,7 +259,7 @@ function detail(c: Case): CaseDetail {
     ...c,
     approval_steps: db.steps[c.id] ?? [],
     periods: periodsOut(c),
-    substitutes: db.proposals[c.id] ?? [],
+    substitutes: substitutesOut(c),
     impact: null,
     citations: [],
   }
@@ -495,21 +513,44 @@ function addDays(iso: string, n: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-function periodOut(p: MockPeriod): CasePeriod {
+const exemptionsUsed = (caseId: string, userId: string) => db.exemptionUses[`${caseId}|${userId}`] ?? 0
+
+/** Người xin nghỉ không thấy lý do xin miễn của người thay. */
+const hideReason = (c: Case) => viewer !== null && viewer.id === c.requester_id
+
+function periodOut(p: MockPeriod, c: Case): CasePeriod {
   const current = proposalsOfPeriod(p)
     .filter((x) => x.status === 'assigned' || x.status === 'exemption_requested' || x.status === 'done')
     .at(-1)
+  const me = viewer
+  const mine = me !== null && current?.teacher_id === me.id && ACTIVE.includes(current.status)
   return {
     ...p,
     teacher_id: current?.teacher_id ?? null,
     proposal_id: current?.id ?? null,
-    exemption_reason: p.status === 'exemption_requested' ? (current?.exemption_reason ?? null) : null,
+    exemption_reason: p.status === 'exemption_requested' && !hideReason(c) ? (current?.exemption_reason ?? null) : null,
+    exemptions_left: mine && me ? Math.max(MAX_EXEMPTION_REQUESTS - exemptionsUsed(c.id, me.id), 0) : null,
   }
 }
 
-const periodsOut = (c: Case) => (db.periods[c.id] ?? []).map(periodOut)
+const periodsOut = (c: Case) => (db.periods[c.id] ?? []).map((p) => periodOut(p, c))
+
+const substitutesOut = (c: Case): SubstituteProposal[] =>
+  (db.proposals[c.id] ?? []).map((x) => (hideReason(c) ? { ...x, exemption_reason: null } : x))
 
 function slotClash(p: MockPeriod, teacherId: string): string | null {
+  // Người đó đang nghỉ (ca khác không phải draft/rejected/cancelled bao ngày của tiết)
+  const leave = db.cases.find(
+    (x) =>
+      x.requester_id === teacherId &&
+      x.id !== p.case_id &&
+      !['draft', 'rejected', 'cancelled'].includes(x.state) &&
+      x.date_from <= p.date &&
+      p.date <= x.date_to,
+  )
+  if (leave) {
+    return `đang nghỉ từ ${leave.date_from} đến ${leave.date_to} (ca ${leave.id}), trùng ${p.period === null ? 'ngày' : `tiết ${p.period} ngày`} ${p.date}`
+  }
   if (p.period === null) return null
   const label = `tiết ${p.period} ngày ${p.date}`
   if (TIMETABLE.some((s) => s.teacher === teacherId && s.weekday === isoWeekday(p.date) && s.period === p.period)) {
@@ -591,7 +632,14 @@ function periodEngine(user: User, c: Case, p: MockPeriod, action: PAction, optio
       return option === 'makeup' ? 'makeup' : 'assigned'
     }
     case 'report_done':
-      if (p.status === 'assigned') return substituteOnly() ?? 'done'
+      if (p.status === 'assigned') {
+        const denied = substituteOnly()
+        if (denied) return denied
+        if (p.date > todayIso()) {
+          return err(409, 'invalid_transition', `Chưa báo hoàn thành được ${p.period === null ? 'tiết' : `tiết ${p.period}`} ngày ${p.date}: tiết dạy vào ngày ${p.date}, hôm nay mới là ${todayIso()}`)
+        }
+        return 'done'
+      }
       return coordinatorAuthority(user, c) ?? 'done'
   }
 }
@@ -642,12 +690,14 @@ function runPeriodAction(user: User, c: Case, action: PAction, opts: ActionOpts 
       return err(409, 'invalid_transition', `Không có tiết nào ở trạng thái ${JSON.stringify(APPLICABLE[act])} để '${act}'`)
     }
     let denied: Response | null = null
+    let early: Response | null = null
     const before = steps.length
     for (const p of candidates) {
       const bad = push(p, act, teacher, makeupDate)
-      if (bad) denied ??= bad
+      if (bad && bad.status === 403) denied ??= bad
+      else if (bad) early ??= bad // tiết chưa tới ngày báo hoàn thành
     }
-    return steps.length === before ? denied : null
+    return steps.length === before ? (denied ?? early) : null
   }
 
   if (action === 'assign' && opts.assignments !== undefined) {
@@ -670,7 +720,19 @@ function runPeriodAction(user: User, c: Case, action: PAction, opts: ActionOpts 
     if (bad) return bad
   }
 
-  // Kiểm tra người thay (sau engine): hợp lệ và không trùng lịch
+  if (action === 'request_exemption' && exemptionsUsed(c.id, user.id) >= MAX_EXEMPTION_REQUESTS) {
+    return err(409, 'invalid_transition', `Bạn đã xin miễn ${exemptionsUsed(c.id, user.id)}/${MAX_EXEMPTION_REQUESTS} lần trong ca này, không xin thêm được; liên hệ người điều phối`)
+  }
+  if (action === 'report_done') {
+    for (const st of steps.filter((x) => x.p.status === 'makeup')) {
+      const chosen = opts.makeupDate ?? st.p.makeup_date
+      if (!chosen) return err(400, 'validation_failed', `Xác nhận dạy bù ${st.p.period === null ? 'tiết' : `tiết ${st.p.period}`} ngày ${st.p.date} phải có makeup_date (ngày đã dạy bù)`, ['makeup_date'])
+      if (chosen < st.p.date) return err(400, 'validation_failed', `makeup_date ${chosen} sớm hơn ngày của tiết (${st.p.date})`, ['makeup_date'])
+      st.makeupDate = chosen
+    }
+  }
+
+  // Kiểm tra người thay (sau engine): hợp lệ, không trùng lịch, không đang nghỉ
   const booked = new Set<string>()
   for (const st of steps) {
     if (!st.teacher) continue
@@ -712,9 +774,12 @@ function runPeriodAction(user: User, c: Case, action: PAction, opts: ActionOpts 
     } else if (action === 'report_done' && p.status === 'assigned') {
       const h = holderOf(p)
       if (h) h.status = 'done'
+    } else if (action === 'report_done' && p.status === 'makeup') {
+      p.makeup_date = st.makeupDate ?? p.makeup_date
     }
     p.status = st.to
   }
+  if (action === 'request_exemption') db.exemptionUses[`${c.id}|${user.id}`] = exemptionsUsed(c.id, user.id) + 1
   bump(c, { state: deriveCaseState([...next.values()]) })
   return json(detail(c))
 }
@@ -740,7 +805,7 @@ function reportDone({ user, id, body }: Ctx): Response {
   if (c instanceof Response) return c
   const bad = versionError(c, body)
   if (bad) return bad
-  return runPeriodAction(user!, c, 'report_done', { periodIds: body.period_ids })
+  return runPeriodAction(user!, c, 'report_done', { periodIds: body.period_ids, makeupDate: typeof body.makeup_date === 'string' ? body.makeup_date : null })
 }
 
 function requestExemption({ user, id, body }: Ctx): Response {
@@ -796,7 +861,7 @@ function listSubstitutes({ user, id }: Ctx): Response {
   if (denied) return denied
   const c = db.cases.find((x) => x.id === id)
   if (!c || !canView(user!, c)) return err(404, 'not_found', 'Không tìm thấy ca nghỉ')
-  return json(db.proposals[c.id] ?? [])
+  return json(substitutesOut(c))
 }
 
 // ---------- ủy quyền duyệt ----------
@@ -890,6 +955,7 @@ export async function mockFetch(input: RequestInfo | URL, init?: RequestInit): P
     const m = r.pattern.exec(path)
     if (r.method !== method || !m) continue
     const user = userFromAuth(headers)
+    viewer = user
     if (r.auth && !user) return err(401, 'unauthenticated', headers.get('Authorization') ? 'Token không hợp lệ' : 'Thiếu token đăng nhập')
     return r.handler({ user, body, query: url.searchParams, headers, id: m[1] ? decodeURIComponent(m[1]) : undefined })
   }

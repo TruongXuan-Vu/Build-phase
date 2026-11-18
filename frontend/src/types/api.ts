@@ -121,8 +121,13 @@ export interface CasePeriod {
   /** Người thay hiện tại (User.id); null nếu chưa bố trí hoặc dạy bù. */
   teacher_id: string | null
   proposal_id: string | null
-  /** Lý do xin miễn (khi status = exemption_requested). */
+  /** Lý do xin miễn (khi status = exemption_requested); null với người xin nghỉ (không được xem). */
   exemption_reason: string | null
+  /**
+   * Số lần xin miễn còn lại trong ca của người gọi: chỉ có ở tiết đang do chính người gọi dạy (assigned hoặc
+   * exemption_requested) và khi cấu hình có giới hạn; null ở mọi trường hợp khác. Bằng 0 thì ẩn nút xin miễn.
+   */
+  exemptions_left: number | null
 }
 
 export interface CaseDetail extends Case {
@@ -179,6 +184,14 @@ export interface VersionRequest {
 export interface PeriodsRequest {
   version: number
   period_ids?: string[]
+}
+
+/**
+ * Báo hoàn thành: người thay chỉ báo được tiết có ngày <= hôm nay. Người điều phối xác nhận tiết dạy bù phải có
+ * makeup_date (gửi kèm hoặc đã có sẵn), không sớm hơn ngày của tiết gốc.
+ */
+export interface ReportDoneRequest extends PeriodsRequest {
+  makeup_date?: string | null // YYYY-MM-DD
 }
 
 /** Người thay gửi lý do chính đáng để xin miễn/đổi (các tiết được bố trí cho mình). */
