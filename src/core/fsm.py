@@ -23,6 +23,11 @@ Duyệt MỘT bước: hiệu trưởng (mọi cơ sở) hoặc thành viên BGH
 duyệt. Bố trí/xử lý xin miễn/xếp dạy bù: hiệu trưởng, BGH được ủy quyền cho cơ sở, hoặc tổ trưởng cùng tổ.
 Nghỉ đột xuất không đổi luồng (chỉ là cờ ưu tiên ở tầng khác).
 
+Bố trí THEO TỪNG TIẾT: các hành động sau duyệt (assign, report_done, request_exemption, resolve_exemption,
+schedule_makeup) ở service chạy trên từng tiết của ca bằng `src/core/period_fsm.py`, còn trạng thái của ca được tổng
+hợp từ các tiết. Các nhánh bố trí ở đây (cấp ca) giữ nguyên làm đặc tả cho trường hợp ca chỉ có một tiết và để test;
+service không gọi chúng cho hành động sau duyệt.
+
 Bất biến HITL: mọi chuyển trạng thái đều cần một `Actor` (người). Không có hàm công khai nào
 chuyển trạng thái mà không có người; `submitted` chỉ nằm trong `Transition.via` của `submit` và là
 trạng thái dành cho đường quay về về sau (chưa làm).
@@ -234,6 +239,11 @@ def _coordinator_authority(facts: CaseFacts, actor: Actor, config: ApprovalConfi
     if actor.department is None or actor.department != facts.requester_department:
         raise Forbidden("Chỉ người cùng tổ với người xin nghỉ mới được bố trí hay xử lý đơn này")
     return None
+
+
+def coordinator_authority(facts: CaseFacts, actor: Actor, config: ApprovalConfig) -> str | None:
+    """Tên công khai của quyền điều phối để `src/core/period_fsm.py` dùng lại (bố trí theo từng tiết)."""
+    return _coordinator_authority(facts, actor, config)
 
 
 def _coordinate(
