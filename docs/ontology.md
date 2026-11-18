@@ -121,8 +121,9 @@ erDiagram
 ```
 
 ## 5. Việc chưa chốt (cần nhóm quyết)
-- **Bố trí theo tiết: giới hạn số lần xin miễn (PRD #10) tính theo tiết hay theo ca?** Chưa áp dụng giới hạn nào ở code. Nếu giới hạn theo tiết thì mỗi tiết xin miễn tối đa N lần; nếu theo ca thì tổng các tiết.
+- **Giới hạn số lần xin miễn (PRD #10)**: code đang đếm theo **(ca, người thay)**, không theo tiết (một yêu cầu gồm nhiều tiết tính một lần), mặc định 1 lần, cấu hình ở `substitute.max_exemption_requests` (`null` = không giới hạn). Con số 1 và cách đếm này chờ phỏng vấn nhà trường.
 - **Ca có thời khóa biểu nhưng không tiết nào trong khoảng nghỉ**: hiện vẫn có một tiết đại diện để người điều phối xử lý; có thể nên cho hoàn thành ngay vì không có tiết nào cần thay.
+- **Trường có học thứ Bảy không?** Thời khóa biểu cho phép `weekday` 6, nên sinh tiết có thể có thứ Bảy, trong khi `working_days` hiển thị chỉ tính T2 đến T6. Cần hỏi nhà trường (T-007/T-008) để chốt một quy ước chung cho cả hai.
 - **Thứ Bảy và ngày lễ khi sinh tiết**: tính thứ Bảy (thời khóa biểu cho phép `weekday` 6), loại Chủ nhật; chưa trừ ngày lễ (chưa có bảng `Holiday`). Số ngày làm việc để hiển thị (`working_days`) vẫn chỉ tính T2 đến T6.
 - Sửa ngày nghỉ hoặc thời khóa biểu sau khi duyệt không sinh lại tiết (chỉ sinh một lần khi duyệt).
 - **Hiệu trưởng cấp trường hay theo cơ sở?** Code đang giả định MỘT hiệu trưởng cấp trường duyệt mọi cơ sở (`principal` không gắn `campus_id`). Nếu mỗi cơ sở có hiệu trưởng riêng thì phải gắn `campus_id` cho `principal` và giới hạn phạm vi duyệt theo cơ sở; chưa làm.

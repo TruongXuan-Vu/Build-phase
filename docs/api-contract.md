@@ -44,7 +44,7 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 | POST | `/chat` | Gửi `{session_id, message}`. Trả `{response, parsed_leave?, citations[], balance?, missing_fields[], session_id}`. Thiếu trường thì `missing_fields` không rỗng và `response` là câu hỏi lại |
 | POST | `/chat/resume` | Resume sau interrupt: `{session_id, resume: "approve" \| "reject"}` (đã có trong `src/api/routes.py`) |
 
-`parsed_leave` = `{leave_type, date_from, date_to, working_days, reason, urgent}`. `working_days` do code tính, không do LLM (code hiện tại mới trừ thứ Bảy và Chủ nhật, **chưa trừ ngày lễ**); chỉ để hiển thị, **không** dùng để định tuyến duyệt. `/chat` và `/chat/resume` hiện chưa gắn xác thực.
+`parsed_leave` = `{leave_type, date_from, date_to, working_days, reason, urgent}`. `working_days` do code tính, không do LLM (code hiện tại mới trừ thứ Bảy và Chủ nhật, **chưa trừ ngày lễ**); chỉ để hiển thị, **không** dùng để định tuyến duyệt. `working_days` luôn là số ngày **T2 đến T6** (hiển thị); danh sách tiết của ca (`periods`) thì theo thời khóa biểu thật, nên có tiết thứ Bảy nếu thời khóa biểu có (xem mục "Bố trí theo từng tiết"). `/chat` và `/chat/resume` hiện chưa gắn xác thực.
 
 ### Ca nghỉ
 Người tạo đơn là `teacher`, `dept_head` hoặc `bgh` (như nhau). `principal` (hiệu trưởng) **không tạo hay gửi đơn** (xin nghỉ ngoài hệ thống): `403` nêu rõ.
@@ -87,13 +87,21 @@ Yêu cầu có nhiều tiết là **nguyên tử**: một tiết sai trạng th�
 
 | Method | Path | Vai trò | Mô tả |
 |---|---|---|---|
-| GET | `/cases/{id}/periods` | ai xem được ca | Danh sách tiết: `id`, `case_id`, `date`, `slot_id`, `class_id`, `subject`, `period`, `status`, `makeup_date`, `teacher_id` (người thay hiện tại, `null` nếu chưa bố trí hoặc dạy bù), `proposal_id`, `exemption_reason` (khi đang xin miễn). Sắp theo ngày rồi số tiết. `GET /cases/{id}` trả cùng danh sách ở `periods` |
+| GET | `/cases/{id}/periods` | ai xem được ca | Danh sách tiết: `id`, `case_id`, `date`, `slot_id`, `class_id`, `subject`, `period`, `status`, `makeup_date`, `teacher_id` (người thay hiện tại, `null` nếu chưa bố trí hoặc dạy bù), `proposal_id`, `exemption_reason` (khi đang xin miễn; **`null` với người xin nghỉ**), `exemptions_left` (số lần xin miễn còn lại trong ca của người gọi: chỉ có ở tiết đang do chính người gọi dạy (`assigned` hoặc `exemption_requested`) và khi cấu hình có giới hạn; `null` ở mọi trường hợp khác, UI ẩn nút xin miễn khi bằng 0). Sắp theo ngày rồi số tiết. `GET /cases/{id}` trả cùng danh sách ở `periods` |
 | GET | `/cases/{id}/substitutes` | dept_head, principal, bgh | Các lần bố trí người thay của ca (`id`, `case_period_id`, `teacher_id`, `rank`, `reason`, `violations[]`, `status`, `exemption_reason`), sắp theo tiết rồi `rank`; `rank` đếm trong từng tiết. **Chưa có xếp hạng**: chưa trả 2–3 đề xuất kèm lịch người thay (khi làm: lọc điều kiện cứng trước rồi mới xếp hạng, tiêu chí và trọng số bổ sung sau; chỉ gợi ý, người điều phối quyết định); chỗ nối thuật toán ở `src/services/substitutes.py` |
-| POST | `/cases/{id}/assignment` | dept_head, principal, bgh | `{version, assignments: [{period_id, teacher_id} \| {period_id, makeup_date?, note?}]}`: mỗi mục bố trí một người thay cho một tiết đang `open`, hoặc (không có `teacher_id`) xếp tiết đó dạy bù. **Bố trí một phần được**; mỗi `period_id` chỉ xuất hiện một lần và phải thuộc ca. **Dạng cũ vẫn dùng được**: `{teacher_id, version}` = bố trí một người cho mọi tiết đang `open`. Người thay phải là người dùng cùng tenant, vai trò `teacher` hoặc `dept_head`, không phải người xin nghỉ, và **không trùng lịch** (xem dưới); sai: `400 validation_failed` với `fields: ["teacher_id"]` (dạng cũ, người thay không hợp lệ) hoặc `["assignments"]` (dạng mới, hoặc trùng lịch ở cả hai dạng). Tiết không `open`: `409` |
-| POST | `/cases/{id}/report-done` | người thay được bố trí; hoặc người điều phối với tiết `makeup` | `{version, period_ids?}`. `assigned` → `done` (người thay báo xong, bản ghi bố trí thành `done`) hoặc `makeup` → `done` (người điều phối xác nhận đã dạy bù). `period_ids` bỏ trống = mọi tiết hợp lệ của người gọi; có `period_ids` thì mọi tiết phải hợp lệ. Mọi tiết `done` thì ca `completed`. Người khác: `403` (người không liên quan không thấy ca: `404`) |
-| POST | `/cases/{id}/exemption` | người thay được bố trí | `{reason, version, period_ids?}` (`reason` bắt buộc). Các tiết `assigned` của người gọi (hoặc `period_ids`) chuyển `exemption_requested` kèm `exemption_reason`; **chỉ các tiết đó đổi trạng thái**. Tiết của người khác: `403`; không có tiết nào `assigned`: `409` |
+| POST | `/cases/{id}/assignment` | dept_head, principal, bgh | `{version, assignments: [{period_id, teacher_id} \| {period_id, makeup_date?, note?}]}`: mỗi mục bố trí một người thay cho một tiết đang `open`, hoặc (không có `teacher_id`) xếp tiết đó dạy bù. **Bố trí một phần được**; mỗi `period_id` chỉ xuất hiện một lần và phải thuộc ca. **Dạng cũ vẫn dùng được**: `{teacher_id, version}` = bố trí một người cho mọi tiết đang `open`. Người thay phải là người dùng cùng tenant, vai trò `teacher` hoặc `dept_head`, không phải người xin nghỉ, và **không trùng lịch, không đang nghỉ** (xem dưới); sai: `400 validation_failed` với `fields: ["teacher_id"]` (dạng cũ, người thay không hợp lệ) hoặc `["assignments"]` (dạng mới, hoặc trùng lịch ở cả hai dạng). Tiết không `open`: `409` |
+| POST | `/cases/{id}/report-done` | người thay được bố trí; hoặc người điều phối với tiết `makeup` | `{version, period_ids?, makeup_date?}`. `assigned` → `done` (người thay báo xong, bản ghi bố trí thành `done`; **chỉ tiết có ngày ≤ hôm nay giờ Việt Nam**, sớm hơn: `409 invalid_transition` nêu tiết nào) hoặc `makeup` → `done` (người điều phối xác nhận đã dạy bù; **bắt buộc có `makeup_date`**, gửi kèm hoặc đã có sẵn trên tiết, và không sớm hơn ngày của tiết gốc, sai: `400 validation_failed`, `fields: ["makeup_date"]`; gửi kèm thì ghi đè ngày cũ; không bị chặn theo ngày hôm nay). `period_ids` bỏ trống = mọi tiết hợp lệ của người gọi; có `period_ids` thì mọi tiết phải hợp lệ. Mọi tiết `done` thì ca `completed`. Người khác: `403` (người không liên quan không thấy ca: `404`) |
+| POST | `/cases/{id}/exemption` | người thay được bố trí | `{reason, version, period_ids?}` (`reason` bắt buộc). Các tiết `assigned` của người gọi (hoặc `period_ids`) chuyển `exemption_requested` kèm `exemption_reason`; **chỉ các tiết đó đổi trạng thái**. Tiết của người khác: `403`; không có tiết nào `assigned`: `409`; **vượt giới hạn số lần xin miễn trong ca** (xem dưới): `409 invalid_transition`, không ghi gì |
 | POST | `/cases/{id}/exemption/resolve` | dept_head, principal, bgh | `{option: "keep" \| "replace" \| "makeup", teacher_id?, note?, makeup_date?, version, period_ids?}`. Áp cho các tiết `exemption_requested` (hoặc `period_ids`). `keep` giữ phân công; `replace` chọn giáo viên khác (bắt buộc `teacher_id`, khác người đang giữ từng tiết, và không trùng lịch; bản ghi cũ thành `released`); `makeup` xếp dạy bù (`makeup_date` tùy chọn, bản ghi cũ thành `released`) |
 | POST | `/cases/{id}/makeup` | dept_head, principal, bgh | `{note?, makeup_date?, version}`. Chuyển mọi tiết đang `open` sang `makeup` (không tìm được người thay). Không còn tiết `open`: `409`. `note` và `makeup_date` được ghi vào audit |
+
+**Giới hạn số lần xin miễn.** Đếm theo **(ca, người thay)**: số yêu cầu `exemption` mà người đó đã gửi trong ca, **không** theo tiết (một yêu cầu gồm nhiều tiết tính MỘT lần; người thay khác trong cùng ca có lượt riêng; ca khác có lượt riêng). Giới hạn lấy từ cấu hình `substitute.max_exemption_requests` (mặc định 1, theo `packs/truong-thcs.yaml`; chờ phỏng vấn, PRD #10; `null` = không giới hạn). Vượt giới hạn: `409 invalid_transition`, thông điệp nêu số lần đã dùng, không ghi gì. Xử lý `keep` vẫn được nhưng **không hoàn lại lượt**: người đó không xin miễn lại được. Số lượt còn lại trả ở `periods[].exemptions_left` cho người thay.
+
+**Người thay đang nghỉ.** Khi bố trí hoặc đổi người (`replace`), nếu người thay có **ca nghỉ khác** (trạng thái không phải `draft`, `rejected`, `cancelled`; kể cả đang chờ duyệt) bao ngày của tiết thì `400 validation_failed`, `fields: ["assignments"]` (`["teacher_id"]` với `resolve` + `replace`), thông điệp nêu khoảng nghỉ và tiết bị trùng. Kiểm cả tiết đại diện (theo ngày).
+
+**Phạm vi xem của người thay.** Người thay thấy ca (`GET /cases`, `/cases/{id}`, `/periods`) khi còn tiết do mình giữ ở trạng thái `assigned`, `exemption_requested` hoặc `done`; người đã bị `released` (được miễn, bị đổi người hoặc chuyển dạy bù) **không còn thấy ca** (`404`). **Người xin nghỉ không thấy `exemption_reason`** của người thay (`null`) ở `GET /cases/{id}` (`periods` và `substitutes`), `GET /cases/{id}/periods` và `GET /cases/{id}/substitutes` (kể cả khi người xin nghỉ là tổ trưởng hay BGH), và trường `reason` trong dòng audit `case.request_exemption` của `GET /cases/{id}/audit` bị bỏ.
+
+**Thứ Bảy.** `working_days` (hiển thị) chỉ tính T2 đến T6, còn danh sách tiết theo thời khóa biểu thật: có tiết thứ Bảy nếu `timetable_slots` có `weekday` 6. Hai con số có thể lệch nhau; chưa chốt trường có học thứ Bảy không (`docs/ontology.md` §5).
 
 **Trùng lịch.** Không bố trí một giáo viên vào tiết mà họ đã có lịch dạy ở `timetable_slots` (cùng thứ và cùng số tiết), hoặc đã nhận dạy thay một tiết khác (bản ghi `assigned` hoặc `exemption_requested`) cùng ngày và cùng số tiết, kể cả ở ca khác hoặc ngay trong cùng yêu cầu. Trùng thì `400 validation_failed`, `fields: ["assignments"]` (với `exemption/resolve` + `replace`: `["teacher_id"]`), thông điệp nêu giáo viên và tiết. Tiết đại diện (không có số tiết) không kiểm được trùng lịch.
 
@@ -350,6 +358,73 @@ Ca của `u-teacher` nghỉ T2 đến T6 (23/11 đến 27/11) với thời khóa
 ]
 ```
 
+### GET /cases/{id}/periods — người thay thấy số lượt xin miễn còn lại
+`u-teacher-van` gọi sau khi được bố trí hai tiết đầu (cấu hình mặc định, giới hạn 1 lần xin miễn trong ca); với người khác `exemptions_left` là `null`:
+```json
+[
+  {
+    "id": "5136116388b9429aa07f72c4f31f1938",
+    "case_id": "98fe6b9e52594cc29484a6476544becb",
+    "date": "2026-11-09",
+    "slot_id": "slot-u-teacher-1-1",
+    "class_id": "6A",
+    "subject": "Toán",
+    "period": 1,
+    "status": "assigned",
+    "makeup_date": null,
+    "teacher_id": "u-teacher-van",
+    "proposal_id": "666d6367231149fc9094cb7548fe67c5",
+    "exemption_reason": null,
+    "exemptions_left": 1
+  },
+  {
+    "id": "ffe699d4fee84c7580d913c435a8738d",
+    "case_id": "98fe6b9e52594cc29484a6476544becb",
+    "date": "2026-11-09",
+    "slot_id": "slot-u-teacher-1-3",
+    "class_id": "7A",
+    "subject": "Toán",
+    "period": 3,
+    "status": "assigned",
+    "makeup_date": null,
+    "teacher_id": "u-teacher-van",
+    "proposal_id": "6e80213d6c2248bca2ce3bd8c125a014",
+    "exemption_reason": null,
+    "exemptions_left": 1
+  },
+  {
+    "id": "057bc8391648467ab8b9a3ec6f5018e5",
+    "case_id": "98fe6b9e52594cc29484a6476544becb",
+    "date": "2026-11-11",
+    "slot_id": "slot-u-teacher-3-2",
+    "class_id": "6A",
+    "subject": "Toán",
+    "period": 2,
+    "status": "makeup",
+    "makeup_date": "2026-11-18",
+    "teacher_id": null,
+    "proposal_id": null,
+    "exemption_reason": null,
+    "exemptions_left": null
+  },
+  {
+    "id": "cd119c98e9db4deb9e375079c9ba0581",
+    "case_id": "98fe6b9e52594cc29484a6476544becb",
+    "date": "2026-11-13",
+    "slot_id": "slot-u-teacher-5-4",
+    "class_id": "7A",
+    "subject": "Toán",
+    "period": 4,
+    "status": "open",
+    "makeup_date": null,
+    "teacher_id": null,
+    "proposal_id": null,
+    "exemption_reason": null,
+    "exemptions_left": null
+  }
+]
+```
+
 ### POST /cases/{id}/assignment — bố trí một phần, một tiết dạy bù (tổ trưởng cùng tổ)
 Request (ca `awaiting_substitute`, `version` 3): tiết 1 và 3 cho `u-teacher-van`, tiết T4 dạy bù ngày 02/12, còn tiết T6 để lại:
 ```json
@@ -585,7 +660,7 @@ Dòng audit tương ứng (`case.resolve_exemption`, bản ghi cũ trong `releas
 ```
 
 ### POST /cases/{id}/report-done — người điều phối xác nhận dạy bù, ca hoàn thành
-Sau khi người thay báo xong các tiết của mình (`{"period_ids": [...]}` hoặc bỏ trống), tổ trưởng xác nhận tiết dạy bù (`{"version": 10}`); mọi tiết `done` nên ca sang `completed`. Dòng audit:
+Sau khi người thay báo xong các tiết của mình (`{"period_ids": [...]}` hoặc bỏ trống; chỉ tiết có ngày ≤ hôm nay), tổ trưởng xác nhận tiết dạy bù. Tiết dạy bù đã có `makeup_date` từ lúc xếp lịch nên chỉ cần `{"version": 10}`; chưa có thì phải gửi `{"makeup_date": "2026-11-18", "version": 10}` (không sớm hơn ngày của tiết gốc). Mọi tiết `done` nên ca sang `completed`. Dòng audit (có `makeup_date`):
 ```json
 {
   "id": 11,
@@ -597,14 +672,16 @@ Sau khi người thay báo xong các tiết của mình (`{"period_ids": [...]}`
     "version": 11,
     "periods": [
       {
-        "period_id": "e6008cf11aac4251871607d5a90f1fca",
+        "period_id": "057bc8391648467ab8b9a3ec6f5018e5",
         "from": "makeup",
-        "to": "done"
+        "to": "done",
+        "makeup_date": "2026-11-18"
       }
-    ]
+    ],
+    "makeup_date": "2026-11-18"
   },
   "pack_version": 1,
-  "at": "2026-11-18T03:19:50.506580Z"
+  "at": "2026-11-18T04:13:20.377052Z"
 }
 ```
 
@@ -633,6 +710,44 @@ BGH có ủy quyền nhưng đã bị thu hồi hoặc hết hạn (`403`):
   "error": {
     "code": "forbidden",
     "message": "Ủy quyền cho cơ sở của đơn này đã hết hạn hoặc bị thu hồi"
+  }
+}
+```
+Xin miễn quá số lần cho phép trong ca (`409`):
+```json
+{
+  "error": {
+    "code": "invalid_transition",
+    "message": "Bạn đã xin miễn 1/1 lần trong ca này, không xin thêm được; liên hệ người điều phối"
+  }
+}
+```
+Báo hoàn thành tiết chưa tới ngày dạy (`409`):
+```json
+{
+  "error": {
+    "code": "invalid_transition",
+    "message": "Chưa báo hoàn thành được tiết 1 ngày 2026-11-23: tiết dạy vào ngày 2026-11-23, hôm nay mới là 2026-11-22"
+  }
+}
+```
+Xác nhận dạy bù thiếu ngày (`400`):
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "Xác nhận dạy bù tiết 1 ngày 2026-11-23 phải có makeup_date (ngày đã dạy bù)",
+    "fields": ["makeup_date"]
+  }
+}
+```
+Người thay đang nghỉ (`400`):
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "Giáo viên u-teacher-van không dạy thay được: đang nghỉ từ 2026-11-23 đến 2026-11-24 (ca 3f9c...), trùng tiết 1 ngày 2026-11-23",
+    "fields": ["assignments"]
   }
 }
 ```
