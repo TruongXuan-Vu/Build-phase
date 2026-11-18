@@ -1,0 +1,60 @@
+# Bảng chuẩn hóa tên môn trong file thời khóa biểu .xls (scripts/import_timetable_xls.py).
+#
+# File thật viết tắt và nhiều kiểu gõ cho cùng một môn (vd nội dung giáo dục địa phương có hơn 6 kiểu). Mỗi môn chuẩn có
+# `name` (tên hiển thị), `department` (tổ chuyên môn gán cho giáo viên dạy chính môn đó khi nạp dữ liệu mẫu) và `aliases`
+# (các kiểu gõ gặp trong file). So khớp KHÔNG phân biệt hoa thường, dấu, khoảng trắng và dấu câu ("T Anh" = "t  anh",
+# "HĐTN,HN" = "hdtn hn", "NDGD ĐP" = "NDGDDP"), nên chỉ cần liệt kê các kiểu khác nhau về chữ.
+#
+# Thêm kiểu gõ mới: thêm vào `aliases` của đúng môn. Môn chưa có trong bảng vẫn được nạp (giữ nguyên tên đã làm sạch)
+# và được liệt kê trong báo cáo "môn chưa có trong bảng" để người nạp bổ sung.
+#
+# `department` là giả định (tổ chuyên môn thật của trường chưa có, chờ phỏng vấn T-007/T-008).
+subjects:
+  - name: "Toán"
+    department: "Toán"
+    aliases: ["Toán"]
+  - name: "Ngữ văn"
+    department: "Ngữ văn"
+    aliases: ["Ngữ văn", "Văn"]
+  - name: "Tiếng Anh"
+    department: "Tiếng Anh"
+    aliases: ["T Anh", "Tiếng Anh", "Anh"]
+  - name: "Khoa học tự nhiên"
+    department: "Khoa học tự nhiên"
+    aliases: ["KHTN", "Khoa học tự nhiên"]
+  - name: "Lịch sử và Địa lí"
+    department: "Lịch sử - Địa lí"
+    # "Đia" (thiếu dấu, một ô) được hiểu là Địa lí: giả định, cần người nạp xác nhận
+    aliases: ["LS&ĐL", "LS ĐL", "Lịch sử và Địa lí", "Đia"]
+  - name: "Giáo dục công dân"
+    department: "Giáo dục công dân"
+    aliases: ["GDCD", "Giáo dục công dân"]
+  - name: "Giáo dục thể chất"
+    department: "Giáo dục thể chất"
+    aliases: ["GDTC", "Thể dục"]
+  - name: "Nghệ thuật"
+    department: "Nghệ thuật"
+    aliases: ["N thuật", "Nghệ thuật", "Âm nhạc", "Mỹ thuật"]
+  - name: "Công nghệ"
+    department: "Công nghệ - Tin học"
+    aliases: ["C nghệ", "Công nghệ"]
+  - name: "Tin học"
+    department: "Công nghệ - Tin học"
+    aliases: ["Tin học", "Tin"]
+  - name: "Hoạt động trải nghiệm, hướng nghiệp"
+    department: "Hoạt động trải nghiệm"
+    aliases: ["HĐTNHN", "HDTNHN", "HĐTN,HN", "HĐTN", "Hoạt động trải nghiệm"]
+  - name: "Sinh hoạt dưới cờ"
+    department: "Chủ nhiệm"
+    aliases: ["SHDC", "Sinh hoạt dưới cờ"]
+  - name: "Nội dung giáo dục địa phương"
+    department: "Hoạt động trải nghiệm"
+    aliases: ["NDGDĐP", "NDGDP", "NDGD ĐP", "NDGDDP", "GDDP", "ND ĐP", "NDNDGDĐP", "Nội dung giáo dục địa phương"]
+
+# (Sinh hoạt dưới cờ có giáo viên đứng lớp nên vẫn được nạp như một tiết: giáo viên bận tiết đó.)
+#
+# Dòng không phải tiết dạy (thường không có giáo viên): chỉ để báo cáo gọn, không nạp.
+non_lesson:
+  sinh_hoat: ["SHDC", "Sinh hoạt dưới cờ"]
+  giao_ban: ["Giao ban chuyên môn tuần", "Gao ban đội thiếu niên tiền phong Hồ Chí Minh"]
+  on_tap: ["Ôn học sinh giỏi", "Ôn thi vào 10"]
