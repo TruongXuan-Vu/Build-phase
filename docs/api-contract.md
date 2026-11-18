@@ -66,7 +66,7 @@ Duyệt MỘT bước, định tuyến theo cơ sở của đơn. Không còn c�
 | POST | `/cases/{id}/decision` | principal, bgh | `{action: "approve" \| "reject" \| "request_changes", note, version}`. Người duyệt hợp lệ: hiệu trưởng (mọi cơ sở), hoặc BGH có ủy quyền hiệu lực cho `campus_id` của đơn. Một người duyệt là đủ; người đến sau nhận `409`. Đơn của BGH chỉ hiệu trưởng duyệt; không tự duyệt đơn của mình; tổ trưởng nhận `403` ở route. `note` bắt buộc khi `request_changes`. Khi duyệt theo ủy quyền, `acting_for` (hiệu trưởng ủy quyền) được ghi vào audit. Ca vào `awaiting_substitute`, `rejected` hoặc `changes_requested` |
 
 ### Ủy quyền duyệt — Quy trình v2
-Hiệu trưởng ủy cho một thành viên BGH duyệt đơn của một cơ sở trong khoảng ngày. Hiệu lực khi chưa thu hồi và `valid_from` ≤ hôm nay ≤ `valid_to` (tính cả hai đầu, giờ Việt Nam). Tạo và thu hồi ghi audit (`delegation.create`, `delegation.revoke`).
+Hiệu trưởng ủy cho một thành viên BGH duyệt đơn của một cơ sở trong khoảng ngày. Hiệu lực khi chưa thu hồi và `valid_from` ≤ hôm nay ≤ `valid_to` (tính cả hai đầu, giờ Việt Nam). Tạo và thu hồi ghi audit (`delegation.create`, `delegation.revoke`). Nhiều ủy quyền hiệu lực chồng nhau cho cùng một cơ sở là hợp lệ: chỉ cần một cái là duyệt được; `acting_for` ghi hiệu trưởng của ủy quyền bắt đầu sớm nhất (trùng ngày bắt đầu thì theo `id`). Ủy quyền đã hết hạn hoặc bị thu hồi không chặn ủy quyền mới.
 
 | Method | Path | Vai trò | Mô tả |
 |---|---|---|---|

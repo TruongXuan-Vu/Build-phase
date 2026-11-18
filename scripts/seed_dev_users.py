@@ -4,13 +4,15 @@ CẢNH BÁO: mật khẩu bên dưới là dữ liệu dev công khai trong repo
 Script từ chối chạy khi APP_ENV=production. Chạy lặp lại an toàn (bỏ qua dòng đã có).
 Cần đã chạy `alembic upgrade head`.
 
-Quy trình v2: 1 hiệu trưởng (cấp trường); 2 thành viên BGH (cơ sở A và B); tổ trưởng; giáo viên ở hai tổ Toán/Văn
-và hai cơ sở. Không còn tài khoản giáo vụ (registrar). Bảng cơ sở và ủy quyền mẫu thêm ở nhánh campuses-delegations.
+Quy trình v2: 2 cơ sở (A, B); 1 hiệu trưởng (cấp trường); 2 thành viên BGH (bgh ở cơ sở A có ủy quyền duyệt
+cho cơ sở A một năm; bgh_b ở cơ sở B CHƯA có ủy quyền); tổ trưởng; giáo viên ở hai tổ Toán/Văn và hai cơ sở.
+Không còn tài khoản giáo vụ (registrar).
 """
 
 from __future__ import annotations
 
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,14 +21,16 @@ from sqlalchemy import select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from src.config import get_settings  # noqa: E402
+from src.core import clock  # noqa: E402
 from src.core.security import hash_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
-from src.db.models import User  # noqa: E402
+from src.db.models import Campus, Delegation, User  # noqa: E402
 
 DEV_TENANT_ID = "demo-school"
 DEV_PASSWORD = "dev-only-password"  # dữ liệu dev, ai cũng đọc được trong repo
 
 CAMPUS_A, CAMPUS_B = "campus-a", "campus-b"
+DEV_CAMPUSES = [(CAMPUS_A, "Cơ sở A"), (CAMPUS_B, "Cơ sở B")]
 
 # (id, email, name, role, teacher_id, department, campus_id). Vai trò theo docs/ontology.md §3 — chỉ là giá trị mẫu.
 DEV_USERS = [
@@ -42,9 +46,16 @@ DEV_USERS = [
     ("u-admin", "admin@demo.vn", "Điều phối viên Mẫu", "admin", None, None, None),
 ]
 
+DEV_DELEGATION_ID = "dlg-dev-bgh-a"
 
-def seed_dev_users(session: Session) -> list[str]:
-    """Thêm tài khoản mẫu chưa có; trả về email vừa tạo. Không tự commit."""
+
+def seed_dev_users(session: Session, today: date | None = None) -> list[str]:
+    """Thêm cơ sở, tài khoản và ủy quyền mẫu chưa có; trả về email vừa tạo. Không tự commit."""
+    for campus_id, name in DEV_CAMPUSES:
+        if session.get(Campus, campus_id) is None:
+            session.add(Campus(id=campus_id, tenant_id=DEV_TENANT_ID, name=name))
+    session.flush()
+
     existing = set(session.scalars(select(User.email).where(User.email.in_([u[1] for u in DEV_USERS]))))
     created = []
     for user_id, email, name, role, teacher_id, department, campus_id in DEV_USERS:
@@ -65,6 +76,21 @@ def seed_dev_users(session: Session) -> list[str]:
         )
         created.append(email)
     session.flush()
+
+    if session.get(Delegation, DEV_DELEGATION_ID) is None:
+        start = today or clock.today()
+        session.add(
+            Delegation(
+                id=DEV_DELEGATION_ID,
+                tenant_id=DEV_TENANT_ID,
+                principal_id="u-principal",
+                delegate_id="u-bgh",
+                campus_id=CAMPUS_A,
+                valid_from=start,
+                valid_to=start + timedelta(days=365),
+            )
+        )
+        session.flush()
     return created
 
 
