@@ -15,7 +15,7 @@ Stage = Literal[
     "guardrail",   # kiểm tra input đầu vào
     "reason",      # LLM quyết định: gọi tool hay trả lời
     "act",         # thực thi tool an toàn
-    "human_review",  # HITL interrupt cho tool rủi ro (send_email, delete...)
+    "human_review",  # HITL interrupt cho tool rủi ro (agent thật hiện không có; khung giữ cho sau)
     "assess",      # self-assessment: đủ dữ kiện chưa? vượt max_iterations?
     "finalize",    # sinh câu trả lời cuối đầy đủ
     "partial",     # sinh câu trả lời với dữ kiện thiếu (escape hatch)
@@ -52,6 +52,12 @@ class AgentState(TypedDict, total=False):
     response: str
     # Id luồng (vd "case:<id>") agent muốn hiện thẻ; server dựng thẻ từ DB cho đúng người xem (docs/card-schema.md)
     card_refs: list[str]
+    # Đoạn quy chế tool đã trích ([{id, source, title, text}]); node verify chỉ giữ mã trích dẫn có ở đây
+    citations: list[dict]
+    # Bản nháp đơn do tool draft_leave_request soạn (CHƯA lưu); server dựng thẻ "leave_draft" có nút "Tạo đơn nháp"
+    draft_leave: dict | None
+    # Kết quả node verify: {"ok": bool, "issues": [mã lỗi]}
+    verification: dict
     refusal_reason: str
     error: str
     metadata: dict

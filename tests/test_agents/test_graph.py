@@ -28,15 +28,15 @@ def _decision(**kwargs) -> AgentDecision:
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_tools_actually_called_in_react_loop():
+async def test_tools_actually_called_in_react_loop(fake_tools):
     reasoner = ScriptedReasoner([
-        _decision(action="tool", tool_name="calculate", tool_args={"expression": "2 + 3 * 4"}),
+        _decision(action="tool", tool_name="echo", tool_args={"text": "abc"}),
         _decision(action="final", enough_data=True, final_answer="done"),
     ])
     graph = make_test_graph(reasoner)
-    result = await graph.ainvoke({"query": "Tính 2 + 3 * 4"}, config=CONFIG)
-    assert result["tool_trace"][0]["tool"] == "calculate"
-    assert result["tool_trace"][0]["output"] == "14"  # tool THẬT chạy, không phải format chuỗi
+    result = await graph.ainvoke({"query": "Lặp lại abc"}, config=CONFIG)
+    assert result["tool_trace"][0]["tool"] == "echo"
+    assert result["tool_trace"][0]["output"] == "ABC"  # tool THẬT chạy, không phải format chuỗi
     assert "FAKE ANSWER" in result["response"]
 
 
@@ -62,7 +62,7 @@ def test_router_returns_different_values_for_different_states():
     assert route_after_reason({"last_decision": {"action": "tool"}}) == "act"
     assert route_after_reason({"last_decision": {"action": "final"}}) == "finalize"
 
-    assert route_after_act({"pending_action": {"tool": "send_email"}}) == "human_review"
+    assert route_after_act({"pending_action": {"tool": "fake_risky"}}) == "human_review"
     assert route_after_act({}) == "assess"
 
 
@@ -139,9 +139,9 @@ async def test_refusal_does_not_stick_to_next_turn_on_same_thread():
 
 
 @pytest.mark.asyncio
-async def test_new_turn_starts_with_fresh_loop_state():
+async def test_new_turn_starts_with_fresh_loop_state(fake_tools):
     reasoner = ScriptedReasoner([
-        _decision(action="tool", tool_name="calculate", tool_args={"expression": "1+1"}),
+        _decision(action="tool", tool_name="echo", tool_args={"text": "x"}),
         _decision(action="final", enough_data=True, final_answer="ok"),
         _decision(action="final", enough_data=True, final_answer="ok"),
     ])

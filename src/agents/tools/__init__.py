@@ -1,26 +1,15 @@
 """Tool registry — MỘT chỗ duy nhất liệt kê tool agent được dùng.
 
-Vì sao tồn tại: reason node cần biết tool hợp lệ để validate quyết định
-của LLM (LLM bịa tên tool → fail loudly thay vì KeyError ở xa chỗ lỗi).
-Tool rủi ro đánh dấu qua RISKY_TOOL_NAMES để graph route HITL.
+Trợ lý điều phối vắng mặt CHỈ có tool đọc theo domain và một tool soạn nháp đơn (src/agents/tools/domain.py). Không có
+tool ghi, gửi tin hay gọi dịch vụ ngoài: mọi thao tác ghi đi qua nút trên thẻ do server dựng (docs/card-schema.md).
+`RISKY_TOOL_NAMES` vì thế rỗng; khung HITL (node human_review) vẫn giữ cho tool rủi ro sau này và được test bằng tool giả.
 """
 
-from src.agents.tools.knowledge import calculate, search_knowledge
-from src.agents.tools.mcp_tool import mcp_knowledge_lookup
-from src.agents.tools.risky_tools import RISKY_TOOL_NAMES, send_email
+from src.agents.tools.domain import TOOLS, DomainTool, ToolResult
 
-TOOL_REGISTRY: dict = {
-    "search_knowledge": search_knowledge,
-    "calculate": calculate,
-    "mcp_knowledge_lookup": mcp_knowledge_lookup,
-    "send_email": send_email,
-}
+TOOL_REGISTRY: dict[str, DomainTool] = dict(TOOLS)
 
-__all__ = [
-    "TOOL_REGISTRY",
-    "RISKY_TOOL_NAMES",
-    "search_knowledge",
-    "calculate",
-    "mcp_knowledge_lookup",
-    "send_email",
-]
+# Tool phải qua người duyệt trước khi chạy (interrupt). Rỗng: agent không có tool có tác dụng phụ.
+RISKY_TOOL_NAMES: frozenset[str] = frozenset()
+
+__all__ = ["TOOL_REGISTRY", "RISKY_TOOL_NAMES", "DomainTool", "ToolResult"]
