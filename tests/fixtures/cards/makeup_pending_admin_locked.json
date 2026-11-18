@@ -7,7 +7,8 @@
     "subtitle": "Chờ dạy bù",
     "group": "waiting_others",
     "unread": false,
-    "updated_at": "2026-11-18T01:35:00Z"
+    "updated_at": "2026-11-18T01:35:00Z",
+    "urgent": false
   },
   "cards": [
     {
@@ -121,7 +122,9 @@
               "required": false,
               "default": null,
               "options": null,
-              "min": "2026-11-23"
+              "min": "2026-11-23",
+              "campus_id": null,
+              "substitute_roles": null
             },
             {
               "name": "period_ids",
@@ -135,7 +138,9 @@
                   "label": "Tiết 1 ngày 23/11 lớp 7A"
                 }
               ],
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {

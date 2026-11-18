@@ -29,7 +29,7 @@ def world(flow, grant, timetable):
     return flow
 
 
-async def plan_card(client, auth, case, who="u-principal"):
+async def plan_card(client, auth, case, who="u-head"):  # tổ trưởng cùng tổ điều phối (18/11)
     r = await client.get(f"{C}/{case['id']}/cards", headers=auth(who))
     assert r.status_code == 200, r.text
     return {c["type"]: c for c in r.json()}
@@ -49,7 +49,8 @@ async def test_plan_card_carries_deterministic_proposals_with_reasons_and_fallba
     assert p1["ranking_note"] == "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
     assert [f["teacher"]["id"] for f in p1["fallbacks"]] and p1["teacher"]["id"] not in {f["teacher"]["id"] for f in p1["fallbacks"]}
     assert "u-teacher-b" not in {f["teacher"]["id"] for f in p1["fallbacks"]}  # đã bị loại cứng (bận)
-    assert p2["teacher"]["id"] == "u-head" and "không phải đổi giáo viên" in p2["reason"]  # liền tiết 7A
+    # rotation đứng đầu (18/11): u-head đã nhận tiết 1 trong phương án nên tiết 2 chia cho người khác
+    assert p2["teacher"]["id"] != "u-head" and "Năm học này chưa dạy thay tiết nào" in p2["reason"]
     assert p3["teacher"] is not None and p3["teacher"]["id"] != "u-teacher"
 
 
@@ -68,7 +69,7 @@ async def test_assign_plan_button_applies_the_proposals_when_pressed(world, clie
     assign = next(a for a in plan["actions"] if a["id"] == "assign_plan")
     assert assign["disabled_reason"] is None and assign["kind"] == "primary"
     assert next(a for a in plan["actions"] if a["id"] == "assign_one")["kind"] == "secondary"  # có đề xuất: nút chính là phương án
-    r = await client.post(assign["path"], json=assign["body_template"], headers=auth("u-principal"))
+    r = await client.post(assign["path"], json=assign["body_template"], headers=auth("u-head"))
     assert r.status_code == 200, r.text
     proposed = {row["period_id"]: row["proposal"]["teacher"]["id"] for row in rows_of(plan)}
     assert {p["id"]: p["teacher_id"] for p in r.json()["periods"]} == proposed  # đúng người đã đề xuất
@@ -88,8 +89,12 @@ async def test_a_person_on_leave_is_not_proposed(world, client, auth):
     await world.decide(other, "u-principal")
     case = await sc.awaiting_substitute(world)
     rows = rows_of((await plan_card(client, auth, case))["period_plan"])
-    assert all(r["proposal"] is None or r["proposal"]["teacher"] is None or r["proposal"]["teacher"]["id"] != "u-head" for r in rows)
-    assert rows[0]["proposal"]["teacher"]["id"] != "u-head"
+    proposed = [(r["proposal"].get("teacher") or r["proposal"].get("supervisor") or {}).get("id") for r in rows if r["proposal"]]
+    assert proposed and "u-head" not in proposed  # không làm người dạy thay, cũng không làm người trông lớp
+    # u-head nghỉ nên không còn ai cùng môn trống tiết: pack Trường đề xuất dạy bù + người trống tiết trông lớp
+    first = rows[0]["proposal"]
+    assert first["teacher"] is None and first["makeup_date"] and first["supervisor"]["id"] != "u-head"
+    assert "trông lớp" in first["reason"]
 
 
 async def test_replan_proposes_someone_other_than_the_person_who_asked_to_be_excused(world, client, auth):
@@ -101,7 +106,7 @@ async def test_replan_proposes_someone_other_than_the_person_who_asked_to_be_exc
     replace = next(a for a in cards["replan"]["actions"] if a["id"] == "resolve_replace")
     default = next(i for i in replace["inputs"] if i["name"] == "teacher_id")["default"]
     assert default == row["proposal"]["teacher"]["id"]  # ô chọn người mặc định là đề xuất
-    r = await client.post(replace["path"], json={**replace["body_template"], "teacher_id": default, "period_ids": [row["period_id"]]}, headers=auth("u-principal"))
+    r = await client.post(replace["path"], json={**replace["body_template"], "teacher_id": default, "period_ids": [row["period_id"]]}, headers=auth("u-head"))
     assert r.status_code == 200, r.text
 
 
@@ -123,6 +128,7 @@ async def test_requester_and_substitute_do_not_get_proposals_or_compute_them(wor
 async def test_pack_caps_and_the_ranking_switch_are_read_from_the_pack(world, client, auth, tmp_path, use_pack):
     data = pack_dict()
     data["substitute"]["hard_constraints"] = [{"max_periods_per_day": 1}, {"max_periods_per_week": 18}]
+    data["substitute"]["no_same_subject"] = "other_subject"  # test trần tiết, không test nhánh dạy bù
     path = tmp_path / "gioi-han-1.yaml"
     path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
     use_pack(path)
@@ -133,6 +139,7 @@ async def test_pack_caps_and_the_ranking_switch_are_read_from_the_pack(world, cl
 
     data = pack_dict()
     data["substitute"]["rank_candidates"] = False
+    data["substitute"]["no_same_subject"] = "other_subject"
     path = tmp_path / "khong-xep-hang.yaml"
     path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
     use_pack(path)
@@ -147,3 +154,48 @@ async def test_pack_without_a_substitute_block_has_no_proposals_and_no_plan_card
     await client.post(f"{C}/{case['id']}/submit", json={"version": case["version"]}, headers=bo07["b-emp"])
     cards = (await client.get(f"{C}/{case['id']}/cards", headers=bo07["b-mgr"])).json()
     assert [c["type"] for c in cards] == ["pending_approval"]
+
+
+async def test_exam_in_an_affected_period_is_tagged_and_warned(world, client, auth, engine):
+    from datetime import date
+
+    from sqlalchemy.orm import Session
+
+    from src.db.models import ExamSlot
+
+    with Session(engine) as s:  # lịch kiểm tra tổng hợp: lớp 7A, T2 23/11 tiết 1 (tiết u-teacher nghỉ)
+        s.add(ExamSlot(id="ex-1", tenant_id="t1", class_id="7A", date=date(2026, 11, 23), period=1, subject="Toán"))
+        s.commit()
+    case = await sc.awaiting_substitute(world)
+    card = (await plan_card(client, auth, case))["period_plan"]
+    rows = rows_of(card)
+    exam = next(r for r in rows if r["date"] == "2026-11-23" and r["period"] == 1)
+    assert exam["tag"] == {"code": "exam", "label": "Có kiểm tra"}
+    assert "exam_scheduled_in_affected_slot" in exam["proposal"]["warnings"]
+    assert all(r["tag"]["code"] != "exam" for r in rows if r is not exam)
+    notes = next(b for b in card["blocks"] if b["type"] == "impact_notes")["items"]
+    assert any("có lịch kiểm tra" in n["text"] and n["tone"] == "warning" for n in notes)
+
+
+async def test_makeup_with_supervisor_goes_into_the_apply_plan_note(world, client, auth):
+    other = await world.submit(await world._create("u-head"), "u-head")  # u-head (người Toán còn lại) nghỉ cùng ngày
+    await world.decide(other, "u-principal")
+    case = await sc.awaiting_substitute(world)
+    card = (await plan_card(client, auth, case))["period_plan"]
+    apply = next(a for a in card["actions"] if a["id"] == "assign_plan")
+    planned = apply["body_template"]["assignments"]
+    guard = next(a for a in planned if "teacher_id" not in a)
+    assert guard["makeup_date"] and "trông lớp" in guard["note"]
+
+
+async def test_teachers_of_another_campus_are_never_proposed(world, client, auth):
+    # Pack Trường: hard_constraints.same_campus. u-teacher-b (Toán, cơ sở B) trống tiết 2 và 3 nhưng không được gợi ý.
+    case = await sc.awaiting_substitute(world)
+    rows = rows_of((await plan_card(client, auth, case))["period_plan"])
+    named = {
+        x["teacher"]["id"]
+        for r in rows
+        for x in [r["proposal"], *r["proposal"]["fallbacks"]]
+        if x and x.get("teacher")
+    }
+    assert named and "u-teacher-b" not in named

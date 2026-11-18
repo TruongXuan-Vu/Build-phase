@@ -115,6 +115,14 @@ class CaseFacts:
     requester_department: str | None = None
     campus_id: str | None = None
     substitute_id: str | None = None  # người đang được bố trí dạy thay (nếu có)
+    # Tổ của người xin nghỉ có tổ trưởng KHÁC người xin nghỉ không (đã xác nhận với trường 18/11: tổ trưởng cùng tổ
+    # điều phối; hiệu trưởng/BGH chỉ dự phòng khi tổ không có tổ trưởng hoặc tổ trưởng là người nghỉ)
+    department_head_available: bool = False
+    # Mọi vai trò của người xin nghỉ (chính và phụ). Trống thì chỉ xét `requester_role`.
+    requester_roles: tuple[str, ...] = ()
+
+    def requester_has_role(self, role: str) -> bool:
+        return role in (self.requester_roles or (self.requester_role,))
 
 
 @dataclass(frozen=True)
@@ -198,7 +206,7 @@ def _approval_authority(facts: CaseFacts, actor: Actor, config: ApprovalConfig) 
     if actor.role == config.approver_role:
         return None
     if config.allow_delegation and actor.role == config.delegate_role:
-        if facts.requester_role == config.delegate_role:
+        if facts.requester_has_role(config.delegate_role):  # cả khi BGH là vai trò phụ
             raise Forbidden(f"Đơn của vai trò '{config.delegate_role}' chỉ do '{config.approver_role}' duyệt")
         principal = actor.delegated.get(facts.campus_id) if facts.campus_id else None
         if principal is None:
@@ -229,6 +237,11 @@ def _coordinator_authority(facts: CaseFacts, actor: Actor, config: ApprovalConfi
     scope = config.coordinator_scope(actor.role)
     if scope is None:
         raise Forbidden("Vai trò này không được bố trí người dạy thay hay xử lý xin miễn")
+    if scope in ("tenant", "delegation") and config.leadership_backup_only and facts.department_head_available:
+        raise Forbidden(
+            "Tổ trưởng cùng tổ điều phối ca này; hiệu trưởng/BGH chỉ điều phối khi tổ không có tổ trưởng hoặc tổ trưởng "
+            "là người xin nghỉ"
+        )
     if scope == "tenant":
         return None
     if scope == "delegation":

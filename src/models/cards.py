@@ -22,6 +22,7 @@ CardType = Literal[
     "assigned_to_me",  # "Bạn được bố trí" (người thay)
     "makeup_pending",  # tiết chờ dạy bù (người điều phối xác nhận)
     "delegation_draft",  # bản nháp / hiện trạng ủy quyền duyệt
+    "leave_draft",  # bản nháp đơn do Trợ lý soạn từ lời người dùng, CHƯA lưu (chỉ có trong /chat/stream)
 ]
 Tone = Literal["neutral", "info", "success", "warning", "danger"]
 ActionKind = Literal["primary", "secondary", "danger"]
@@ -75,6 +76,9 @@ class Proposal(_Model):
     fallbacks: list[Alternative] = Field(default_factory=list)  # dự phòng theo cùng tiêu chí
     # Thứ tự gợi ý theo tiêu chí TẠM của pack (chờ trường xác nhận), không phải điểm số; nêu rõ khi tắt xếp hạng
     ranking_note: str | None = None
+    # Đề xuất dạy bù khi không ai cùng môn trống tiết: người trống tiết lên TRÔNG lớp (không phải người dạy thay)
+    supervisor: PersonRef | None = None
+    warnings: list[str] = Field(default_factory=list)  # mã cảnh báo, vd "exam_scheduled_in_affected_slot"
 
 
 class PeriodRow(_Model):
@@ -161,6 +165,10 @@ class ActionInput(_Model):
     default: Any = None
     options: list[ActionOption] | None = None  # period_selection: các tiết chọn được
     min: date | None = None  # date: ngày sớm nhất chọn được
+    # teacher_picker: chỉ hiện người thuộc cơ sở này (pack hard_constraints.same_campus); null = không lọc
+    campus_id: str | None = None
+    # teacher_picker: chỉ hiện người có một vai trò (chính hoặc phụ) trong danh sách này (approval.substitute_roles)
+    substitute_roles: list[str] | None = None
 
 
 class ActionConfirm(_Model):
@@ -214,6 +222,7 @@ class ThreadSummary(_Model):
     group: ThreadGroup
     unread: bool
     updated_at: datetime
+    urgent: bool = False  # C-15: đơn nghỉ đột xuất (luồng ủy quyền luôn False)
 
 
 class ThreadDetail(_Model):

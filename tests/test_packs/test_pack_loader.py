@@ -24,10 +24,12 @@ def test_default_pack_loads_and_matches_process_v2():
 def test_default_pack_pending_interview_parameters_have_documented_defaults():
     pack = load_pack("packs/truong-thcs.yaml")
     s, hc = pack.substitute, pack.substitute.hard_constraints
-    assert (hc.no_timetable_conflict, hc.max_periods_per_day, hc.max_periods_per_week) == (True, 5, 18)
+    # đã xác nhận với trường 18/11: không có trần tiết mỗi ngày/tuần
+    assert (hc.no_timetable_conflict, hc.max_periods_per_day, hc.max_periods_per_week) == (True, None, None)
     assert hc.require_same_subject is False
     assert (s.top_n, s.response_timeout_hours, s.max_exemption_requests, s.warn_on_exam) == (3, 24, 1, True)
-    assert s.soft_preferences == ["same_subject", "balance_workload", "same_department", "class_continuity"]
+    assert s.soft_preferences == ["rotation", "same_subject", "same_department", "class_continuity"]
+    assert (s.workload_standard.periods_per_week, s.workload_standard.periods_per_year) == (19, 665)  # chỉ thống kê
     assert s.rank_candidates is True
     assert pack.approval.principal_scope == "tenant"
     assert pack.notifications.channel == "in_app"

@@ -37,6 +37,8 @@ approval:                    # MỘT bước duyệt, định tuyến theo cơ s
   principal_scope: tenant    # chờ phỏng vấn (PRD #9): hiện giả định một hiệu trưởng cấp trường
   requester_roles: [teacher, dept_head, bgh]       # hiệu trưởng xin nghỉ ngoài hệ thống
   coordinator_roles: [dept_head, principal, bgh]   # bố trí người thay, xử lý xin miễn, xếp dạy bù (tổ trưởng không duyệt)
+  leadership_backup_only: true   # đã xác nhận với trường 18/11: tổ trưởng cùng tổ điều phối; hiệu trưởng/BGH chỉ dự phòng
+                                 # (tổ không có tổ trưởng, hoặc tổ trưởng là người xin nghỉ). BGH duyệt đơn.
   substitute_roles: [teacher, dept_head]           # ai được bố trí dạy thay
   urgent:                    # nghỉ đột xuất chỉ là cờ ưu tiên, KHÔNG đổi luồng
     notify_priority: high    # dành cho thông báo in-app (chưa làm)
@@ -45,28 +47,52 @@ substitute:                  # gợi ý người thay; hệ thống chỉ gợi 
   top_n: 3
   hard_constraints:          # lọc TRƯỚC: vi phạm là loại, 0% cho phép
     - no_timetable_conflict
-    - max_periods_per_day: 5    # chờ phỏng vấn (giá trị mẫu)
-    - max_periods_per_week: 18  # chờ phỏng vấn (giá trị mẫu)
+    - same_campus            # đã xác nhận với trường: người dạy thay chỉ lấy trong cơ sở của đơn (gợi ý và bố trí tay)
+    # Đã xác nhận với trường 18/11: KHÔNG có trần 5 tiết/ngày hay 18 tiết/tuần; định mức 19 tiết/tuần (THCS) chỉ để
+    # thống kê, không phải điều kiện loại. Đơn vị khác muốn có trần thì thêm:
+    # - max_periods_per_day: 5
+    # - max_periods_per_week: 18
     # - require_same_subject    # chờ phỏng vấn: có coi "đúng chuyên môn" là điều kiện cứng không (hiện là xếp hạng)
   soft_preferences:          # chỉ để xếp thứ tự SAU khi lọc; KHÔNG có điểm số: so sánh lần lượt theo thứ tự này (đầu danh sách ưu tiên hơn)
+    - rotation               # đã xác nhận với trường 18/11: xoay vòng, ai dạy thay ít tiết nhất từ đầu năm học trước
+                             # (tính cả tiết đã gợi ý trong cùng phương án)
     - same_subject           # cùng môn với tiết cần dạy
-    - balance_workload       # ít tiết dạy thay trong tháng hơn (tính trước phương án này)
     - same_department        # cùng tổ với người xin nghỉ
     - class_continuity       # liền tiết cùng lớp với người đã được gợi ý ở tiết kề, để lớp ít đổi giáo viên
-    # thứ tự và danh sách là TẠM, chờ trường xác nhận (docs/school-pack-s01-s04.md)
+    # rotation đứng đầu: đã xác nhận với trường 18/11. Thứ tự các tiêu chí sau là TẠM (docs/school-pack-s01-s04.md)
   rank_candidates: true      # false = chỉ lọc điều kiện cứng, ghi rõ "chưa xếp hạng"
-  warn_on_exam: true         # cảnh báo nếu rơi tiết hoặc tuần kiểm tra
+  workload_standard:         # đã xác nhận với trường 18/11: CHỈ để thống kê, không phải điều kiện loại người thay
+    periods_per_week: 19     # định mức THCS (tiểu học: 23)
+    weeks_per_year: 35
+  warn_on_exam: true         # cảnh báo khi tiết cần dạy thay trùng lịch kiểm tra (bảng exam_slots)
+  no_same_subject: makeup    # không ai cùng môn trống tiết: dạy bù + gợi ý người trống tiết trông lớp (phỏng vấn buổi 1, 4)
   response_timeout_hours: 24 # chờ phỏng vấn: nhắc người thay chưa báo kết quả (người thay không từ chối tùy ý)
   max_exemption_requests: 1  # chờ phỏng vấn (PRD #10): số lần xin miễn tối đa mỗi ca; sau đó chỉ còn đổi người hoặc dạy bù
 
 holidays:                    # dùng khi đếm ngày làm việc
   source: data/holidays_2026.csv   # file do T-022 bổ sung; loader chưa kiểm tra file tồn tại
 
-policy_corpus:               # văn bản đưa vào RAG
+policy_corpus:               # văn bản đưa vào RAG (scripts/build_policy_index.py); thiếu file chỉ là cảnh báo
   - doc_id: blld_2019
-    title: "Bộ luật Lao động 2019"
-    path: data/policies/blld_2019.md   # file do việc corpus bổ sung; loader chưa kiểm tra file tồn tại
+    title: "Bộ luật Lao động 2019 (Luật số 45/2019/QH14)"
+    path: docs/policies/blld_2019.md
     effective_from: "2021-01-01"
+    verbatim: true           # trích nguyên văn, xem nguồn trong file
+    source_url: "https://luatvietnam.vn/lao-dong/bo-luat-lao-dong-2019-so-45-2019-qh14-179015-d1.html"
+  - doc_id: tt05_2025
+    title: "Thông tư 05/2025/TT-BGDĐT (chế độ làm việc của giáo viên phổ thông)"
+    path: docs/policies/tt05_2025.md
+    effective_from: "2025-04-22"
+    verbatim: true
+    source_url: "https://luatvietnam.vn/giao-duc/thong-tu-05-2025-tt-bgddt-quy-dinh-che-do-lam-viec-doi-voi-giao-vien-pho-thong-du-bi-dai-hoc-392691-d1.html"
+  - doc_id: quy_che_truong
+    title: "Quy tắc dạy thay của trường (ghi chép, xác nhận 18/11/2026)"
+    path: docs/policies/quy-che-truong.md
+    effective_from: "2026-11-18"   # ghi chép của nhóm, không phải văn bản gốc: verbatim false
+  - doc_id: noi_bo
+    title: "Văn bản nội bộ của trường"
+    path: data/policies/noi-bo.md    # gitignore: văn bản thật của trường chỉ để trên máy, không đưa vào repo
+    effective_from: "2026-09-05"
 
 notifications:
   channel: in_app            # không email, không Zalo

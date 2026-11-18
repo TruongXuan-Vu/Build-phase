@@ -11,10 +11,16 @@ CHAT = "/api/v1/chat"
 RESUME = "/api/v1/chat/resume"
 
 
+@pytest.fixture(autouse=True)
+def _fake_tools(fake_tools):
+    """Tool giả `fake_risky` (HITL) và `echo`: agent thật không có tool rủi ro."""
+    return fake_tools
+
+
 def _email() -> AgentDecision:
     return AgentDecision(
-        thought="gửi", action="tool", tool_name="send_email",
-        tool_args={"to": "a@example.com", "subject": "s", "body": "b"},
+        thought="gửi", action="tool", tool_name="fake_risky",
+        tool_args={"to": "a@example.com"},
     )  # fmt: skip
 
 
@@ -24,7 +30,7 @@ def _final() -> AgentDecision:
 
 @pytest.fixture
 def interrupting_agent(monkeypatch):
-    """Graph dừng ở HITL ngay lần /chat đầu (send_email); còn reasoner dự phòng cho các lượt sau."""
+    """Graph dừng ở HITL ngay lần /chat đầu (tool giả fake_risky); còn reasoner dự phòng cho các lượt sau."""
     graph = make_test_graph(ScriptedReasoner([_email(), _final(), _email(), _final(), _email(), _final()]))
     monkeypatch.setattr(routes, "agent", graph)
     return graph

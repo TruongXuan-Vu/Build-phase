@@ -1,0 +1,74 @@
+{
+  "thread": {
+    "id": "chat:demo",
+    "case_id": null,
+    "delegation_id": null,
+    "title": "Trợ lý",
+    "subtitle": "Bản nháp đơn xin nghỉ",
+    "group": "need_action",
+    "unread": false,
+    "updated_at": "2026-11-18T01:05:00Z",
+    "urgent": false
+  },
+  "cards": [
+    {
+      "id": "chat:demo/leave_draft",
+      "type": "leave_draft",
+      "thread_id": "chat:demo",
+      "case_id": null,
+      "delegation_id": null,
+      "version": null,
+      "title": "Bản nháp đơn xin nghỉ",
+      "subtitle": "Chưa lưu, chưa gửi. Kiểm tra rồi bấm Tạo đơn nháp.",
+      "badge": {
+        "label": "Bản nháp",
+        "tone": "neutral"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Loại nghỉ",
+              "value": "Nghỉ phép năm"
+            },
+            {
+              "label": "Thời gian",
+              "value": "23/11 – 24/11"
+            },
+            {
+              "label": "Số ngày làm việc",
+              "value": "2"
+            },
+            {
+              "label": "Lý do",
+              "value": "Việc gia đình"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "create_draft",
+          "label": "Tạo đơn nháp",
+          "kind": "primary",
+          "method": "POST",
+          "path": "/api/v1/cases",
+          "headers": null,
+          "body_template": {
+            "leave_type": "annual",
+            "date_from": "2026-11-23",
+            "date_to": "2026-11-24",
+            "reason": "Việc gia đình",
+            "urgent": false
+          },
+          "inputs": [],
+          "confirm": null,
+          "disabled_reason": null
+        }
+      ],
+      "stamp": null
+    }
+  ]
+}

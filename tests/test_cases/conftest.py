@@ -23,6 +23,7 @@ USERS = {
     "u-teacher2": ("t1", "teacher", "Toán", "campus-a"),
     "u-teacher-van": ("t1", "teacher", "Văn", "campus-a"),
     "u-teacher-b": ("t1", "teacher", "Toán", "campus-b"),
+    "u-teacher3": ("t1", "teacher", "Toán", "campus-a"),  # người thứ ba cùng tổ, cùng cơ sở A
     "u-head": ("t1", "dept_head", "Toán", "campus-a"),
     "u-head-van": ("t1", "dept_head", "Văn", "campus-a"),
     "u-head-nodept": ("t1", "dept_head", None, "campus-a"),

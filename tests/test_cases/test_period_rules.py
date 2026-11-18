@@ -73,9 +73,9 @@ async def test_the_limit_does_not_carry_over_to_another_case(flow, timetable, as
     case, a, b, c = assigned
     case = await flow.resolve(await flow.exempt(case, "u-teacher-van"), "u-head", "keep")
     await flow.exempt(case, "u-teacher-van", expect=409)
-    timetable([("u-teacher-b", "6C", "Toán", 2, 2)])
-    other = await flow.to_awaiting_substitute(owner="u-teacher-b", date_from=TUE, date_to=TUE)
-    other = await flow.assign(other, "u-teacher-van", who="u-principal")
+    timetable([("u-teacher3", "6C", "Toán", 2, 2)])
+    other = await flow.to_awaiting_substitute(owner="u-teacher3", date_from=TUE, date_to=TUE)
+    other = await flow.assign(other, "u-teacher-van", who="u-head")
     assert (await flow.exempt(other, "u-teacher-van"))["state"] == "exemption_requested"  # ca khác: lượt riêng
 
 
@@ -184,10 +184,10 @@ async def test_leave_outside_the_period_date_does_not_block(flow, three):
 async def test_replace_is_also_refused_when_the_new_teacher_is_on_leave(client, auth, flow, assigned):
     case, a, b, c = assigned
     case = await flow.exempt(case, "u-teacher-van", period_ids=[a])
-    await _leave(flow, "u-teacher-b", "approved")  # u-teacher-b nghỉ 23 và 24/11
+    await _leave(flow, "u-teacher3", "approved")  # u-teacher3 nghỉ 23 và 24/11
     r = await client.post(
         f"{API}/{case['id']}/exemption/resolve",
-        json={"option": "replace", "teacher_id": "u-teacher-b", "version": case["version"]},
+        json={"option": "replace", "teacher_id": "u-teacher3", "version": case["version"]},
         headers=auth("u-head"),
     )
     assert (r.status_code, code(r), r.json()["error"]["fields"]) == (400, "validation_failed", ["teacher_id"])

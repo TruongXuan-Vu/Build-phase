@@ -18,11 +18,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.agents.graph import agent
+from src.agents.tools.context import ToolContext
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user
 from src.core.errors import NotFound
 from src.db.base import get_session
 from src.models.schemas import ChatRequest, ChatResponse
+from src.packs import get_pack
 from src.services import cards as card_svc
 from src.services import chat_stream
 from src.services.chat_threads import chat_threads
@@ -32,8 +34,17 @@ logger = logging.getLogger("ai20k.api")
 router = APIRouter()
 
 
-def _config(session_id: str) -> dict:
-    return {"configurable": {"thread_id": session_id}}
+def _config(session_id: str, ctx: ToolContext | None = None) -> dict:
+    """`tool_ctx`: ai đang hỏi + phiên DB chỉ đọc cho tool của agent (KHÔNG lấy danh tính từ tham số LLM sinh)."""
+    configurable: dict = {"thread_id": session_id}
+    if ctx is not None:
+        configurable["tool_ctx"] = ctx
+    return {"configurable": configurable}
+
+
+def _tool_ctx(user: CurrentUser, session: Session, config: ApprovalConfig) -> ToolContext:
+    bind = session.get_bind()  # cùng engine với phiên của request (test override get_session vẫn đúng)
+    return ToolContext(user=user, cfg=config, pack=get_pack(), session_factory=lambda: Session(bind=bind))
 
 
 def _require_own_thread(session_id: str, user: CurrentUser) -> None:
@@ -66,13 +77,20 @@ def _to_chat_response(result: dict, session_id: str) -> ChatResponse:
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest, user: CurrentUser = Depends(get_current_user)) -> ChatResponse:
+async def chat(
+    request: ChatRequest,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> ChatResponse:
     """Chat với AI agent. Nếu agent đang chờ human review, response chứa hướng dẫn resume.
 
     Bỏ trống `session_id` → server mở thread mới. Có `session_id` → phải là thread của chính người gọi, nếu không 404."""
     session_id = _session_for(request, user)
     try:
-        result = await agent.ainvoke({"query": request.message}, config=_config(session_id))
+        result = await agent.ainvoke(
+            {"query": request.message}, config=_config(session_id, _tool_ctx(user, session, config))
+        )
         return _to_chat_response(result, session_id)
     except Exception as exc:
         logger.error("FAILED /chat — %s", exc)
@@ -92,17 +110,23 @@ async def chat_stream_endpoint(
     Lỗi giữa chừng là sự kiện `error` chung, không lộ chi tiết. Thẻ trong sự kiện `card` dựng từ DB cho đúng người gọi."""
     session_id = _session_for(request, user)
 
-    def build_cards(refs: list[str]) -> list:
+    def build_cards(refs: list[str], draft: dict | None = None) -> list:
         cards = []
         for ref in refs:  # id do agent nêu có thể sai hoặc ngoài quyền: bỏ qua, không lộ
             try:
                 cards.extend(card_svc.get_thread(session, user, ref, config).cards)
             except NotFound:
                 continue
+        if draft is not None:
+            cards.append(card_svc.leave_draft_card(user, config, draft, session_id))
         return cards
 
     events = chat_stream.stream_events(
-        agent, {"query": request.message}, _config(session_id), session_id, build_cards
+        agent,
+        {"query": request.message},
+        _config(session_id, _tool_ctx(user, session, config)),
+        session_id,
+        build_cards,
     )
     return StreamingResponse(
         chat_stream.with_keepalive(chat_stream.encoded(events)),
@@ -117,11 +141,18 @@ class ResumeRequest(BaseModel):
 
 
 @router.post("/chat/resume", response_model=ChatResponse)
-async def chat_resume(request: ResumeRequest, user: CurrentUser = Depends(get_current_user)) -> ChatResponse:
+async def chat_resume(
+    request: ResumeRequest,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> ChatResponse:
     """Resume sau HITL interrupt — phê duyệt hoặc từ chối hành động rủi ro. Chỉ chủ của thread; ngược lại 404."""
     _require_own_thread(request.session_id, user)
     try:
-        result = await agent.ainvoke(Command(resume=request.resume), config=_config(request.session_id))
+        result = await agent.ainvoke(
+            Command(resume=request.resume), config=_config(request.session_id, _tool_ctx(user, session, config))
+        )
         return _to_chat_response(result, request.session_id)
     except Exception as exc:
         logger.error("FAILED /chat/resume — %s", exc)

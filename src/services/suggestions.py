@@ -1,12 +1,15 @@
 """Gợi ý người dạy thay (S-02 đến S-04) cho các tiết của một ca: nạp dữ liệu từ DB rồi gọi `src/core/ranking.py` (thuần, tất định).
 
-KHÔNG gọi LLM, KHÔNG ghi gì: chỉ trả đề xuất để thẻ `period_plan` và `replan` hiện; người điều phối chốt bằng nút. Ngưỡng tiết mỗi
-ngày và mỗi tuần, số ứng viên (`top_n`), thứ tự tiêu chí và cờ `rank_candidates` đều đọc từ khối `substitute` của pack
-(giá trị mẫu, chờ phỏng vấn). Pack không có khối `substitute` (vd bo07) thì không có gợi ý.
+KHÔNG gọi LLM, KHÔNG ghi gì: chỉ trả đề xuất để thẻ `period_plan` và `replan` hiện; người điều phối chốt bằng nút. Ràng
+buộc cứng (`hard_constraints`: trùng tiết, cùng cơ sở, trần tiết nếu đơn vị cấu hình; trường mẫu không dùng trần), số ứng
+viên (`top_n`), thứ tự tiêu chí và cờ `rank_candidates` đều đọc từ khối `substitute` của pack. Pack không có khối
+`substitute` (vd bo07) thì không có gợi ý.
 
-Dữ liệu dùng: người dạy thay phải cùng tenant, thuộc `substitute_roles`, không phải người xin nghỉ; thời khóa biểu có hiệu lực
-vào từng ngày (`valid_from`, `valid_to`); ca nghỉ khác đang "sống" của họ; các tiết dạy thay họ đã nhận (đang hiệu lực hoặc đã
-xong) trong tuần và tháng liên quan. Chưa lọc theo cơ sở (chưa rõ người ở cơ sở khác có dạy thay được không).
+Dữ liệu dùng: người dạy thay phải cùng tenant, có một vai trò (chính hoặc phụ) thuộc `substitute_roles`, không phải người
+xin nghỉ, và khi pack bật `same_campus` thì cùng cơ sở với đơn (đơn không có cơ sở thì lấy cơ sở của người xin nghỉ; vẫn
+không có thì không lọc và ghi cảnh báo `CAMPUS_UNKNOWN`); thời khóa biểu có hiệu lực vào từng ngày (`valid_from`,
+`valid_to`); ca nghỉ khác đang "sống" của họ; các tiết dạy thay họ đã nhận (đang hiệu lực hoặc đã xong) trong tuần và tháng
+liên quan.
 """
 
 from __future__ import annotations
@@ -20,10 +23,13 @@ from sqlalchemy.orm import Session
 
 from src.core import ranking
 from src.core.approval_config import ApprovalConfig
-from src.db.models import Case, CasePeriod, SubstituteProposal, TimetableSlot, User
+from src.db.models import Case, CasePeriod, ExamSlot, SubstituteProposal, TimetableSlot, User
 from src.models.cards import Alternative, ImpactNote, PersonRef, Proposal
 from src.packs import Pack
 from src.services import periods, substitutes
+from src.services.cases import is_substitute, substitute_campus
+
+CAMPUS_UNKNOWN = "Đơn và người xin nghỉ đều chưa có cơ sở: gợi ý gồm người ở mọi cơ sở, kiểm tra cơ sở trước khi bố trí."
 
 
 @dataclass(frozen=True)
@@ -45,13 +51,21 @@ def build_world(
 ) -> ranking.World:
     """Dữ liệu cho bộ lọc và xếp thứ tự: người dạy thay tiềm năng, tiết bận, tải theo ngày/tuần, tiết dạy thay trong tháng."""
     tenant = case.tenant_id
-    people = list(
-        session.scalars(
+    campus = substitute_campus(session, case, cfg)
+    # Vai trò lọc trong Python: vai trò phụ nằm trong cột JSON (người có vai trò phụ giáo viên vẫn dạy thay được)
+    people = [
+        u
+        for u in session.scalars(
             select(User)
-            .where(User.tenant_id == tenant, User.role.in_(cfg.substitute_roles), User.id != case.requester_id)
+            .where(
+                User.tenant_id == tenant,
+                User.id != case.requester_id,
+                *([User.campus_id == campus] if campus else []),
+            )
             .order_by(User.id)
         )
-    )
+        if is_substitute(u, cfg)
+    ]
     ids = [u.id for u in people]
     days = sorted({p.date for p in needs})
     first, last = days[0], days[-1]
@@ -113,6 +127,20 @@ def build_world(
             week_load[(tid, ranking.iso_week(day))] += 1
             month_subs[(tid, (day.year, day.month))] += 1
 
+    year_subs: Counter = Counter()
+    if ids:
+        year_rows = session.execute(
+            select(SubstituteProposal.teacher_id)
+            .join(CasePeriod, CasePeriod.id == SubstituteProposal.case_period_id)
+            .where(
+                SubstituteProposal.tenant_id == tenant,
+                SubstituteProposal.teacher_id.in_(ids),
+                SubstituteProposal.status.in_((*substitutes.ACTIVE_STATUSES, substitutes.DONE)),
+                CasePeriod.date >= ranking.school_year_start(first),
+            )
+        )
+        year_subs.update(tid for (tid,) in year_rows)
+
     on_leave: set[tuple[str, date]] = set()
     if ids:
         leaves = session.scalars(
@@ -139,8 +167,21 @@ def build_world(
         day_load=day_load,
         week_load=week_load,
         month_substitutes=month_subs,
+        year_substitutes=year_subs,
         exclude={k: frozenset(v) for k, v in exclude.items()},
     )
+
+
+def exam_slots(session: Session, tenant_id: str, days: list[date]) -> frozenset[tuple[str, date, int]]:
+    """(lớp, ngày, tiết) có lịch kiểm tra trong các ngày `days`."""
+    if not days:
+        return frozenset()
+    rows = session.execute(
+        select(ExamSlot.class_id, ExamSlot.date, ExamSlot.period).where(
+            ExamSlot.tenant_id == tenant_id, ExamSlot.date >= min(days), ExamSlot.date <= max(days)
+        )
+    )
+    return frozenset((c, d, p) for c, d, p in rows)
 
 
 def _alt(choice: ranking.Choice) -> Alternative:
@@ -154,8 +195,17 @@ def to_proposal(s: ranking.Suggestion, note: str | None) -> Proposal:
             reason=s.reason,
             fallbacks=[_alt(c) for c in s.fallbacks],
             ranking_note=note,
+            warnings=list(s.warnings),
         )
-    return Proposal(teacher=None, makeup_date=s.makeup_date, reason=s.reason, ranking_note=None)
+    guard = PersonRef(id=s.supervisor.teacher.id, name=s.supervisor.teacher.name) if s.supervisor else None
+    return Proposal(
+        teacher=None,
+        makeup_date=s.makeup_date,
+        reason=s.reason,
+        ranking_note=None,
+        supervisor=guard,
+        warnings=list(s.warnings),
+    )
 
 
 def suggest_for_periods(
@@ -172,12 +222,15 @@ def suggest_for_periods(
         if prop.case_period_id:
             ever[prop.case_period_id].add(prop.teacher_id)
     world = build_world(session, case, targets, cfg, exclude=ever)
+    if rule.warn_on_exam:
+        world.exams = exam_slots(session, case.tenant_id, [p.date for p in targets])
     hc = rule.hard_constraints
     limits = ranking.Limits(
         max_per_day=hc.max_periods_per_day,
         max_per_week=hc.max_periods_per_week,
         require_same_subject=hc.require_same_subject,
         no_timetable_conflict=hc.no_timetable_conflict,
+        makeup_without_same_subject=rule is not None and rule.no_same_subject == "makeup",
     )
     results = ranking.suggest(
         [_need(p) for p in targets],
@@ -190,4 +243,6 @@ def suggest_for_periods(
     note = ranking.RANKING_NOTE if rule.rank_candidates else ranking.UNRANKED_NOTE
     proposals = {s.need.period_id: to_proposal(s, note) for s in results}
     impact = tuple(ImpactNote(text=t, tone=tone) for t, tone in ranking.impact_lines(results))  # type: ignore[arg-type]
+    if cfg.substitute_same_campus and substitute_campus(session, case, cfg) is None:
+        impact = (ImpactNote(text=CAMPUS_UNKNOWN, tone="warning"), *impact)
     return Plan(proposals, impact)

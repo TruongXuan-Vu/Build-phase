@@ -250,20 +250,20 @@ async def test_substitute_already_covering_another_case_at_the_same_date_and_per
 ):
     detail, a, b, c = three
     case = await flow.assign_periods(detail, [put(a, "u-teacher-van")])  # van dạy thay T2 tiết 1 ngày 23/11
-    timetable([("u-teacher-b", "6C", "Toán", 1, 1)])  # người nghỉ khác cũng có tiết đúng T2 tiết 1
-    other = await flow.to_awaiting_substitute(owner="u-teacher-b", date_to=FRI)
+    timetable([("u-teacher3", "6C", "Toán", 1, 1)])  # người nghỉ khác cũng có tiết đúng T2 tiết 1
+    other = await flow.to_awaiting_substitute(owner="u-teacher3", date_to=FRI)
     [slot] = (await flow.get(other))["periods"]
     r = await client.post(
         f"{API}/{other['id']}/assignment",
         json={"assignments": [put(slot["id"], "u-teacher-van")], "version": other["version"]},
-        headers=auth("u-principal"),
+        headers=auth("u-head"),
     )
     assert (r.status_code, r.json()["error"]["fields"]) == (400, ["assignments"])
     assert "dạy thay một tiết khác" in r.json()["error"]["message"]
     # xin miễn rồi được đổi người thì van rảnh lại cho tiết kia
     case = await flow.exempt(case, "u-teacher-van")
     assert (await flow.resolve(case, "u-head", "makeup"))["state"] == "awaiting_substitute"
-    ok = await flow.assign_periods(other, [put(slot["id"], "u-teacher-van")], who="u-principal")
+    ok = await flow.assign_periods(other, [put(slot["id"], "u-teacher-van")], who="u-head")
     assert states(ok) == ["assigned"]
 
 
@@ -417,7 +417,8 @@ async def test_only_coordinators_resolve_and_not_the_requester(flow, three):
     case = await flow.exempt(await flow.assign(detail, "u-teacher-van"), "u-teacher-van")
     await flow.resolve(case, "u-teacher-van", "keep", expect=403)  # người thay không tự xử lý xin miễn của mình
     await flow.resolve(case, "u-teacher", "keep", expect=403)  # người xin nghỉ cũng không
-    assert (await flow.resolve(case, "u-principal", "keep"))["state"] == "substitute_assigned"
+    await flow.resolve(case, "u-principal", "keep", expect=403)  # tổ còn tổ trưởng: hiệu trưởng chỉ dự phòng
+    assert (await flow.resolve(case, "u-head", "keep"))["state"] == "substitute_assigned"
 
 
 # ---------- đọc và audit ----------
@@ -478,3 +479,11 @@ async def test_failed_requests_leave_no_audit_row_and_no_period_change(flow, thr
     after = await flow.get(detail)
     assert (after["version"], states(after)) == (detail["version"], ["open"] * 3)
     assert len(await flow.audit(detail)) == len(before)
+
+
+async def test_substitute_from_another_campus_is_refused(flow):
+    # Pack Trường: hard_constraints.same_campus (người dạy thay chỉ lấy trong cơ sở của đơn)
+    case = await flow.to_awaiting_substitute()  # đơn của u-teacher, cơ sở A
+    r = await flow.assign(case, "u-teacher-b", expect=400)  # u-teacher-b ở cơ sở B
+    assert r["error"]["fields"] == ["teacher_id"] and "cùng cơ sở" in r["error"]["message"]
+    assert (await flow.assign(case, "u-teacher3"))["state"] == "substitute_assigned"

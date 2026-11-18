@@ -12,7 +12,16 @@ from datetime import UTC, date, datetime, timedelta
 from src.core.approval_config import get_approval_config
 from src.core.auth import CurrentUser
 from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, Delegation, SubstituteProposal
-from src.models.cards import Alternative, CheckItem, CitationBlock, ImpactNote, PersonRef, Proposal, ThreadDetail
+from src.models.cards import (
+    Alternative,
+    CheckItem,
+    CitationBlock,
+    ImpactNote,
+    PersonRef,
+    Proposal,
+    ThreadDetail,
+    ThreadSummary,
+)
 from src.services import cards as svc
 
 T0 = datetime(2026, 11, 18, 1, 5, tzinfo=UTC)  # 08:05 giờ Việt Nam
@@ -235,6 +244,21 @@ def _delegation_thread(inp: svc.DelegationCardInput) -> ThreadDetail:
     return ThreadDetail(thread=svc.summarize_delegation(inp, cards), cards=cards)
 
 
+def _draft_thread(viewer: str, draft: dict) -> ThreadDetail:
+    """Thẻ nháp đơn chỉ phát trên /chat/stream (không có trong DB); bọc vào ThreadDetail của luồng chat để dùng chung fixture."""
+    card = svc.leave_draft_card(user(viewer), get_approval_config(), draft, "demo")
+    summary = ThreadSummary(
+        id=card.thread_id, title="Trợ lý", subtitle=card.title, group="need_action", unread=False, updated_at=T0
+    )
+    return ThreadDetail(thread=summary, cards=[card])
+
+
+DRAFT_READY = {"leave_type": "annual", "date_from": "2026-11-23", "date_to": "2026-11-24", "reason": "Việc gia đình",
+               "urgent": False, "working_days": 2, "missing_fields": [], "problems": [], "warnings": []}  # fmt: skip
+DRAFT_MISSING = {"leave_type": "annual", "date_from": None, "date_to": None, "reason": None, "urgent": False,
+                 "missing_fields": ["date_from", "date_to", "reason"], "problems": [], "warnings": []}  # fmt: skip
+
+
 # tên fixture -> hàm dựng ThreadDetail
 SCENARIOS: dict[str, Callable[[], ThreadDetail]] = {
     "own_request_draft": lambda: _case_thread(make("draft", "u-teacher", audit_log=[audit(1, "case.create", "u-teacher")])),
@@ -314,4 +338,6 @@ SCENARIOS: dict[str, Callable[[], ThreadDetail]] = {
     "delegation_draft_delegate_readonly": lambda: _delegation_thread(
         _del_input("u-bgh", _delegation(date(2026, 11, 1), date(2026, 11, 30)), date(2026, 11, 18))
     ),
+    "leave_draft_ready": lambda: _draft_thread("u-teacher", DRAFT_READY),
+    "leave_draft_missing_fields": lambda: _draft_thread("u-teacher", DRAFT_MISSING),
 }

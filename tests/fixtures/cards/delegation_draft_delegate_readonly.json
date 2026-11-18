@@ -7,7 +7,8 @@
     "subtitle": "Đang hiệu lực",
     "group": "waiting_others",
     "unread": false,
-    "updated_at": "2026-10-31T17:00:00Z"
+    "updated_at": "2026-10-31T17:00:00Z",
+    "urgent": false
   },
   "cards": [
     {

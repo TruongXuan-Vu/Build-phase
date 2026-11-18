@@ -7,7 +7,8 @@
     "subtitle": "Sắp hết hạn (còn 2 ngày) · Cần gia hạn",
     "group": "need_action",
     "unread": true,
-    "updated_at": "2026-10-31T17:00:00Z"
+    "updated_at": "2026-10-31T17:00:00Z",
+    "urgent": false
   },
   "cards": [
     {
@@ -69,7 +70,9 @@
               "required": true,
               "default": "2026-12-10",
               "options": null,
-              "min": "2026-11-21"
+              "min": "2026-11-21",
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {

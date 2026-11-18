@@ -60,6 +60,11 @@ class UrgentRule(_Strict):
     model_config = ConfigDict(strict=True, extra="ignore", frozen=True)
 
     notify_priority: Literal["low", "normal", "high"] = "high"  # dành cho thông báo in-app (chưa làm)
+    # C-15 (T-022), chỉ đổi THỨ TỰ và cờ, không đổi luồng duyệt:
+    pin_to_top: bool = True  # luồng "cần làm" của đơn đột xuất xếp trước các luồng cần làm khác ở sidebar
+    auto_flag_same_day: bool = (
+        True  # bản nháp bắt đầu hôm nay hoặc đã qua thì Trợ lý tự đánh dấu đột xuất (sửa được ở đơn nháp)
+    )
 
 
 class ApprovalRule(_Strict):
@@ -75,6 +80,8 @@ class ApprovalRule(_Strict):
     requester_roles: Annotated[list[Slug], Field(min_length=1)]  # ai tạo/gửi đơn; approver_role xin nghỉ ngoài hệ thống
     coordinator_roles: list[Slug] = []  # bố trí người thay, xử lý xin miễn, xếp dạy bù (cần khối `substitute`)
     substitute_roles: list[Slug] = []  # ai được bố trí dạy thay (cần khối `substitute`)
+    # true: approver/delegate chỉ điều phối khi tổ của người xin nghỉ không có tổ trưởng khác (xác nhận 18/11)
+    leadership_backup_only: bool = False
     urgent: UrgentRule = UrgentRule()
 
     @model_validator(mode="before")
@@ -116,10 +123,16 @@ class HardConstraints(_Strict):
 
     no_timetable_conflict: bool = True
     # Giá trị mẫu, chờ phỏng vấn (docs/pack-schema.md "Việc chưa chốt"). None = không giới hạn.
-    max_periods_per_day: int | None = Field(default=5, ge=1, le=20)
-    max_periods_per_week: int | None = Field(default=18, ge=1, le=100)
+    # Trần tổng số tiết (dạy chính + dạy thay + đã gợi ý trong phương án). Đã xác nhận với trường 18/11: trường KHÔNG dùng
+    # trần 5 tiết/ngày, 18 tiết/tuần, nên mặc định None (không giới hạn); vẫn cấu hình được cho đơn vị khác.
+    max_periods_per_day: int | None = Field(default=None, ge=1, le=20)
+    max_periods_per_week: int | None = Field(default=None, ge=1, le=100)
     # Chờ phỏng vấn: có coi "đúng chuyên môn" là điều kiện cứng không (hiện là tiêu chí xếp hạng same_subject).
     require_same_subject: bool = False
+    # Người dạy thay phải cùng cơ sở với đơn (Case.campus_id; đơn không có thì cơ sở của người xin nghỉ). Đã xác nhận với
+    # trường: chỉ trong cơ sở đó. Áp cả gợi ý lẫn bố trí tay. Mặc định True như ApprovalConfig.substitute_same_campus;
+    # đơn vị cho phép khác cơ sở thì ghi dạng bảng `same_campus: false`.
+    same_campus: bool = True
 
     @model_validator(mode="before")
     @classmethod
@@ -148,18 +161,34 @@ class HardConstraints(_Strict):
         return self
 
 
+class WorkloadStandard(_Strict):
+    """Định mức tiết dạy (đã xác nhận với trường 18/11): THCS 19, tiểu học 23 tiết/tuần, 35 tuần/năm. CHỈ dùng để thống kê
+    (so số tiết dạy chính + dạy thay với định mức), KHÔNG lọc hay xếp hạng người thay."""
+
+    periods_per_week: int = Field(ge=1, le=60)
+    weeks_per_year: int = Field(default=35, ge=1, le=52)
+
+    @property
+    def periods_per_year(self) -> int:
+        return self.periods_per_week * self.weeks_per_year
+
+
 class SubstituteRule(_Strict):
     """Khối `substitute` (S-02..S-06): gợi ý người thay. Hệ thống chỉ gợi ý, không tự phân công."""
 
     top_n: int = Field(default=3, ge=1, le=10)
     hard_constraints: HardConstraints = HardConstraints()
     # Chỉ để xếp thứ tự SAU khi lọc; danh sách tạm, KHÔNG có điểm số hay trọng số: so sánh lần lượt theo thứ tự trong danh
-    # sách (đầu danh sách ưu tiên hơn). Engine (src/core/ranking.py) hiểu: same_subject, balance_workload, same_department,
-    # class_continuity, knows_class; tiêu chí lạ bị bỏ qua. Thứ tự tạm, chờ trường xác nhận.
-    soft_preferences: list[Slug] = ["same_subject", "balance_workload", "same_department", "class_continuity"]
+    # sách (đầu danh sách ưu tiên hơn). Engine (src/core/ranking.py) hiểu: rotation, same_subject, balance_workload,
+    # same_department, class_continuity, knows_class; tiêu chí lạ bị bỏ qua. rotation đứng đầu đã xác nhận 18/11.
+    soft_preferences: list[Slug] = ["rotation", "same_subject", "same_department", "class_continuity"]
     # Tắt thì chỉ lọc điều kiện cứng, các ứng viên xếp theo id và ghi rõ "chưa xếp hạng" (chờ trường chốt tiêu chí).
     rank_candidates: bool = True
-    warn_on_exam: bool = True
+    workload_standard: WorkloadStandard | None = None  # chỉ để thống kê
+    warn_on_exam: bool = True  # cảnh báo khi tiết cần dạy thay trùng lịch kiểm tra (bảng exam_slots)
+    # Không ai cùng môn trống tiết: "other_subject" = gợi ý người khác môn dạy thay; "makeup" = đề xuất dạy bù và gợi ý
+    # một người trống tiết lên trông lớp (phỏng vấn buổi 1 và 4).
+    no_same_subject: Literal["other_subject", "makeup"] = "other_subject"
     # S-06: nhắc người thay chưa báo kết quả. Người thay không từ chối tùy ý nên không còn "chuyển người kế tiếp".
     response_timeout_hours: int = Field(default=24, ge=1, le=24 * 30)  # giá trị mẫu, chờ phỏng vấn
     # Chờ phỏng vấn (Known Ambiguities #10): số lần xin miễn tối đa của một ca; sau đó chỉ còn đổi người hoặc dạy bù.
@@ -183,6 +212,10 @@ class PolicyDoc(_Strict):
     title: Text
     path: Annotated[str, StringConstraints(min_length=1, max_length=300)]
     effective_from: date
+    # true: file chứa nguyên văn văn bản gốc (luật, thông tư, quy chế đã ban hành) -> trích dẫn được đánh dấu đã đối chiếu.
+    # false: ghi chép, tóm tắt của nhóm -> trích dẫn hiện "chưa đối chiếu".
+    verbatim: bool = False
+    source_url: Annotated[str, StringConstraints(max_length=500)] | None = None  # nơi lấy văn bản gốc
 
     @field_validator("effective_from", mode="before")
     @classmethod

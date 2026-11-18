@@ -54,7 +54,9 @@ async def test_groups_follow_who_must_act(world, client, auth):
 
     await world.decide(case, "u-principal")
     assert (await threads(client, auth, "u-teacher"))[0]["group"] == "waiting_others"
-    assert (await threads(client, auth, "u-principal"))[0]["subtitle"] == "Chờ bố trí · Cần bố trí người thay"
+    # đã xác nhận với trường 18/11: tổ trưởng cùng tổ điều phối, hiệu trưởng chỉ dự phòng
+    assert (await threads(client, auth, "u-head"))[0]["subtitle"] == "Chờ bố trí · Cần bố trí người thay"
+    assert (await threads(client, auth, "u-principal"))[0]["group"] == "waiting_others"
 
 
 async def test_group_filter_and_ordering(world, client, auth):
@@ -82,7 +84,7 @@ async def test_substitute_gets_a_thread_only_once_assigned_and_it_closes_after_r
 async def test_a_substitute_who_was_released_loses_the_thread_unless_other_periods_remain(world, client, auth):
     case = await sc.exemption(world)  # u-teacher2 giữ tiết 1 (đang xin miễn) và tiết 2
     ids = [p["id"] for p in (await world.get(case))["periods"]]
-    case = await world.resolve(case, "u-principal", "makeup", period_ids=[ids[0]])
+    case = await world.resolve(case, "u-head", "makeup", period_ids=[ids[0]])
     assert await threads(client, auth, "u-teacher2")  # còn tiết 2 nên còn thấy
     case = await world.exempt(case, "u-teacher2", period_ids=[ids[1]], expect=409)  # hết lượt xin miễn
     other = await sc.awaiting_substitute(world)
@@ -90,7 +92,7 @@ async def test_a_substitute_who_was_released_loses_the_thread_unless_other_perio
     other = await world.assign_periods(other, [{"period_id": other_ids[0], "teacher_id": "u-teacher-van"}])
     assert any(t["id"] == f"case:{other['id']}" for t in await threads(client, auth, "u-teacher-van"))
     other = await world.exempt(other, "u-teacher-van", period_ids=[other_ids[0]])
-    other = await world.resolve(other, "u-principal", "makeup", period_ids=[other_ids[0]])
+    other = await world.resolve(other, "u-head", "makeup", period_ids=[other_ids[0]])
     assert not any(t["id"] == f"case:{other['id']}" for t in await threads(client, auth, "u-teacher-van"))
 
 

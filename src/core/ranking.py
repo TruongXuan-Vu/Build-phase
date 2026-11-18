@@ -12,7 +12,9 @@ S-02 LỌC CỨNG: loại người không thỏa một điều kiện (vi phạm
 
 S-03 XẾP THỨ TỰ gợi ý: so sánh theo thứ tự các tiêu chí trong `soft_preferences` của pack (đầu danh sách ưu tiên hơn); đây là
 thứ tự từ điển, KHÔNG có điểm số hay trọng số, và là thứ tự TẠM chờ trường xác nhận (docs/school-pack-s01-s04.md). Tiêu chí hiểu được:
-  same_subject (cùng môn), balance_workload (ít tiết dạy thay trong tháng, tính trước phương án này), same_department (cùng
+  rotation (xoay vòng, đã xác nhận với trường 18/11: ít tiết dạy thay nhất từ đầu năm học, tính CẢ các tiết đã gợi ý trước
+  đó trong cùng phương án nên một phương án dài được chia đều), same_subject (cùng môn), balance_workload (ít tiết dạy thay
+  trong tháng, tính trước phương án này; giữ cho pack cũ), same_department (cùng
   tổ với người xin nghỉ), class_continuity (liền tiết cùng lớp với người đã được gợi ý ở tiết kề trong phương án, để lớp
   ít đổi giáo viên), knows_class (đã dạy lớp này). Tiêu chí lạ trong pack bị bỏ qua (nêu trong ghi chú). Hòa hết thì theo id.
   `rank_candidates=False` thì chỉ lọc cứng, các ứng viên xếp theo id và ghi rõ chưa xếp hạng.
@@ -31,7 +33,7 @@ from datetime import date, timedelta
 
 from src.core.labels import fmt_day_month
 
-KNOWN_CRITERIA = ("same_subject", "balance_workload", "same_department", "class_continuity", "knows_class")
+KNOWN_CRITERIA = ("rotation", "same_subject", "balance_workload", "same_department", "class_continuity", "knows_class")
 RANKING_NOTE = "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
 UNRANKED_NOTE = "Chưa xếp hạng: chỉ lọc điều kiện cứng, thứ tự các ứng viên chỉ để dễ đọc"
 
@@ -62,6 +64,9 @@ class Limits:
     max_per_week: int | None = None
     require_same_subject: bool = False
     no_timetable_conflict: bool = True
+    # Pack `substitute.no_same_subject: makeup` (phỏng vấn buổi 1 và 4): không có ai cùng môn trống tiết thì đề xuất DẠY
+    # BÙ và gợi ý một người trống tiết lên trông lớp, thay vì xếp người khác môn dạy thay.
+    makeup_without_same_subject: bool = False
 
 
 @dataclass
@@ -75,7 +80,9 @@ class World:
     day_load: Mapping[tuple[str, date], int] = field(default_factory=dict)  # số tiết trong ngày (dạy + dạy thay)
     week_load: Mapping[tuple[str, tuple[int, int]], int] = field(default_factory=dict)  # theo (năm ISO, tuần ISO)
     month_substitutes: Mapping[tuple[str, tuple[int, int]], int] = field(default_factory=dict)  # theo (năm, tháng)
+    year_substitutes: Mapping[str, int] = field(default_factory=dict)  # số tiết dạy thay từ đầu năm học (rotation)
     exclude: Mapping[str, frozenset[str]] = field(default_factory=dict)  # {period_id: người không được gợi ý cho tiết đó}
+    exams: frozenset[tuple[str, date, int]] = frozenset()  # (lớp, ngày, tiết) có lịch kiểm tra (warn_on_exam)
 
 
 @dataclass(frozen=True)
@@ -93,6 +100,15 @@ class Suggestion:
     makeup_date: date | None  # đề xuất dạy bù khi không có ai hợp lệ
     reason: str  # lý do chung bằng chữ
     missing_timetable: bool = False
+    supervisor: Choice | None = None  # người trống tiết lên trông lớp khi đề xuất dạy bù (không phải người dạy thay)
+    warnings: tuple[str, ...] = ()  # mã cảnh báo, vd "exam_scheduled_in_affected_slot"
+
+    @property
+    def has_exam(self) -> bool:
+        return EXAM_WARNING in self.warnings
+
+
+EXAM_WARNING = "exam_scheduled_in_affected_slot"
 
 
 def iso_week(day: date) -> tuple[int, int]:
@@ -102,6 +118,9 @@ def iso_week(day: date) -> tuple[int, int]:
 
 def criteria_in_effect(soft_preferences: Sequence[str]) -> tuple[str, ...]:
     return tuple(c for c in soft_preferences if c in KNOWN_CRITERIA)
+
+
+NOT_SAME_SUBJECT = "không cùng môn"
 
 
 def _exclusions(need: Need, t: Teacher, world: World, limits: Limits, picked: _Picked) -> str | None:
@@ -121,7 +140,7 @@ def _exclusions(need: Need, t: Teacher, world: World, limits: Limits, picked: _P
     if limits.max_per_week is not None and week + 1 > limits.max_per_week:
         return f"quá {limits.max_per_week} tiết một tuần"
     if limits.require_same_subject and need.subject and need.subject not in t.subjects:
-        return "không cùng môn"
+        return NOT_SAME_SUBJECT
     return None
 
 
@@ -132,6 +151,7 @@ class _Picked:
     busy: set[tuple[str, date, int]] = field(default_factory=set)
     day: Counter = field(default_factory=Counter)
     week: Counter = field(default_factory=Counter)
+    subs: Counter = field(default_factory=Counter)  # số tiết đã gợi ý cho từng người trong phương án này
     by_class_day: dict[tuple[str, date], dict[int, str]] = field(default_factory=lambda: defaultdict(dict))
 
     def add(self, need: Need, teacher_id: str) -> None:
@@ -141,6 +161,12 @@ class _Picked:
                 self.by_class_day[(need.class_id, need.day)][need.period] = teacher_id
         self.day[(teacher_id, need.day)] += 1
         self.week[(teacher_id, iso_week(need.day))] += 1
+        self.subs[teacher_id] += 1
+
+
+def school_year_start(day: date) -> date:
+    """Đầu năm học chứa `day`: 1/8 (năm học Việt Nam bắt đầu cuối tháng 8 hoặc đầu tháng 9)."""
+    return date(day.year if day.month >= 8 else day.year - 1, 8, 1)
 
 
 def _matches(need: Need, t: Teacher, world: World, picked: _Picked) -> dict[str, bool]:
@@ -163,6 +189,8 @@ def _sort_key(need: Need, t: Teacher, world: World, picked: _Picked, criteria: S
     for c in criteria:
         if c == "balance_workload":
             key.append(month)  # ít hơn thì tốt hơn
+        elif c == "rotation":
+            key.append(world.year_substitutes.get(t.id, 0) + picked.subs[t.id])  # ít hơn thì tốt hơn
         else:
             key.append(0 if flags[c] else 1)  # có tiêu chí thì tốt hơn
     key.append(t.id)  # hòa hết: theo id cho kết quả xác định
@@ -184,6 +212,10 @@ def _reasons(need: Need, t: Teacher, world: World, picked: _Picked, criteria: Se
         elif c == "balance_workload":
             n = world.month_substitutes.get((t.id, (need.day.year, need.day.month)), 0)
             out.append("Tháng này chưa dạy thay tiết nào" if n == 0 else f"Tháng này đã dạy thay {n} tiết")
+        elif c == "rotation":
+            n, extra = world.year_substitutes.get(t.id, 0), picked.subs[t.id]
+            text = "Năm học này chưa dạy thay tiết nào" if n == 0 else f"Năm học này đã dạy thay {n} tiết"
+            out.append(text + (f", thêm {extra} tiết trong phương án này" if extra else ""))
     return tuple(out)
 
 
@@ -208,6 +240,7 @@ def suggest(
             )
             continue
         valid: list[Teacher] = []
+        only_subject: list[Teacher] = []  # trống tiết, chỉ bị loại vì khác môn: vẫn trông lớp được
         excluded: Counter = Counter()
         for t in world.teachers:
             why = _exclusions(need, t, world, limits, picked)
@@ -215,7 +248,27 @@ def suggest(
                 valid.append(t)
             else:
                 excluded[why] += 1
+                if why == NOT_SAME_SUBJECT:
+                    only_subject.append(t)
         valid.sort(key=lambda t: _sort_key(need, t, world, picked, criteria))
+        warnings = (EXAM_WARNING,) if need.class_id and (need.class_id, need.day, need.period) in world.exams else ()
+        exam_text = "; lớp có lịch kiểm tra tiết này, cần người coi kiểm tra" if warnings else ""
+        guards = valid or sorted(only_subject, key=lambda t: _sort_key(need, t, world, picked, criteria))
+        if guards and limits.makeup_without_same_subject and need.subject and not any(
+            need.subject in t.subjects for t in valid
+        ):
+            makeup = need.day + timedelta(days=7)
+            guard = Choice(guards[0], _reasons(need, guards[0], world, picked, criteria))
+            picked.add(need, guard.teacher.id)
+            reason = (
+                f"Không có giáo viên {need.subject} nào trống tiết {need.period} ngày {fmt_day_month(need.day)}: đề xuất "
+                f"dạy bù vào {fmt_day_month(makeup)} (cùng thứ, tuần sau, chưa kiểm tra lớp có trống tiết đó); gợi ý "
+                f"{guard.teacher.name} (trống tiết) lên trông lớp, ghi sổ đầu bài lý do giáo viên vắng" + exam_text
+            )
+            out[need.period_id] = Suggestion(
+                need, None, (), dict(excluded), makeup, reason, supervisor=guard, warnings=warnings
+            )
+            continue
         if not valid:
             makeup = need.day + timedelta(days=7)
             reason = (
@@ -224,12 +277,18 @@ def suggest(
             )
             if excluded:
                 reason += f" ({explain_excluded(excluded)})"
-            out[need.period_id] = Suggestion(need, None, (), dict(excluded), makeup, reason)
+            out[need.period_id] = Suggestion(need, None, (), dict(excluded), makeup, reason + exam_text, warnings=warnings)
             continue
         choices = [Choice(t, _reasons(need, t, world, picked, criteria)) for t in valid[: max(top_n, 1)]]
         picked.add(need, choices[0].teacher.id)
         out[need.period_id] = Suggestion(
-            need, choices[0], tuple(choices[1:]), dict(excluded), None, "; ".join(choices[0].reasons)
+            need,
+            choices[0],
+            tuple(choices[1:]),
+            dict(excluded),
+            None,
+            "; ".join(choices[0].reasons) + exam_text,
+            warnings=warnings,
         )
     return [out[n.period_id] for n in needs]
 
@@ -273,9 +332,15 @@ def impact_lines(suggestions: Sequence[Suggestion]) -> list[tuple[str, str]]:
             lines.append((s.reason, "warning"))  # timetable_data_missing
         elif s.best is None and s.makeup_date is not None:
             where = f"tiết {s.need.period} lớp {s.need.class_id}" if s.need.class_id else f"tiết {s.need.period}"
+            guard = f"; {s.supervisor.teacher.name} trông lớp" if s.supervisor else ""
             lines.append(
-                (f"{where[:1].upper()}{where[1:]} ngày {fmt_day_month(s.need.day)} chưa có người: đề xuất dạy bù ngày {fmt_day_month(s.makeup_date)}, chưa chốt", "warning")
+                (f"{where[:1].upper()}{where[1:]} ngày {fmt_day_month(s.need.day)} chưa có người: đề xuất dạy bù ngày {fmt_day_month(s.makeup_date)}, chưa chốt{guard}", "warning")
             )  # class_uncovered / makeup_scheduled (chưa chốt)
+    for s in suggestions:
+        if s.has_exam:
+            lines.append(
+                (f"Tiết {s.need.period} lớp {s.need.class_id} ngày {fmt_day_month(s.need.day)} có lịch kiểm tra: báo người thay coi kiểm tra", "warning")
+            )  # exam_scheduled_in_affected_slot
     return lines
 
 

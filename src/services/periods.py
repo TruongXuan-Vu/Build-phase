@@ -21,9 +21,9 @@ from sqlalchemy.orm import Session
 
 from src.core import period_fsm as pf
 from src.core.errors import VersionConflict
-from src.core.workdays import school_days
 from src.db.models import Case, CasePeriod, SubstituteProposal, TimetableSlot
 from src.services import substitutes
+from src.services.calendar import teaching_days
 
 # Ca nghỉ không còn "sống": không chặn người đó đi dạy thay
 LEAVE_IGNORED_STATES = ("draft", "rejected", "cancelled")
@@ -73,7 +73,7 @@ def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
     for slot in teacher_slots(session, case.tenant_id, case.requester_id):
         by_weekday[slot.weekday].append(slot)
     created: list[CasePeriod] = []
-    for day in school_days(case.date_from, case.date_to):
+    for day in teaching_days(case.date_from, case.date_to):
         for slot in by_weekday.get(day.isoweekday(), []):
             if not slot_valid_on(slot, day):  # nhiều bản thời khóa biểu (học kỳ): chỉ dùng bản đang áp dụng vào ngày đó
                 continue

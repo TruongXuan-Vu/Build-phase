@@ -46,6 +46,11 @@ class ApprovalConfig:
     max_exemption_requests: int | None = 1
     # Tên hiển thị của vai trò, cặp (vai trò, tên) lấy từ khối `roles` của pack; dùng trong thông điệp từ chối.
     role_labels: tuple[tuple[str, str], ...] = ()
+    # Đã xác nhận với trường 18/11: hiệu trưởng/BGH chỉ điều phối dự phòng (tổ không có tổ trưởng, hoặc tổ trưởng là
+    # người xin nghỉ). Mặc định giống pack trường mẫu; CaseFacts.department_head_available mặc định False.
+    leadership_backup_only: bool = True
+    # substitute.hard_constraints.same_campus: người dạy thay phải cùng cơ sở với đơn (gợi ý và bố trí tay)
+    substitute_same_campus: bool = True
 
     def role_label(self, role: str) -> str:
         """Tên hiển thị của vai trò trong pack; không có thì trả lại chính tên vai trò."""
@@ -94,6 +99,19 @@ def _max_exemption_requests(substitute: Mapping[str, Any]) -> int | None:
         return None  # không giới hạn
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError("substitute.max_exemption_requests phải là số nguyên >= 1 hoặc null (không giới hạn)")
+    return value
+
+
+def _same_campus(substitute: Mapping[str, Any]) -> bool:
+    from src.packs.models import HardConstraints
+
+    return HardConstraints.model_validate(substitute.get("hard_constraints") or {}).same_campus
+
+
+def _backup_only(approval: Mapping[str, Any]) -> bool:
+    value = approval.get("leadership_backup_only", False)
+    if not isinstance(value, bool):
+        raise ValueError("approval.leadership_backup_only phải là true hoặc false")
     return value
 
 
@@ -153,6 +171,8 @@ def from_pack(pack: Mapping[str, Any]) -> ApprovalConfig:
         pack_version=int(pack.get("version", 1)),
         max_exemption_requests=_max_exemption_requests(substitute) if substitute is not None else 1,
         role_labels=_role_labels(pack),
+        leadership_backup_only=_backup_only(approval),
+        substitute_same_campus=_same_campus(substitute) if substitute is not None else False,
     )
 
 

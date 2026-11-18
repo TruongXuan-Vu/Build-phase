@@ -7,7 +7,8 @@
     "subtitle": "Nháp · Cần gửi duyệt",
     "group": "need_action",
     "unread": false,
-    "updated_at": "2026-11-18T01:05:00Z"
+    "updated_at": "2026-11-18T01:05:00Z",
+    "urgent": false
   },
   "cards": [
     {
@@ -94,7 +95,9 @@
               "required": true,
               "default": "2026-11-23",
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             },
             {
               "name": "date_to",
@@ -103,7 +106,9 @@
               "required": true,
               "default": "2026-11-24",
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             },
             {
               "name": "reason",
@@ -112,7 +117,9 @@
               "required": true,
               "default": "Việc gia đình",
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": null,

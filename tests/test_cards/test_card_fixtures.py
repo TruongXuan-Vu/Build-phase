@@ -22,6 +22,7 @@ CARD_TYPES = {
     "assigned_to_me",
     "makeup_pending",
     "delegation_draft",
+    "leave_draft",
 }
 
 

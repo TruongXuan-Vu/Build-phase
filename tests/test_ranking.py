@@ -115,6 +115,22 @@ def test_balance_workload_prefers_fewer_substitute_periods_this_month():
     assert best(s) == "b" and "Tháng này đã dạy thay 1 tiết" in s.best.reasons
 
 
+def test_rotation_prefers_fewest_substitute_periods_this_school_year_and_spreads_a_long_plan():
+    # đã xác nhận với trường 18/11: xoay vòng, ai dạy thay ít nhất từ đầu năm học được gợi ý trước
+    w = world(teacher("a"), teacher("b"), teacher("c"), year_substitutes={"a": 6, "b": 2, "c": 2})
+    [s] = run([need()], w, criteria=("rotation", "same_subject"))
+    assert best(s) == "b" and "Năm học này đã dạy thay 2 tiết" in s.best.reasons
+    out = run([need(f"p{i}", i) for i in range(1, 6)], w, criteria=("rotation",))
+    assert [best(x) for x in out] == ["b", "c", "b", "c", "b"]  # tính cả tiết đã gợi ý trong cùng phương án; a (6) chưa tới lượt
+    assert "thêm 1 tiết trong phương án này" in " ".join(out[2].best.reasons)
+
+
+def test_school_year_starts_on_the_first_of_august():
+    assert rk.school_year_start(date(2026, 11, 23)) == date(2026, 8, 1)
+    assert rk.school_year_start(date(2027, 3, 2)) == date(2026, 8, 1)
+    assert rk.school_year_start(date(2026, 8, 1)) == date(2026, 8, 1)
+
+
 def test_class_continuity_keeps_the_same_person_for_adjacent_periods_of_a_class():
     w = world(teacher("a"), teacher("b"), busy=frozenset({("a", MON, 1)}))  # a bận tiết 1, rảnh tiết 2
     out = run([need("p1", 1), need("p2", 2)], w, criteria=("class_continuity",))
@@ -195,3 +211,30 @@ def test_criteria_in_effect_keeps_pack_order_and_drops_unknown():
 def test_makeup_is_always_the_same_weekday_next_week(day):
     [s] = run([need(day=day)], world(teacher("a"), on_leave=frozenset({("a", day)})))
     assert (s.makeup_date - day).days == 7 and s.makeup_date.weekday() == day.weekday()
+
+
+# ---------- không ai cùng môn: dạy bù + người trông lớp; lịch kiểm tra ----------
+
+
+def test_no_same_subject_teacher_free_proposes_makeup_and_a_free_teacher_to_watch_the_class():
+    w = world(teacher("van", dept="Văn", subjects=("Văn",)), teacher("toan2"), busy=frozenset({("toan2", MON, 1)}))
+    [s] = run([need()], w, limits=rk.Limits(makeup_without_same_subject=True))
+    assert s.best is None and s.makeup_date == date(2026, 11, 30)
+    assert s.supervisor.teacher.id == "van" and "trông lớp" in s.reason
+    assert any("Giáo viên van trông lớp" in t for t, _ in rk.impact_lines([s]))
+    [old] = run([need()], w)  # mặc định (other_subject): vẫn gợi ý người khác môn dạy thay
+    assert best(old) == "van" and old.supervisor is None
+
+
+def test_same_subject_teacher_free_is_still_the_substitute_with_makeup_mode():
+    w = world(teacher("van", dept="Văn", subjects=("Văn",)), teacher("toan2"))
+    [s] = run([need()], w, limits=rk.Limits(makeup_without_same_subject=True))
+    assert best(s) == "toan2" and s.makeup_date is None
+
+
+def test_exam_in_the_affected_slot_is_warned_in_reason_and_impact():
+    w = world(teacher("toan2"), exams=frozenset({("7A", MON, 1)}))
+    [s, t] = run([need(), need("p2", period=2)], w)
+    assert s.has_exam and s.warnings == (rk.EXAM_WARNING,) and "kiểm tra" in s.reason
+    assert not t.has_exam
+    assert any("có lịch kiểm tra" in text and tone == "warning" for text, tone in rk.impact_lines([s, t]))

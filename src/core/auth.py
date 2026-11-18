@@ -54,15 +54,15 @@ def get_current_user(
         raise Unauthenticated("Tài khoản không tồn tại")
     if user.tenant_id != claims.tenant_id:
         raise Forbidden("Sai tenant")
-    if user.role != claims.role:
-        # Vai trò đã đổi sau khi cấp token: buộc đăng nhập lại thay vì tin claim cũ
+    if claims.role not in user.all_roles:
+        # Vai trò trong token không còn là vai trò của người này (đã đổi sau khi cấp token): buộc đăng nhập lại
         raise Unauthenticated("Token không còn hiệu lực, hãy đăng nhập lại")
     return CurrentUser(
         id=user.id,
         tenant_id=user.tenant_id,
         email=user.email,
         name=user.name,
-        role=user.role,
+        role=claims.role,  # vai trò ĐANG DÙNG trong phiên (người nhiều vai trò chọn ở màn S0)
         teacher_id=user.teacher_id,
         department=user.department,
         campus_id=user.campus_id,

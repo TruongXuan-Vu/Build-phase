@@ -7,7 +7,8 @@
     "subtitle": "Chờ dạy bù · Cần xác nhận dạy bù",
     "group": "need_action",
     "unread": false,
-    "updated_at": "2026-11-18T02:05:00Z"
+    "updated_at": "2026-11-18T02:05:00Z",
+    "urgent": false
   },
   "cards": [
     {
@@ -142,7 +143,9 @@
               "required": true,
               "default": null,
               "options": null,
-              "min": "2026-11-23"
+              "min": "2026-11-23",
+              "campus_id": null,
+              "substitute_roles": null
             },
             {
               "name": "period_ids",
@@ -163,7 +166,9 @@
                   "label": "Tiết 2 ngày 23/11 lớp 7A"
                 }
               ],
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {

@@ -24,7 +24,7 @@ from src.config import get_settings  # noqa: E402
 from src.core import clock  # noqa: E402
 from src.core.security import hash_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
-from src.db.models import Campus, Delegation, TimetableSlot, User  # noqa: E402
+from src.db.models import Campus, Delegation, ExamSlot, TimetableSlot, User  # noqa: E402
 
 DEV_TENANT_ID = "demo-school"
 DEV_PASSWORD = "dev-only-password"  # dữ liệu dev, ai cũng đọc được trong repo
@@ -45,6 +45,9 @@ DEV_USERS = [
     ("u-teacher-b", "teacher_b@demo.vn", "Giáo viên Toán (B)", "teacher", "t-004", "Toán", CAMPUS_B),
     ("u-admin", "admin@demo.vn", "Điều phối viên Mẫu", "admin", None, None, None),
 ]
+
+# Vai trò phụ (màn S0 chọn vai trò): thành viên BGH cơ sở A vẫn đứng lớp, nên có thêm vai trò giáo viên.
+DEV_EXTRA_ROLES = {"u-bgh": ["teacher"]}
 
 DEV_DELEGATION_ID = "dlg-dev-bgh-a"
 
@@ -108,7 +111,32 @@ def seed_dev_users(session: Session, today: date | None = None) -> list[str]:
         )
         session.flush()
     seed_dev_timetable(session)
+    seed_dev_exams(session)
     return created
+
+
+# Lịch kiểm tra TỔNG HỢP cho dev (bảng exam_slots): (lớp, ngày, tiết, môn). TKB thật không có lịch kiểm tra.
+DEV_EXAMS = [
+    ("7A", date(2026, 11, 26), 3, "Toán"),
+    ("7B", date(2026, 11, 27), 2, "Văn"),
+    ("8A", date(2026, 12, 3), 1, "Toán"),
+]
+
+
+def seed_dev_exams(session: Session) -> int:
+    """Thêm lịch kiểm tra mẫu chưa có; chạy lặp lại an toàn. Không tự commit."""
+    added = 0
+    for class_id, day, period, subject in DEV_EXAMS:
+        exam_id = f"exam-{class_id}-{day.isoformat()}-{period}"
+        if session.get(ExamSlot, exam_id) is None:
+            session.add(
+                ExamSlot(
+                    id=exam_id, tenant_id=DEV_TENANT_ID, class_id=class_id, date=day, period=period, subject=subject
+                )
+            )
+            added += 1
+    session.flush()
+    return added
 
 
 def seed_dev_timetable(session: Session) -> int:

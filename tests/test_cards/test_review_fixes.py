@@ -85,7 +85,7 @@ async def test_confirm_makeup_sends_explicit_period_ids_so_it_never_touches_own_
 
 async def test_replan_selection_lists_only_periods_the_engine_allows(world, client, auth):
     case = await sc.exemption(world)
-    cards = await cards_of(client, auth, case, "u-principal")
+    cards = await cards_of(client, auth, case, "u-head")
     for action in cards["replan"]["actions"]:
         selection = next(i for i in action["inputs"] if i["name"] == "period_ids")
         assert selection["required"] is True and selection["default"] and len(selection["default"]) == 1
@@ -189,7 +189,7 @@ async def test_a_bgh_delegated_for_another_campus_gets_no_cards_for_this_case(wo
 async def test_cards_are_built_off_the_event_loop_thread():
     seen = {}
 
-    def build(refs):
+    def build(refs, draft=None):
         seen["thread"] = threading.current_thread().name
         return []
 

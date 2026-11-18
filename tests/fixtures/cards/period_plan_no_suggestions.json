@@ -7,7 +7,8 @@
     "subtitle": "Chờ bố trí · Cần bố trí người thay",
     "group": "need_action",
     "unread": true,
-    "updated_at": "2026-11-18T01:35:00Z"
+    "updated_at": "2026-11-18T01:35:00Z",
+    "urgent": false
   },
   "cards": [
     {
@@ -181,7 +182,12 @@
               "required": true,
               "default": null,
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": "campus-a",
+              "substitute_roles": [
+                "teacher",
+                "dept_head"
+              ]
             }
           ],
           "confirm": null,
@@ -207,7 +213,9 @@
               "required": false,
               "default": null,
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             },
             {
               "name": "makeup_date",
@@ -216,7 +224,9 @@
               "required": false,
               "default": null,
               "options": null,
-              "min": "2026-11-23"
+              "min": "2026-11-23",
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {

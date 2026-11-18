@@ -36,12 +36,13 @@ STATUS_LABELS: dict[str, str] = {
     "finalize_with_partial": "Đang soạn câu trả lời",
 }
 # Hành động rủi ro chờ người xác nhận -> nhãn tiếng Việt (tool lạ thì dùng nhãn chung, không lộ tên)
-ACTION_LABELS: dict[str, str] = {"send_email": "Gửi email"}
+ACTION_LABELS: dict[str, str] = {}  # Trợ lý hiện không có tool rủi ro (chỉ đọc + soạn nháp)
 DEFAULT_ACTION_LABEL = "Một hành động cần bạn xác nhận"
 DEFAULT_QUESTION = "Bạn có đồng ý cho trợ lý thực hiện hành động này không?"
 
 Event = tuple[str, dict[str, Any]]
-BuildCards = Callable[[list[str]], list[Card]]
+# (id luồng agent nêu, bản nháp đơn nếu có) -> thẻ dựng cho đúng người gọi
+BuildCards = Callable[[list[str], dict[str, Any] | None], list[Card]]
 
 
 def encode(event: str, data: dict[str, Any]) -> str:
@@ -69,6 +70,8 @@ async def stream_events(
     refs: list[str] = []
     response = ""
     interrupts: Any = None
+    draft: dict[str, Any] | None = None
+    citations: list[dict[str, Any]] = []
     try:
         async for chunk in agent.astream(payload, config=config, stream_mode="updates"):
             for node, update in chunk.items():
@@ -85,14 +88,20 @@ async def stream_events(
                     for ref in update.get("card_refs") or []:
                         if isinstance(ref, str) and ref not in refs:
                             refs.append(ref)
+                    if isinstance(update.get("draft_leave"), dict):
+                        draft = update["draft_leave"]
+                    for c in update.get("citations") or []:
+                        if isinstance(c, dict) and c.get("id") not in {x["id"] for x in citations}:
+                            citations.append({k: c.get(k) for k in ("id", "source", "title", "text", "verified", "url")})
         # build_cards dùng SQLAlchemy đồng bộ: chạy trong threadpool để không chặn event loop (và keep-alive)
-        cards = await run_in_threadpool(build_cards, refs[:MAX_CARD_REFS]) if refs else []
+        cards = await run_in_threadpool(build_cards, refs[:MAX_CARD_REFS], draft) if (refs or draft) else []
         for card in cards:  # thẻ phát trước cả khi dừng ở interrupt: agent đã nêu ca liên quan tới câu hỏi xác nhận
             yield "card", {"card": card.model_dump(mode="json")}
         if interrupts:
             yield _interrupt_event(session_id, interrupts)
             return
-        yield "done", {"session_id": session_id, "response": response}
+        # citations: đoạn quy chế đã trích (đã qua verifier: câu trả lời chỉ còn mã có ở đây)
+        yield "done", {"session_id": session_id, "response": response, "citations": citations}
     except Exception:  # noqa: BLE001  mọi lỗi của graph/LLM thành sự kiện error chung, chi tiết chỉ vào log
         logger.exception("FAILED /chat/stream session=%s", session_id)
         yield "error", {"code": "llm_unavailable", "message": ERROR_MESSAGE}

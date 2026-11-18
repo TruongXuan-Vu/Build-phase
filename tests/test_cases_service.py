@@ -400,9 +400,7 @@ def test_assign_exemption_resolution_and_audit_details(session):
     c = awaiting_substitute(session)
     svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
     svc.request_exemption(session, TEACHER2, c.id, reason="Họp phụ huynh", version=4)
-    svc.resolve_exemption(
-        session, PRINCIPAL, c.id, option="replace", teacher_id="u-teacher-van", version=5, note="Đổi người"
-    )
+    svc.resolve_exemption(session, HEAD, c.id, option="replace", teacher_id="u-teacher-van", version=5, note="Đổi người")
     session.commit()
     assert (c.state, c.version) == ("substitute_assigned", 6)
     proposals = svc.list_substitutes(session, PRINCIPAL, c.id)
@@ -460,7 +458,7 @@ def test_replace_releases_the_old_proposal_and_leaves_exactly_one_active(session
     svc.request_exemption(session, TEACHER2, c.id, reason="Họp phụ huynh", version=4)
     period = periods.list_periods(session, c)[0]
     old = substitutes.active_proposal(session, period)
-    svc.resolve_exemption(session, PRINCIPAL, c.id, option="replace", teacher_id="u-teacher-van", version=5)
+    svc.resolve_exemption(session, HEAD, c.id, option="replace", teacher_id="u-teacher-van", version=5)
     session.commit()
 
     proposals = svc.list_substitutes(session, PRINCIPAL, c.id)
@@ -567,7 +565,7 @@ def test_two_coordinators_assigning_the_same_period_at_the_same_time_only_one_wi
         if not raced:
             raced.append(True)
             with Session(engine) as rival:
-                svc.assign_substitute(rival, PRINCIPAL, c.id, teacher_id="u-teacher-van", version=3)
+                svc.assign_substitute(rival, HEAD, c.id, teacher_id="u-teacher-van", version=3)  # hai tab của tổ trưởng
                 rival.commit()
         return real(*args, **kwargs)
 

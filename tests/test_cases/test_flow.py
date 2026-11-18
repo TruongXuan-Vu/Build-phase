@@ -258,7 +258,7 @@ async def test_exemption_keep_the_assignment(flow):
 async def test_exemption_replace_with_another_teacher(flow):
     case = await flow.to_substitute_assigned()
     case = await flow.exempt(case, "u-teacher2")
-    case = await flow.resolve(case, "u-principal", "replace", teacher="u-teacher-van")
+    case = await flow.resolve(case, "u-head", "replace", teacher="u-teacher-van")
     assert case["state"] == "substitute_assigned"
     assert [(s["teacher_id"], s["status"]) for s in case["substitutes"]] == [
         ("u-teacher2", "released"),
@@ -270,9 +270,9 @@ async def test_exemption_replace_with_another_teacher(flow):
 
 async def test_exemption_resolved_by_scheduling_a_makeup(flow, grant):
     grant("u-bgh-a", "campus-a")
-    case = await flow.to_substitute_assigned()
+    case = await flow.to_substitute_assigned(owner="u-head", coordinator="u-principal")  # tổ trưởng nghỉ: lãnh đạo điều phối
     case = await flow.exempt(case, "u-teacher2")
-    case = await flow.resolve(case, "u-bgh-a", "makeup")  # BGH được ủy quyền xử lý
+    case = await flow.resolve(case, "u-bgh-a", "makeup")  # BGH được ủy quyền xử lý (dự phòng)
     assert case["state"] == "makeup_pending"
     assert [s["status"] for s in case["substitutes"]] == ["released"]
     resolve = next(a for a in await flow.audit(case) if a["action"] == "case.resolve_exemption")

@@ -15,6 +15,12 @@ STREAM = "/api/v1/chat/stream"
 RESUME = "/api/v1/chat/resume"
 
 
+@pytest.fixture(autouse=True)
+def _fake_tools(fake_tools):
+    """Tool giả `fake_risky` (HITL) và `echo`: agent thật không có tool rủi ro."""
+    return fake_tools
+
+
 def parse(text: str) -> list[tuple[str, dict]]:
     """Tách các sự kiện SSE (bỏ dòng chú thích keep-alive)."""
     events = []
@@ -37,14 +43,14 @@ def final(answer="ok") -> AgentDecision:
 
 def tool() -> AgentDecision:
     return AgentDecision(
-        thought="tra cứu", action="tool", tool_name="search_knowledge", tool_args={"query": "nghỉ phép"}, enough_data=False
+        thought="tra cứu", action="tool", tool_name="lookup_policy", tool_args={"question": "nghỉ phép"}, enough_data=False
     )
 
 
 def email() -> AgentDecision:
     return AgentDecision(
-        thought="gửi", action="tool", tool_name="send_email",
-        tool_args={"to": "a@example.com", "subject": "s", "body": "b"},
+        thought="gửi", action="tool", tool_name="fake_risky",
+        tool_args={"to": "a@example.com"},
     )  # fmt: skip
 
 
@@ -112,7 +118,7 @@ async def test_statuses_are_vietnamese_labels_and_never_leak_tool_names(client, 
     events = parse((await post(client, auth)).text)
     # `done.response` là lời của LLM (do model quyết định); mọi sự kiện còn lại do server sinh và không được lộ tên nội bộ
     own = json.dumps([(e, d) for e, d in events if e != "done"], ensure_ascii=False)
-    for leak in ("search_knowledge", "send_email", "tool_trace", "guardrail_check", "finalize", "human_review"):
+    for leak in ("lookup_policy", "fake_risky", "tool_trace", "guardrail_check", "finalize", "human_review"):
         assert leak not in own, leak
 
 
@@ -133,9 +139,9 @@ async def test_interrupt_ends_the_stream_without_done_and_resumes_over_http(clie
     assert names(events)[0] == "meta" and names(events)[-1] == "interrupt"
     assert "done" not in names(events) and "error" not in names(events)
     data = events[-1][1]
-    assert data["action"] == "Gửi email" and data["resume_path"] == "/api/v1/chat/resume"
+    assert data["action"] == chat_stream.DEFAULT_ACTION_LABEL and data["resume_path"] == "/api/v1/chat/resume"
     assert data["session_id"] == events[0][1]["session_id"] and data["question"]
-    for leak in ("send_email", "a@example.com"):
+    for leak in ("fake_risky", "a@example.com"):
         assert leak not in r.text
     resumed = await client.post(RESUME, json={"session_id": data["session_id"], "resume": "approve"}, headers=auth("u-teacher"))
     assert resumed.status_code == 200 and "[CẦN PHÊ DUYỆT]" not in resumed.json()["response"]

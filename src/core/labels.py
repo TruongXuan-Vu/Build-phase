@@ -47,6 +47,29 @@ PERIOD_STATUS_LABELS: dict[str, str] = {
     "done": "Đã xong",
 }
 
+# Nhãn của dòng nhật ký (AuditLog.action) cho màn Nhật ký; mã lạ thì hiện "Thao tác khác"
+AUDIT_ACTION_LABELS: dict[str, str] = {
+    "case.create": "Tạo đơn",
+    "case.update": "Sửa đơn",
+    "case.submit": "Gửi duyệt",
+    "case.approve": "Duyệt đơn",
+    "case.reject": "Từ chối đơn",
+    "case.request_changes": "Yêu cầu sửa đơn",
+    "case.cancel": "Hủy đơn",
+    "case.assign": "Bố trí người thay",
+    "case.report_done": "Báo đã dạy xong",
+    "case.request_exemption": "Xin miễn dạy thay",
+    "case.resolve_exemption": "Xử lý xin miễn",
+    "case.schedule_makeup": "Xếp dạy bù",
+    "delegation.create": "Ủy quyền duyệt",
+    "delegation.revoke": "Thu hồi ủy quyền",
+}
+
+
+def audit_action_label(action: str) -> str:
+    return AUDIT_ACTION_LABELS.get(action, "Thao tác khác")
+
+
 DECISION_LABELS: dict[str, str] = {"approve": "duyệt", "reject": "từ chối", "request_changes": "yêu cầu sửa"}
 
 _WEEKDAYS = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"]

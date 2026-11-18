@@ -7,7 +7,8 @@
     "subtitle": "Chờ bố trí · Cần bố trí người thay",
     "group": "need_action",
     "unread": false,
-    "updated_at": "2026-11-18T01:35:00Z"
+    "updated_at": "2026-11-18T01:35:00Z",
+    "urgent": false
   },
   "cards": [
     {
@@ -103,7 +104,9 @@
                     "reason": "Tiết này đang trống; Cùng môn Toán; Tháng này đã dạy thay 2 tiết"
                   }
                 ],
-                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
+                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số",
+                "supervisor": null,
+                "warnings": []
               },
               "makeup_date": null,
               "exemption_reason": null,
@@ -133,7 +136,9 @@
                 "makeup_date": null,
                 "reason": "Tiết này đang trống; Cùng môn Toán; Tháng này chưa dạy thay tiết nào; Liền tiết trước hoặc sau, lớp 7A không phải đổi giáo viên",
                 "fallbacks": [],
-                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
+                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số",
+                "supervisor": null,
+                "warnings": []
               },
               "makeup_date": null,
               "exemption_reason": null,
@@ -160,7 +165,9 @@
                 "makeup_date": "2026-12-01",
                 "reason": "Không giáo viên nào đủ điều kiện tiết 3 ngày 24/11; đề xuất dạy bù vào 01/12 (cùng thứ, tuần sau), chưa kiểm tra lớp có trống tiết đó (3 người đang nghỉ vào ngày này)",
                 "fallbacks": [],
-                "ranking_note": null
+                "ranking_note": null,
+                "supervisor": null,
+                "warnings": []
               },
               "makeup_date": null,
               "exemption_reason": null,
@@ -240,7 +247,12 @@
               "required": true,
               "default": null,
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": "campus-a",
+              "substitute_roles": [
+                "teacher",
+                "dept_head"
+              ]
             }
           ],
           "confirm": null,
@@ -266,7 +278,9 @@
               "required": false,
               "default": null,
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             },
             {
               "name": "makeup_date",
@@ -275,7 +289,9 @@
               "required": false,
               "default": null,
               "options": null,
-              "min": "2026-11-23"
+              "min": "2026-11-23",
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {

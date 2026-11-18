@@ -63,6 +63,14 @@ class User(Base):
     # Cơ sở làm việc; đơn của người này mang campus_id này. Hiệu trưởng thường để trống (cấp trường).
     campus_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("campuses.id"), index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    # Vai trò phụ (vd thành viên BGH vẫn đứng lớp): người dùng chọn MỘT vai trò mỗi phiên ở màn S0; token mang vai trò
+    # đang dùng. `role` là vai trò chính (mặc định khi đăng nhập). Trống = chỉ có `role`.
+    extra_roles: Mapped[list | None] = mapped_column(JSON)
+
+    @property
+    def all_roles(self) -> list[str]:
+        """Vai trò chính trước, rồi vai trò phụ (bỏ trùng, giữ thứ tự)."""
+        return list(dict.fromkeys([self.role, *(r for r in (self.extra_roles or []) if isinstance(r, str) and r)]))
 
 
 class Delegation(Base):
@@ -164,6 +172,29 @@ class TimetableSlot(Base):
     room: Mapped[str | None] = mapped_column(String(32))
     valid_from: Mapped[date] = mapped_column(Date, default=date(1970, 1, 1), server_default=text("'1970-01-01'"))
     valid_to: Mapped[date | None] = mapped_column(Date)
+
+
+class ExamSlot(Base):
+    """Một tiết có lịch kiểm tra của lớp (ontology: Exam; pack `substitute.warn_on_exam`).
+
+    Engine gợi ý cảnh báo khi tiết cần dạy thay trùng lịch kiểm tra (người thay phải coi kiểm tra), thẻ gắn nhãn
+    "Có kiểm tra". Thời khóa biểu thật của trường không có lịch kiểm tra; dev và eval dùng seed tổng hợp.
+    """
+
+    __tablename__ = "exam_slots"
+    __table_args__ = (
+        CheckConstraint("period >= 1", name="ck_exam_slots_period"),
+        UniqueConstraint("tenant_id", "class_id", "date", "period", name="uq_exam_slots_class_date_period"),
+        Index("ix_exam_slots_tenant_date", "tenant_id", "date"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64))
+    class_id: Mapped[str] = mapped_column(String(32))
+    date: Mapped[dt.date] = mapped_column(Date)
+    period: Mapped[int] = mapped_column(Integer)
+    subject: Mapped[str | None] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(32), default="scheduled_exam")
 
 
 class CasePeriod(Base):

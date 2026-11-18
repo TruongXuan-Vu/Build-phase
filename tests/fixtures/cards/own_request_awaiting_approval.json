@@ -7,7 +7,8 @@
     "subtitle": "Chờ duyệt",
     "group": "waiting_others",
     "unread": false,
-    "updated_at": "2026-11-18T01:06:00Z"
+    "updated_at": "2026-11-18T01:06:00Z",
+    "urgent": false
   },
   "cards": [
     {
@@ -83,7 +84,9 @@
               "required": true,
               "default": "Việc gia đình",
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": null,

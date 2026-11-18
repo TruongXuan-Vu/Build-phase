@@ -194,6 +194,14 @@ def test_bgh_requests_are_approved_by_principal_only_even_with_delegation():
         step("awaiting_approval", "approve", BGH_A, requester_role="bgh")  # không có duyệt chéo giữa các bgh
 
 
+def test_secondary_bgh_role_of_the_requester_also_blocks_delegated_approval():
+    base = facts("awaiting_approval")
+    secondary = CaseFacts(**{**base.__dict__, "requester_roles": ("teacher", "bgh")})
+    with pytest.raises(Forbidden, match="chỉ do 'principal' duyệt"):
+        apply_action(secondary, "approve", BGH_A, CFG)
+    assert apply_action(secondary, "approve", PRINCIPAL, CFG).to_state == "awaiting_substitute"
+
+
 @pytest.mark.parametrize("actor", [HEAD_TOAN, HEAD_VAN, TEACHER, SUBSTITUTE, ADMIN])
 def test_others_including_dept_head_cannot_approve(actor):
     with pytest.raises(Forbidden):

@@ -103,8 +103,9 @@ async def test_the_matrix_exercises_enabled_and_locked_buttons(world, client, au
         for card in r.json():
             for a in card["actions"]:
                 seen["locked" if a["disabled_reason"] else "enabled"].add((viewer, card["type"], a["id"]))
-    assert ("u-principal", "replan", "resolve_replace") in seen["enabled"]
+    assert ("u-head", "replan", "resolve_replace") in seen["enabled"]
     assert ("u-head", "replan", "resolve_keep") in seen["enabled"]
+    assert ("u-principal", "replan", "resolve_replace") in seen["locked"]  # tổ còn tổ trưởng: hiệu trưởng chỉ dự phòng
     assert ("u-teacher2", "assigned_to_me", "report_done") in seen["enabled"]
     assert ("u-admin", "replan", "resolve_replace") in seen["locked"]
     assert ("u-teacher2", "replan", "resolve_replace") not in seen["enabled"]

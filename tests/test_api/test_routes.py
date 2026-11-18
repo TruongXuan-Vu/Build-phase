@@ -46,14 +46,14 @@ async def test_resume_requires_session_id(client, auth):
 
 
 @pytest.mark.asyncio
-async def test_resume_surfaces_second_interrupt(client, auth, monkeypatch):
+async def test_resume_surfaces_second_interrupt(client, auth, monkeypatch, fake_tools):
     from src.api import routes
     from src.models.schemas import AgentDecision
     from tests.conftest import ScriptedReasoner, make_test_graph
 
     email = AgentDecision(
-        thought="gửi", action="tool", tool_name="send_email",
-        tool_args={"to": "a@example.com", "subject": "s", "body": "b"},
+        thought="gửi", action="tool", tool_name="fake_risky",
+        tool_args={"to": "a@example.com"},
     )  # fmt: skip
     monkeypatch.setattr(routes, "agent", make_test_graph(ScriptedReasoner([email, email])))
 

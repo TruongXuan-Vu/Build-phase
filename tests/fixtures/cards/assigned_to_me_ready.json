@@ -7,7 +7,8 @@
     "subtitle": "Đã bố trí · Cần báo đã dạy xong",
     "group": "need_action",
     "unread": true,
-    "updated_at": "2026-11-18T02:05:00Z"
+    "updated_at": "2026-11-18T02:05:00Z",
+    "urgent": false
   },
   "cards": [
     {
@@ -119,7 +120,9 @@
                   "label": "Tiết 2 ngày 23/11 lớp 7A"
                 }
               ],
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {
@@ -149,7 +152,9 @@
               "required": true,
               "default": null,
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             },
             {
               "name": "period_ids",
@@ -170,7 +175,9 @@
                   "label": "Tiết 2 ngày 23/11 lớp 7A"
                 }
               ],
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {

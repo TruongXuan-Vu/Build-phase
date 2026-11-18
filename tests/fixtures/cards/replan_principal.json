@@ -7,7 +7,8 @@
     "subtitle": "Chờ bố trí · Cần bố trí người thay",
     "group": "need_action",
     "unread": true,
-    "updated_at": "2026-11-18T02:35:00Z"
+    "updated_at": "2026-11-18T02:35:00Z",
+    "urgent": false
   },
   "cards": [
     {
@@ -98,7 +99,9 @@
                 "makeup_date": null,
                 "reason": "Tiết này đang trống; Cùng môn Toán; Tháng này chưa dạy thay tiết nào",
                 "fallbacks": [],
-                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
+                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số",
+                "supervisor": null,
+                "warnings": []
               },
               "makeup_date": null,
               "exemption_reason": "Con ốm, cần đưa đi khám",
@@ -193,7 +196,12 @@
               "required": true,
               "default": null,
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": "campus-a",
+              "substitute_roles": [
+                "teacher",
+                "dept_head"
+              ]
             }
           ],
           "confirm": null,
@@ -219,7 +227,9 @@
               "required": false,
               "default": null,
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             },
             {
               "name": "makeup_date",
@@ -228,7 +238,9 @@
               "required": false,
               "default": null,
               "options": null,
-              "min": "2026-11-23"
+              "min": "2026-11-23",
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {
@@ -299,7 +311,9 @@
                 "makeup_date": null,
                 "reason": "Tiết này đang trống; Cùng môn Toán; Tháng này chưa dạy thay tiết nào",
                 "fallbacks": [],
-                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
+                "ranking_note": "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số",
+                "supervisor": null,
+                "warnings": []
               },
               "makeup_date": null,
               "exemption_reason": "Con ốm, cần đưa đi khám",
@@ -335,7 +349,12 @@
               "required": true,
               "default": "u-sub2",
               "options": null,
-              "min": null
+              "min": null,
+              "campus_id": "campus-a",
+              "substitute_roles": [
+                "teacher",
+                "dept_head"
+              ]
             },
             {
               "name": "period_ids",
@@ -351,7 +370,9 @@
                   "label": "Tiết 1 ngày 23/11 lớp 7A"
                 }
               ],
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {
@@ -388,7 +409,9 @@
                   "label": "Tiết 1 ngày 23/11 lớp 7A"
                 }
               ],
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {
@@ -419,7 +442,9 @@
               "required": false,
               "default": null,
               "options": null,
-              "min": "2026-11-23"
+              "min": "2026-11-23",
+              "campus_id": null,
+              "substitute_roles": null
             },
             {
               "name": "period_ids",
@@ -435,7 +460,9 @@
                   "label": "Tiết 1 ngày 23/11 lớp 7A"
                 }
               ],
-              "min": null
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": {
