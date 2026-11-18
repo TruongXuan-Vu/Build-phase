@@ -16,7 +16,8 @@ File này chốt tên thực thể và trạng thái để mọi người dùng 
 | `Delegation` | Ủy quyền duyệt đơn | `id`, `tenant_id`, `principal_id`, `delegate_id`, `campus_id`, `valid_from`, `valid_to`, `revoked_at?` | Hiệu trưởng ủy cho một thành viên BGH (`delegate_id`) theo cơ sở, trong khoảng ngày. Hiệu lực khi chưa thu hồi và `valid_from` ≤ hôm nay ≤ `valid_to` (tính cả hai đầu, giờ Việt Nam). Thu hồi bằng đặt `revoked_at`, không xóa dòng |
 | `Teacher` | Giáo viên | `id`, `tenant_id`, `name`, `department`, `subjects[]`, `max_periods_week` | `department` là tổ chuyên môn |
 | `Class` | Lớp học | `id`, `tenant_id`, `name`, `grade` | Ví dụ 8A |
-| `TimetableSlot` | Một tiết trong thời khóa biểu | `id`, `tenant_id`, `teacher_id`, `class_id`, `subject`, `weekday`, `period`, `room?` | Dữ liệu mẫu T2 |
+| `TimetableSlot` | Một tiết cố định hằng tuần trong thời khóa biểu của giáo viên | `id`, `tenant_id`, `teacher_id` (`User.id`), `class_id`, `subject`, `weekday` (1 = thứ Hai … 6 = thứ Bảy), `period`, `room?` | Dữ liệu thật do T-025 nạp; seed mẫu cho dev. Định dạng nạp ở `docs/api-contract.md` |
+| `CasePeriod` | Một tiết của ca cần được dạy thay hoặc dạy bù (bố trí theo từng tiết) | `id`, `tenant_id`, `case_id`, `date`, `slot_id?` (`TimetableSlot`), `class_id?`, `subject?`, `period?`, `status`, `makeup_date?`, `created_at` | Sinh khi duyệt: thời khóa biểu của người nghỉ × các ngày trong khoảng nghỉ khớp thứ. Người nghỉ không có thời khóa biểu thì có MỘT tiết đại diện cả ca (`slot_id`, `period`... trống). `status`: `open`, `assigned`, `exemption_requested`, `makeup`, `done`. Duy nhất theo (`case_id`, `date`, `slot_id`) |
 | `Exam` | Tiết hoặc tuần kiểm tra | `id`, `tenant_id`, `class_id`, `date`, `period?`, `kind` | Dùng cho cảnh báo gián đoạn |
 | `Holiday` | Ngày nghỉ lễ | `date`, `name` | Dùng khi đếm ngày làm việc |
 | `LeaveType` | Loại nghỉ | `code`, `name`, `yearly_quota_days`, `needs_attachment` | Cấu hình trong pack |
@@ -24,7 +25,7 @@ File này chốt tên thực thể và trạng thái để mọi người dùng 
 | `Case` | Một ca xin nghỉ, đối tượng trung tâm | `id`, `tenant_id`, `requester_id`, `campus_id?`, `leave_type`, `date_from`, `date_to`, `reason`, `urgent`, `state`, `version`, `created_at` | `state` xem §2. `campus_id` là cơ sở của người tạo lúc tạo đơn và quyết định ai duyệt được. `version` bắt đầu từ 1 và tăng 1 sau mỗi lần ghi thành công. `urgent` chỉ là cờ ưu tiên, không đổi luồng |
 | `PolicyChunk` | Đoạn văn bản chính sách đã nhúng | `id`, `doc_id`, `article`, `text`, `embedding[384]` | pgvector, embedding `multilingual-e5-small` |
 | `Citation` | Trích dẫn gắn vào câu trả lời | `chunk_id`, `quote`, `verified` | `verified=true` chỉ khi verifier khớp nguyên văn |
-| `SubstituteProposal` | Một lần bố trí người dạy thay (giữ tên thực thể ban đầu) | `id`, `tenant_id`, `case_id`, `teacher_id`, `rank`, `reason`, `violations[]`, `status`, `exemption_reason?`, `created_at` | `status`: `assigned` (đã bố trí), `exemption_requested` (người thay xin miễn, kèm `exemption_reason`), `done` (báo hoàn thành), `released` (được miễn: đã đổi người hoặc chuyển dạy bù). `teacher_id` là `User.id` của người được bố trí. Mỗi ca chỉ có một bản ghi đang hiệu lực (`assigned` hoặc `exemption_requested`). `reason` và `violations[]` để trống khi người điều phối bố trí tay (chưa có thuật toán xếp hạng) |
+| `SubstituteProposal` | Một lần bố trí người dạy thay cho MỘT TIẾT (giữ tên thực thể ban đầu) | `id`, `tenant_id`, `case_id`, `case_period_id?`, `teacher_id`, `rank`, `reason`, `violations[]`, `status`, `exemption_reason?`, `created_at` | `status`: `assigned` (đã bố trí), `exemption_requested` (người thay xin miễn, kèm `exemption_reason`), `done` (báo hoàn thành), `released` (được miễn: đã đổi người hoặc chuyển dạy bù). `teacher_id` là `User.id` của người được bố trí. Mỗi ca chỉ có một bản ghi đang hiệu lực (`assigned` hoặc `exemption_requested`). `reason` và `violations[]` để trống khi người điều phối bố trí tay (chưa có thuật toán xếp hạng) |
 | `Impact` | Hệ quả của ca nghỉ | `case_id`, `affected_slots[]`, `has_exam`, `missing_periods` | Do code tính |
 | `ApprovalStep` | Một quyết định duyệt | `id`, `case_id`, `level`, `approver_id`, `decision`, `note`, `decided_at` | `level` luôn là 1 (chỉ còn một bước, giữ cột cho tương thích). `decision`: `approve`, `reject`, `request_changes`. Khi duyệt theo ủy quyền, `approver_id` là BGH; hiệu trưởng ủy quyền nằm trong `AuditLog` (`acting_for`). Không có `tenant_id`: luôn truy cập qua `Case` đã lọc theo tenant |
 | `Notification` | Thông báo trong ứng dụng | `id`, `user_id`, `case_id`, `kind`, `priority`, `read_at` | Chỉ in-app, không email/Zalo. **Chưa làm** |
@@ -49,9 +50,11 @@ Khớp sơ đồ FSM trong `docs/architecture_diagram.md` §3. Tên trạng thá
 | `rejected` | Bị từ chối (trạng thái cuối) | Người duyệt (`reject`) |
 | `cancelled` | Người tạo đã hủy (trạng thái cuối). **Không có ở ontology bản đầu, thêm cho `DELETE /cases/{id}`** | Người tạo đơn, chỉ trước khi duyệt xong |
 
+**Bố trí theo từng tiết.** Từ `awaiting_substitute` trở đi, mỗi hành động (`assign`, `report_done`, `request_exemption`, `resolve_exemption`, `schedule_makeup`) chạy trên TỪNG TIẾT (`CasePeriod`) bằng engine `src/core/period_fsm.py`; trạng thái của ca (các dòng `awaiting_substitute`, `substitute_assigned`, `exemption_requested`, `makeup_pending`, `completed` ở bảng trên) **được tổng hợp từ các tiết**, theo thứ tự ưu tiên: còn tiết `open` → `awaiting_substitute`; có tiết `exemption_requested` → `exemption_requested`; còn tiết `assigned` → `substitute_assigned`; chỉ còn tiết `makeup` (chưa `done`) → `makeup_pending`; mọi tiết `done` → `completed`. Tiết: `open` → `assigned` | `makeup`; `assigned` → `done` | `exemption_requested`; `exemption_requested` → `assigned` (giữ hoặc đổi người) | `makeup`; `makeup` → `done`. Quyền điều phối giữ nguyên (tổ trưởng cùng tổ, hiệu trưởng, BGH được ủy quyền; người xin nghỉ không tự xử lý); người thay chỉ thao tác trên tiết của mình. Ca chỉ có một tiết (không có thời khóa biểu) thì hành vi giống bố trí một người cho cả ca.
+
 Bỏ so với bản trước: `L1_review`, `L2_review`, `urgent_review` (không còn bước tổ trưởng, cấp 2 và lộ trình đột xuất).
 
-Hành động (đối số của engine `src/core/fsm.py`):
+Hành động (đối số của engine `src/core/fsm.py`; từ `assign` trở xuống, bảng này mô tả hành vi cấp ca khi ca chỉ có một tiết, còn thực tế chạy theo từng tiết như trên):
 
 | Hành động | Từ | Sang | Ai làm |
 |---|---|---|---|
@@ -118,6 +121,10 @@ erDiagram
 ```
 
 ## 5. Việc chưa chốt (cần nhóm quyết)
+- **Bố trí theo tiết: giới hạn số lần xin miễn (PRD #10) tính theo tiết hay theo ca?** Chưa áp dụng giới hạn nào ở code. Nếu giới hạn theo tiết thì mỗi tiết xin miễn tối đa N lần; nếu theo ca thì tổng các tiết.
+- **Ca có thời khóa biểu nhưng không tiết nào trong khoảng nghỉ**: hiện vẫn có một tiết đại diện để người điều phối xử lý; có thể nên cho hoàn thành ngay vì không có tiết nào cần thay.
+- **Thứ Bảy và ngày lễ khi sinh tiết**: tính thứ Bảy (thời khóa biểu cho phép `weekday` 6), loại Chủ nhật; chưa trừ ngày lễ (chưa có bảng `Holiday`). Số ngày làm việc để hiển thị (`working_days`) vẫn chỉ tính T2 đến T6.
+- Sửa ngày nghỉ hoặc thời khóa biểu sau khi duyệt không sinh lại tiết (chỉ sinh một lần khi duyệt).
 - **Hiệu trưởng cấp trường hay theo cơ sở?** Code đang giả định MỘT hiệu trưởng cấp trường duyệt mọi cơ sở (`principal` không gắn `campus_id`). Nếu mỗi cơ sở có hiệu trưởng riêng thì phải gắn `campus_id` cho `principal` và giới hạn phạm vi duyệt theo cơ sở; chưa làm.
 - **Quy trình v2 chưa kiểm chứng với trường.** Cần phỏng vấn để xác nhận: một bước duyệt, BGH duyệt theo ủy quyền, tổ trưởng không duyệt, người thay không được từ chối, và các tên vai trò. Code đọc từ cấu hình nên đổi vai trò không cần sửa code.
 - Ai duyệt khi hiệu trưởng vắng mà chưa ủy quyền cho cơ sở nào? Hiện đơn chờ đến khi có người duyệt hợp lệ.
