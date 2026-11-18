@@ -15,40 +15,27 @@ from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from src.core import role_rules as rules
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user, require_config_roles
 from src.core.versioning import parse_if_match
 from src.db.base import get_session
 from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, SubstituteProposal
+from src.models.cards import Card
+from src.services import cards as card_svc
 from src.services import cases as svc
 from src.services import substitutes
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
-# Vai trò đọc từ ApprovalConfig (pack, PACK_PATH) tại thời điểm request, không viết cứng ở đây.
+# Vai trò đọc từ ApprovalConfig (pack, PACK_PATH) tại thời điểm request, không viết cứng ở đây. Luật nằm ở
+# src/core/role_rules.py để card builder (src/services/cards.py) dùng chung: nút trên thẻ không lệch với route.
 # Ai tạo/gửi/sửa/hủy đơn: requester_roles. Người duyệt (approver_role) xin nghỉ NGOÀI hệ thống.
-REQUESTER = require_config_roles(
-    lambda cfg: cfg.requester_roles,
-    denied=lambda cfg: {
-        cfg.approver_role: f"{cfg.role_label(cfg.approver_role)} xin nghỉ ngoài hệ thống, không tạo hay gửi đơn trong hệ thống"
-    },
-)
+REQUESTER = require_config_roles(rules.requester_roles, denied=rules.requester_denied)
 # Ai bố trí người thay, xử lý xin miễn, xếp dạy bù: coordinator_roles (engine kiểm tra thêm: cùng tổ / ủy quyền cho cơ sở)
-COORDINATOR = require_config_roles(lambda cfg: cfg.coordinator_roles)
-
-
-def _not_a_decider(cfg: ApprovalConfig) -> dict[str, str]:
-    """Lý do riêng cho vai trò điều phối không duyệt đơn (vd tổ trưởng), lấy tên hiển thị từ pack."""
-    who = " hoặc ".join(cfg.role_label(r) for r in cfg.deciding_roles)
-    return {
-        r: f"{cfg.role_label(r)} không duyệt đơn; chỉ {who} được duyệt"
-        for r in cfg.coordinator_roles
-        if r not in cfg.deciding_roles
-    }
-
-
+COORDINATOR = require_config_roles(rules.coordinator_roles)
 # Ai duyệt: approver_role, và delegate_role khi cho phép ủy quyền (engine kiểm tra thêm ủy quyền hiệu lực cho cơ sở)
-DECIDER = require_config_roles(lambda cfg: cfg.deciding_roles, denied=_not_a_decider)
+DECIDER = require_config_roles(rules.deciding_roles, denied=rules.decider_denied)
 
 
 class CaseCreate(BaseModel):
@@ -337,6 +324,18 @@ def case_periods(
     """Các tiết của ca (sinh khi duyệt) kèm trạng thái, người thay hiện tại và ngày dạy bù. Ai xem được ca thì xem được.
     Người xin nghỉ không thấy `exemption_reason`; người thay thấy `exemptions_left` ở tiết của mình."""
     return _periods_for(session, svc.get_case(session, user, case_id, config), user, config)
+
+
+@router.get("/{case_id}/cards", response_model=list[Card])
+def case_cards(
+    case_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> list[Card]:
+    """Thẻ của ca như người gọi được thấy (docs/card-schema.md). Nút sinh từ trạng thái ca/tiết + vai trò + ủy quyền hiệu
+    lực; không có việc gì với ca (hoặc không xem được ca) thì 404."""
+    return card_svc.cards_for_case(session, user, case_id, config)
 
 
 @router.get("/{case_id}/substitutes", response_model=list[SubstituteOut])

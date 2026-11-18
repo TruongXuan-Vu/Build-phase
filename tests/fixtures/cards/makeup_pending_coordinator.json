@@ -1,0 +1,179 @@
+{
+  "thread": {
+    "id": "case:case-1",
+    "case_id": "case-1",
+    "delegation_id": null,
+    "title": "Nguyễn Văn An xin nghỉ 23/11 – 24/11",
+    "subtitle": "Chờ dạy bù · Cần xác nhận dạy bù",
+    "group": "need_action",
+    "unread": false,
+    "updated_at": "2026-11-18T02:05:00Z"
+  },
+  "cards": [
+    {
+      "id": "case:case-1/pending_approval",
+      "type": "pending_approval",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Nguyễn Văn An xin nghỉ 23/11 – 24/11",
+      "subtitle": "Nghỉ phép năm · Cơ sở A",
+      "badge": {
+        "label": "Chờ dạy bù",
+        "tone": "warning"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Người xin nghỉ",
+              "value": "Nguyễn Văn An (Giáo viên)"
+            },
+            {
+              "label": "Cơ sở",
+              "value": "Cơ sở A"
+            },
+            {
+              "label": "Loại nghỉ",
+              "value": "Nghỉ phép năm"
+            },
+            {
+              "label": "Thời gian",
+              "value": "23/11/2026 – 24/11/2026 (2 ngày làm việc)"
+            },
+            {
+              "label": "Lý do",
+              "value": "Việc gia đình"
+            }
+          ]
+        }
+      ],
+      "actions": [],
+      "stamp": {
+        "text": "Trần Thị Bình đã duyệt đơn lúc 08:35 18/11. Đơn đã được xử lý, bạn không cần làm gì thêm",
+        "at": "2026-11-18T01:35:00Z",
+        "actor_id": "u-principal"
+      }
+    },
+    {
+      "id": "case:case-1/makeup_pending",
+      "type": "makeup_pending",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Chờ dạy bù: Nguyễn Văn An nghỉ 23/11 – 24/11",
+      "subtitle": "2 tiết cần dạy bù",
+      "badge": {
+        "label": "Chờ dạy bù",
+        "tone": "warning"
+      },
+      "blocks": [
+        {
+          "type": "period_rows",
+          "title": "Các tiết dạy bù",
+          "rows": [
+            {
+              "period_id": "p1",
+              "date": "2026-11-23",
+              "period": 1,
+              "class_name": "7A",
+              "subject": "Toán",
+              "status": {
+                "code": "makeup",
+                "label": "Dạy bù"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": "2026-11-30",
+              "exemption_reason": null,
+              "tag": {
+                "code": "makeup",
+                "label": "Dạy bù"
+              },
+              "editable": false
+            },
+            {
+              "period_id": "p2",
+              "date": "2026-11-23",
+              "period": 2,
+              "class_name": "7A",
+              "subject": "Toán",
+              "status": {
+                "code": "makeup",
+                "label": "Dạy bù"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "makeup",
+                "label": "Dạy bù"
+              },
+              "editable": false
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "confirm_makeup",
+          "label": "Xác nhận đã dạy bù",
+          "kind": "primary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/report-done",
+          "headers": null,
+          "body_template": {
+            "version": 3,
+            "makeup_date": "{{makeup_date}}",
+            "period_ids": "{{period_ids}}"
+          },
+          "inputs": [
+            {
+              "name": "makeup_date",
+              "kind": "date",
+              "label": "Ngày đã dạy bù",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": "2026-11-23"
+            },
+            {
+              "name": "period_ids",
+              "kind": "period_selection",
+              "label": "Chỉ xác nhận các tiết này (bỏ trống = tất cả)",
+              "required": false,
+              "default": null,
+              "options": [
+                {
+                  "value": "p1",
+                  "label": "Tiết 1 ngày 23/11 lớp 7A"
+                },
+                {
+                  "value": "p2",
+                  "label": "Tiết 2 ngày 23/11 lớp 7A"
+                }
+              ],
+              "min": null
+            }
+          ],
+          "confirm": {
+            "title": "Xác nhận đã dạy bù?",
+            "consequence": "Các tiết được ghi là đã dạy bù. Không hoàn tác được.",
+            "irreversible": true
+          },
+          "disabled_reason": null
+        }
+      ],
+      "stamp": {
+        "text": "Bạn đã xếp 2 tiết dạy bù lúc 09:05 18/11",
+        "at": "2026-11-18T02:05:00Z",
+        "actor_id": "u-head"
+      }
+    }
+  ]
+}

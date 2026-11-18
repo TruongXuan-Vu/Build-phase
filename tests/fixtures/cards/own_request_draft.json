@@ -1,0 +1,147 @@
+{
+  "thread": {
+    "id": "case:case-1",
+    "case_id": "case-1",
+    "delegation_id": null,
+    "title": "Đơn xin nghỉ 23/11 – 24/11",
+    "subtitle": "Nháp · Cần gửi duyệt",
+    "group": "need_action",
+    "unread": false,
+    "updated_at": "2026-11-18T01:05:00Z"
+  },
+  "cards": [
+    {
+      "id": "case:case-1/own_request",
+      "type": "own_request",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Đơn xin nghỉ 23/11 – 24/11",
+      "subtitle": "Nghỉ phép năm · 2 ngày làm việc",
+      "badge": {
+        "label": "Nháp",
+        "tone": "neutral"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Cơ sở",
+              "value": "Cơ sở A"
+            },
+            {
+              "label": "Loại nghỉ",
+              "value": "Nghỉ phép năm"
+            },
+            {
+              "label": "Thời gian",
+              "value": "23/11/2026 – 24/11/2026 (2 ngày làm việc)"
+            },
+            {
+              "label": "Lý do",
+              "value": "Việc gia đình"
+            }
+          ]
+        },
+        {
+          "type": "timeline",
+          "title": "Diễn biến",
+          "events": [
+            {
+              "text": "Bạn đã tạo đơn",
+              "at": "2026-11-18T01:05:00Z",
+              "actor_id": "u-teacher"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "submit",
+          "label": "Gửi duyệt",
+          "kind": "primary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/submit",
+          "headers": null,
+          "body_template": {
+            "version": 3
+          },
+          "inputs": [],
+          "confirm": null,
+          "disabled_reason": null
+        },
+        {
+          "id": "edit",
+          "label": "Sửa đơn",
+          "kind": "secondary",
+          "method": "PATCH",
+          "path": "/api/v1/cases/case-1",
+          "headers": null,
+          "body_template": {
+            "version": 3,
+            "date_from": "{{date_from}}",
+            "date_to": "{{date_to}}",
+            "reason": "{{reason}}"
+          },
+          "inputs": [
+            {
+              "name": "date_from",
+              "kind": "date",
+              "label": "Từ ngày",
+              "required": true,
+              "default": "2026-11-23",
+              "options": null,
+              "min": null
+            },
+            {
+              "name": "date_to",
+              "kind": "date",
+              "label": "Đến ngày",
+              "required": true,
+              "default": "2026-11-24",
+              "options": null,
+              "min": null
+            },
+            {
+              "name": "reason",
+              "kind": "note",
+              "label": "Lý do",
+              "required": true,
+              "default": "Việc gia đình",
+              "options": null,
+              "min": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        },
+        {
+          "id": "cancel",
+          "label": "Hủy đơn",
+          "kind": "danger",
+          "method": "DELETE",
+          "path": "/api/v1/cases/case-1",
+          "headers": {
+            "If-Match": "3"
+          },
+          "body_template": null,
+          "inputs": [],
+          "confirm": {
+            "title": "Hủy đơn xin nghỉ?",
+            "consequence": "Đơn chuyển sang Đã hủy và không mở lại được.",
+            "irreversible": true
+          },
+          "disabled_reason": null
+        }
+      ],
+      "stamp": {
+        "text": "Bạn đã tạo đơn lúc 08:05 18/11",
+        "at": "2026-11-18T01:05:00Z",
+        "actor_id": "u-teacher"
+      }
+    }
+  ]
+}

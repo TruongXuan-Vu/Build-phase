@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.core import clock
+from src.core import role_rules as rules
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, require_config_roles
 from src.db.base import get_session
@@ -22,8 +23,8 @@ from src.services import delegations as svc
 router = APIRouter(prefix="/delegations", tags=["delegations"])
 
 # Vai trò đọc từ pack (PACK_PATH) tại thời điểm request: tạo/thu hồi = approver_role; xem = approver_role + delegate_role
-APPROVER = require_config_roles(lambda cfg: (cfg.approver_role,))
-APPROVER_OR_DELEGATE = require_config_roles(lambda cfg: cfg.deciding_roles)
+APPROVER = require_config_roles(rules.approver_roles)
+APPROVER_OR_DELEGATE = require_config_roles(rules.deciding_roles)
 
 
 class DelegationCreate(BaseModel):
