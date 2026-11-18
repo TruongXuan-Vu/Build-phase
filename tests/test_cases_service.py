@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import create_engine, func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.core import clock
@@ -13,6 +14,7 @@ from src.core.workdays import working_days
 from src.db.base import Base
 from src.db.models import ApprovalStep, AuditLog, Campus, Case, Delegation, User
 from src.services import cases as svc
+from src.services import substitutes
 from src.services.cases import _cas_update
 
 
@@ -176,11 +178,13 @@ def test_full_flow_one_audit_row_per_version_and_approval_step(session):
     c = draft(session)
     svc.submit(session, TEACHER, c.id, 1)
     svc.decide(session, PRINCIPAL, c.id, action="approve", version=2, note="OK")
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    svc.report_done(session, TEACHER2, c.id, version=4)
     session.commit()
-    assert (c.state, c.version) == ("awaiting_substitute", 3)
+    assert (c.state, c.version) == ("completed", 5)
     rows = svc.audit_trail(session, PRINCIPAL, c.id)
-    assert [r.action for r in rows] == ["case.create", "case.submit", "case.approve"]
-    assert [r.tool_result["version"] for r in rows] == [1, 2, 3] and len(rows) == c.version
+    assert [r.action for r in rows] == ["case.create", "case.submit", "case.approve", "case.assign", "case.report_done"]
+    assert [r.tool_result["version"] for r in rows] == [1, 2, 3, 4, 5] and len(rows) == c.version
     assert all(r.actor_id for r in rows)
     [step] = svc.list_steps(session, c)
     assert (step.level, step.approver_id, step.decision, step.note) == (1, "u-principal", "approve", "OK")
@@ -377,3 +381,138 @@ def test_list_filters_by_state_and_dates(session):
 
 
 # ---------- bố trí, xin miễn, dạy bù ở tầng service ----------
+
+
+def test_assign_exemption_resolution_and_audit_details(session):
+    c = awaiting_substitute(session)
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    svc.request_exemption(session, TEACHER2, c.id, reason="Họp phụ huynh", version=4)
+    svc.resolve_exemption(
+        session, PRINCIPAL, c.id, option="replace", teacher_id="u-teacher-van", version=5, note="Đổi người"
+    )
+    session.commit()
+    assert (c.state, c.version) == ("substitute_assigned", 6)
+    proposals = svc.list_substitutes(session, PRINCIPAL, c.id)
+    assert [(p.teacher_id, p.status, p.exemption_reason) for p in proposals] == [
+        ("u-teacher2", "released", "Họp phụ huynh"),
+        ("u-teacher-van", "assigned", None),
+    ]
+    rows = svc.audit_trail(session, PRINCIPAL, c.id)
+    assert [r.action for r in rows][-3:] == ["case.assign", "case.request_exemption", "case.resolve_exemption"]
+    resolve = rows[-1].tool_result
+    assert (resolve["option"], resolve["teacher_id"], resolve["note"]) == ("replace", "u-teacher-van", "Đổi người")
+    assert rows[-2].tool_result["reason"] == "Họp phụ huynh"
+
+
+def test_replace_must_pick_a_different_valid_teacher(session):
+    c = awaiting_substitute(session)
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    svc.request_exemption(session, TEACHER2, c.id, reason="x", version=4)
+    before = counts(session, c)
+    for bad in ("u-teacher2", "u-principal", "u-teacher", "u-nobody"):
+        with pytest.raises(ValidationFailed) as e:
+            svc.resolve_exemption(session, HEAD, c.id, option="replace", teacher_id=bad, version=5)
+        assert e.value.fields == ["teacher_id"]
+    with pytest.raises(ValidationFailed):
+        svc.resolve_exemption(session, HEAD, c.id, option="replace", version=5)
+    assert counts(session, c) == before and c.state == "exemption_requested"
+
+
+def test_makeup_audit_has_the_makeup_date(session):
+    c = awaiting_substitute(session)
+    svc.schedule_makeup(session, HEAD, c.id, version=3, note="Dạy bù", makeup_date=date(2026, 12, 5))
+    last = svc.audit_trail(session, HEAD, c.id)[-1]
+    assert (c.state, last.action, last.tool_result["makeup_date"]) == (
+        "makeup_pending",
+        "case.schedule_makeup",
+        "2026-12-05",
+    )
+    svc.report_done(session, HEAD, c.id, version=4)
+    assert c.state == "completed"
+
+
+# ---------- rank của bản ghi bố trí: ràng buộc duy nhất (case_id, rank) ----------
+
+
+def _assigned(session):
+    c = awaiting_substitute(session)
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    session.commit()
+    return c
+
+
+def test_replace_releases_the_old_proposal_and_leaves_exactly_one_active(session):
+    c = awaiting_substitute(session)
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    svc.request_exemption(session, TEACHER2, c.id, reason="Họp phụ huynh", version=4)
+    old = substitutes.active_proposal(session, c)
+    svc.resolve_exemption(session, PRINCIPAL, c.id, option="replace", teacher_id="u-teacher-van", version=5)
+    session.commit()
+
+    proposals = svc.list_substitutes(session, PRINCIPAL, c.id)
+    assert [(p.rank, p.teacher_id, p.status) for p in proposals] == [
+        (1, "u-teacher2", "released"),
+        (2, "u-teacher-van", "assigned"),
+    ]
+    assert [p.id for p in proposals if p.status in substitutes.ACTIVE_STATUSES] == [
+        proposals[1].id
+    ]  # đúng một bản ghi hiệu lực
+    assert substitutes.active_proposal(session, c).id == proposals[1].id
+    resolve = svc.audit_trail(session, PRINCIPAL, c.id)[-1].tool_result
+    assert (resolve["released"], resolve["proposal_id"], resolve["rank"]) == ([old.id], proposals[1].id, 2)
+
+
+def test_database_rejects_two_proposals_with_the_same_rank_in_one_case(session):
+    c = _assigned(session)  # rank 1
+    session.add(
+        substitutes.SubstituteProposal(
+            id="dup", tenant_id="t1", case_id=c.id, teacher_id="u-teacher-van", rank=1, status="assigned", violations=[]
+        )
+    )
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+
+def test_rank_race_retries_with_a_fresh_rank_and_keeps_the_rest_of_the_transaction(session, monkeypatch):
+    """Hai người cùng tính ra rank 1: bản chèn thứ hai bị ràng buộc chặn, thử lại với rank mới và KHÔNG mất thay đổi khác."""
+    c = _assigned(session)  # đã có rank 1 (đang hiệu lực)
+    real, calls = substitutes._next_rank, []
+
+    def stale_first(s, case):
+        calls.append(1)
+        return 1 if len(calls) == 1 else real(s, case)  # lần đầu: giá trị cũ do người kia vừa chiếm
+
+    monkeypatch.setattr(substitutes, "_next_rank", stale_first)
+    session.execute(text("UPDATE cases SET reason = 'thay đổi cùng giao dịch' WHERE id = :id"), {"id": c.id})
+    proposal, released = substitutes.create_proposal(session, c, teacher_id="u-teacher-van")
+    session.commit()
+
+    assert (proposal.rank, len(calls)) == (2, 2)
+    assert len(released) == 1  # bản ghi hiệu lực cũ vẫn được thả
+    assert session.scalar(text("SELECT reason FROM cases WHERE id = :id"), {"id": c.id}) == "thay đổi cùng giao dịch"
+    assert [p.rank for p in svc.list_substitutes(session, PRINCIPAL, c.id)] == [1, 2]
+
+
+def test_rank_race_that_never_resolves_gives_409(session, monkeypatch):
+    c = _assigned(session)
+    monkeypatch.setattr(substitutes, "_next_rank", lambda s, case: 1)  # luôn tính ra rank đã bị chiếm
+    with pytest.raises(VersionConflict):
+        substitutes.create_proposal(session, c, teacher_id="u-teacher-van")
+    assert substitutes.MAX_RANK_ATTEMPTS == 3
+    session.rollback()
+
+
+def test_explicit_rank_already_used_is_a_validation_error(session):
+    c = _assigned(session)
+    with pytest.raises(ValidationFailed) as e:
+        substitutes.create_proposal(session, c, teacher_id="u-teacher-van", rank=1)
+    assert e.value.fields == ["rank"]
+    assert [p.rank for p in svc.list_substitutes(session, PRINCIPAL, c.id)] == [1]
+
+
+def test_other_integrity_errors_are_not_mistaken_for_a_rank_clash(session):
+    c = _assigned(session)
+    with pytest.raises(IntegrityError):  # thiếu teacher_id (NOT NULL), không phải trùng rank
+        substitutes.create_proposal(session, c, teacher_id=None)
+    session.rollback()

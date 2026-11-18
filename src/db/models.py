@@ -1,10 +1,22 @@
-"""Model DB: Campus, User, Delegation, Case, ApprovalStep, AuditLog (docs/ontology.md). SubstituteProposal thêm ở nhánh sau."""
+"""Model DB: Campus, User, Delegation, Case, ApprovalStep, SubstituteProposal, AuditLog (docs/ontology.md)."""
 
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, event
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    event,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.db.base import Base
@@ -103,6 +115,32 @@ class ApprovalStep(Base):
     decision: Mapped[str] = mapped_column(String(32))  # approve | reject | request_changes
     note: Mapped[str | None] = mapped_column(Text)
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class SubstituteProposal(Base):
+    """Một lần bố trí người dạy thay cho một ca (ontology §1).
+
+    `teacher_id` là id của User được bố trí. `rank` là thứ tự bố trí trong ca; `reason` và `violations`
+    dành cho thuật toán xếp hạng (chưa có), người bố trí chốt tay thì để trống.
+    `status` (Quy trình v2, người thay không được từ chối tùy ý):
+    assigned -> done (báo hoàn thành) | exemption_requested (xin miễn/đổi, kèm `exemption_reason`);
+    exemption_requested -> assigned (giữ phân công) | released (được miễn: đổi người hoặc dạy bù).
+    """
+
+    __tablename__ = "substitute_proposals"
+    # Mỗi ca chỉ có một bản ghi cho mỗi `rank`: chặn hai người ghi đồng thời cùng tính ra một rank (max + 1)
+    __table_args__ = (UniqueConstraint("case_id", "rank", name="uq_substitute_proposals_case_rank"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    case_id: Mapped[str] = mapped_column(String(64), ForeignKey("cases.id"), index=True)
+    teacher_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), index=True)
+    rank: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str | None] = mapped_column(Text)
+    violations: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(24), default="assigned")
+    exemption_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class AuditLog(Base):

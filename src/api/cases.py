@@ -1,7 +1,7 @@
 """Endpoint ca nghỉ theo docs/api-contract.md (Quy trình v2).
 
 Vai trò khai báo ngay trên từng route bằng `require_roles(...)`; engine (src/core/fsm.py) kiểm tra thêm quyền
-chi tiết theo trạng thái (đúng người duyệt, ủy quyền còn hiệu lực cho cơ sở).
+chi tiết theo trạng thái (đúng người duyệt, ủy quyền còn hiệu lực cho cơ sở, cùng tổ, đúng người thay).
 `tenant_id` luôn lấy từ token, client không gửi. Mỗi thao tác ghi commit MỘT lần ở cuối;
 lỗi giữa chừng thì rollback cả ca lẫn audit.
 """
@@ -19,14 +19,17 @@ from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user, require_roles
 from src.core.versioning import parse_if_match
 from src.db.base import get_session
-from src.db.models import ApprovalStep, AuditLog, Case
+from src.db.models import ApprovalStep, AuditLog, Case, SubstituteProposal
 from src.services import cases as svc
+from src.services import substitutes
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
 # Ai tạo/gửi/sửa/hủy đơn: giáo viên, tổ trưởng, BGH. Hiệu trưởng xin nghỉ NGOÀI hệ thống.
 REQUESTERS = ("teacher", "dept_head", "bgh")
 NO_PRINCIPAL_REQUESTS = {"principal": "Hiệu trưởng xin nghỉ ngoài hệ thống, không tạo hay gửi đơn trong hệ thống"}
+# Ai bố trí người thay, xử lý xin miễn, xếp dạy bù (engine kiểm tra thêm: cùng tổ / ủy quyền cho cơ sở)
+COORDINATORS = ("dept_head", "principal", "bgh")
 
 
 class CaseCreate(BaseModel):
@@ -56,6 +59,41 @@ class DecisionBody(BaseModel):
     version: int = Field(ge=1)
 
 
+class AssignBody(BaseModel):
+    teacher_id: str = Field(min_length=1, max_length=64)
+    version: int = Field(ge=1)
+
+
+class ExemptionBody(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)
+    version: int = Field(ge=1)
+
+
+class ResolveExemptionBody(BaseModel):
+    option: str  # keep | replace | makeup (kiểm tra ở service)
+    teacher_id: str | None = Field(default=None, max_length=64)  # bắt buộc khi option = replace
+    note: str | None = Field(default=None, max_length=2000)
+    version: int = Field(ge=1)
+
+
+class MakeupBody(BaseModel):
+    note: str | None = Field(default=None, max_length=2000)
+    makeup_date: date | None = None
+    version: int = Field(ge=1)
+
+
+class SubstituteOut(BaseModel):
+    id: str
+    case_id: str
+    teacher_id: str
+    rank: int
+    reason: str | None
+    violations: list[Any]
+    status: str  # assigned | exemption_requested | done | released
+    exemption_reason: str | None
+    created_at: datetime
+
+
 class StepOut(BaseModel):
     level: int
     approver_id: str
@@ -82,6 +120,7 @@ class CaseOut(BaseModel):
 
 class CaseDetail(CaseOut):
     approval_steps: list[StepOut]
+    substitutes: list[SubstituteOut] = []
     # Chưa có: impact (tính hệ quả TKB/kiểm tra) và citations (RAG); trả null / rỗng để khớp hình dạng contract
     impact: dict[str, Any] | None = None
     citations: list[Any] = []
@@ -118,10 +157,25 @@ def _step(s: ApprovalStep) -> StepOut:
     return StepOut(level=s.level, approver_id=s.approver_id, decision=s.decision, note=s.note, decided_at=s.decided_at)
 
 
+def _substitute(p: SubstituteProposal) -> SubstituteOut:
+    return SubstituteOut(
+        id=p.id,
+        case_id=p.case_id,
+        teacher_id=p.teacher_id,
+        rank=p.rank,
+        reason=p.reason,
+        violations=p.violations or [],
+        status=p.status,
+        exemption_reason=p.exemption_reason,
+        created_at=p.created_at,
+    )
+
+
 def _detail(session: Session, case: Case) -> CaseDetail:
     return CaseDetail(
         **_out(case).model_dump(),
         approval_steps=[_step(s) for s in svc.list_steps(session, case)],
+        substitutes=[_substitute(p) for p in substitutes.list_proposals(session, case)],
     )
 
 
@@ -165,6 +219,17 @@ def case_audit(
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[AuditOut]:
     return [_audit(a) for a in svc.audit_trail(session, user, case_id, config)]
+
+
+@router.get("/{case_id}/substitutes", response_model=list[SubstituteOut])
+def list_substitutes(
+    case_id: str,
+    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> list[SubstituteOut]:
+    """Các lần bố trí người thay của ca. Chưa có xếp hạng (xem src/services/substitutes.py)."""
+    return [_substitute(p) for p in svc.list_substitutes(session, user, case_id, config)]
 
 
 # ---------- người tạo đơn ----------
@@ -244,3 +309,90 @@ def decide_case(
     case = svc.decide(session, user, case_id, action=body.action, version=body.version, note=body.note, config=config)
     session.commit()
     return _out(case)
+
+
+# ---------- sau duyệt: bố trí, báo hoàn thành, xin miễn, dạy bù ----------
+
+
+@router.post("/{case_id}/assignment", response_model=CaseDetail)
+def assign_substitute(
+    case_id: str,
+    body: AssignBody,
+    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> CaseDetail:
+    """Bố trí người dạy thay: tổ trưởng cùng tổ, hiệu trưởng, hoặc BGH được ủy quyền cho cơ sở. Ca sang substitute_assigned."""
+    case = svc.assign_substitute(
+        session, user, case_id, teacher_id=body.teacher_id, version=body.version, config=config
+    )
+    session.commit()
+    return _detail(session, case)
+
+
+@router.post("/{case_id}/report-done", response_model=CaseDetail)
+def report_done(
+    case_id: str,
+    body: VersionBody,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> CaseDetail:
+    """Người thay báo hoàn thành (substitute_assigned), hoặc người điều phối xác nhận đã dạy bù (makeup_pending).
+    Ai được làm tùy trạng thái nên do engine kiểm tra, không khai báo ở route."""
+    case = svc.report_done(session, user, case_id, version=body.version, config=config)
+    session.commit()
+    return _detail(session, case)
+
+
+@router.post("/{case_id}/exemption", response_model=CaseDetail)
+def request_exemption(
+    case_id: str,
+    body: ExemptionBody,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> CaseDetail:
+    """Người được bố trí gửi lý do chính đáng để xin miễn/đổi. Người thay không được từ chối tùy ý."""
+    case = svc.request_exemption(session, user, case_id, reason=body.reason, version=body.version, config=config)
+    session.commit()
+    return _detail(session, case)
+
+
+@router.post("/{case_id}/exemption/resolve", response_model=CaseDetail)
+def resolve_exemption(
+    case_id: str,
+    body: ResolveExemptionBody,
+    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> CaseDetail:
+    """Xử lý xin miễn: option keep (giữ phân công), replace (kèm teacher_id khác) hoặc makeup (xếp dạy bù)."""
+    case = svc.resolve_exemption(
+        session,
+        user,
+        case_id,
+        option=body.option,
+        version=body.version,
+        teacher_id=body.teacher_id,
+        note=body.note,
+        config=config,
+    )
+    session.commit()
+    return _detail(session, case)
+
+
+@router.post("/{case_id}/makeup", response_model=CaseDetail)
+def schedule_makeup(
+    case_id: str,
+    body: MakeupBody,
+    user: CurrentUser = Depends(require_roles(*COORDINATORS)),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> CaseDetail:
+    """Không tìm được người thay: chuyển ca sang makeup_pending (chờ dạy bù)."""
+    case = svc.schedule_makeup(
+        session, user, case_id, version=body.version, note=body.note, makeup_date=body.makeup_date, config=config
+    )
+    session.commit()
+    return _detail(session, case)

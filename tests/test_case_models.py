@@ -59,6 +59,28 @@ def test_tenant_id_and_foreign_keys_are_indexed(engine):
     assert fks == {("requester_id", "users"), ("campus_id", "campuses")}
 
 
+def test_substitute_proposal_defaults_and_indexes(engine):
+    from src.db.models import SubstituteProposal
+
+    with Session(engine) as s:
+        s.add_all(
+            [
+                User(id="u1", tenant_id="t1", email="a@x.vn", name="A", role="teacher", password_hash="h"),
+                User(id="u2", tenant_id="t1", email="b@x.vn", name="B", role="teacher", password_hash="h"),
+            ]
+        )
+        s.add(_case())
+        s.flush()
+        s.add(SubstituteProposal(id="p1", tenant_id="t1", case_id="c1", teacher_id="u2", rank=1))
+        s.commit()
+        p = s.get(SubstituteProposal, "p1")
+        assert (p.status, p.violations, p.reason, p.exemption_reason) == ("assigned", [], None, None)
+        assert p.created_at is not None
+    insp = inspect(engine)
+    cols = {tuple(i["column_names"]) for i in insp.get_indexes("substitute_proposals")}
+    assert {("tenant_id",), ("case_id",), ("teacher_id",)} <= cols
+
+
 def test_campus_delegation_and_campus_columns(engine):
     from datetime import date
 

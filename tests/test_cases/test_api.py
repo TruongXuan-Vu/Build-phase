@@ -69,7 +69,7 @@ async def test_get_detail_shape_and_hidden_from_others(client, auth, new_case):
     r = await client.get(f"{API}/{c['id']}", headers=auth("u-teacher"))
     assert r.status_code == 200
     d = r.json()
-    assert (d["approval_steps"], d["impact"], d["citations"]) == ([], None, [])
+    assert (d["approval_steps"], d["substitutes"], d["impact"], d["citations"]) == ([], [], None, [])
     assert (await client.get(f"{API}/{c['id']}", headers=auth("u-principal"))).status_code == 200
     for uid in ("u-teacher2", "u-teacher-van", "u-head-van", "u-bgh-a", "u-teacher-t2", "u-principal-t2"):
         r = await client.get(f"{API}/{c['id']}", headers=auth(uid))
@@ -224,6 +224,12 @@ async def test_routes_in_openapi_v2_no_substitute_response(client):
         "/api/v1/cases/{case_id}",
         "/api/v1/cases/{case_id}/submit",
         "/api/v1/cases/{case_id}/decision",
+        "/api/v1/cases/{case_id}/assignment",
+        "/api/v1/cases/{case_id}/report-done",
+        "/api/v1/cases/{case_id}/exemption",
+        "/api/v1/cases/{case_id}/exemption/resolve",
+        "/api/v1/cases/{case_id}/makeup",
+        "/api/v1/cases/{case_id}/substitutes",
         "/api/v1/cases/{case_id}/audit",
         "/api/v1/delegations",
         "/api/v1/delegations/{delegation_id}",
