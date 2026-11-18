@@ -12,10 +12,10 @@ Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy th
 ## Thành viên
 | Họ tên | Vai trò | GitHub |
 |---|---|---|
-| Vũ Văn Trường | Team Lead, M1: lõi backend (duyệt một bước theo cơ sở + ủy quyền BGH, bố trí/xin miễn/dạy bù, audit, RBAC), nền frontend (API client, đăng nhập, phân quyền trang, mock) | Sz3RO |
-| Vũ Xuân Trường | M2: AI layer (intake, Policy RAG, citation verifier, eval), màn chat tạo đơn (S1), màn đang xử lý và lỗi (S4, S5) | |
-| Lê Huy Anh | M3: Pack Trường (S-01..S-04, S-06, S-08 mức P1), màn điều phối dạy thay (S2), trạng thái rỗng (S6), màn người thay báo hoàn thành/xin miễn (S7), màn ủy quyền duyệt (S8) | |
-| Nguyễn Tấn Dũng | M4: Compute tools, dữ liệu eval, màn duyệt HITL (S3), khung giao diện chung và thông báo in-app, deploy/CI | |
+| Vũ Văn Trường | Team Lead, M1: lõi backend (duyệt một bước theo cơ sở + ủy quyền BGH, bố trí/xin miễn/dạy bù theo tiết, audit, RBAC), API cho khung Trợ lý (danh sách luồng + schema thẻ, nhật ký toàn trường, người dùng/cơ sở), nền frontend (API client, đăng nhập, phân quyền trang, mock), màn đăng nhập/403 và khung Nhật ký | Sz3RO |
+| Vũ Xuân Trường | M2: AI layer (intake, Policy RAG, citation verifier, eval), khung Trợ lý dùng chung (sidebar luồng, ô nhắn, trạng thái chạy/LLM lỗi/rỗng) và luồng tạo đơn (S1) | |
+| Lê Huy Anh | M3: Pack Trường (S-01..S-04, S-06, S-08 mức P1), thẻ điều phối theo tiết (phương án trọn ca, lập lại phương án), thẻ người thay (điện thoại), thẻ ủy quyền | |
+| Nguyễn Tấn Dũng | M4: Compute tools, dữ liệu eval, bộ hiển thị thẻ và thanh hành động HITL dùng chung, thẻ "Đơn chờ duyệt", panel xem đối tượng, màn Nhật ký, deploy/CI | |
 
 Phân công chi tiết: [docs/phan-cong.md](docs/phan-cong.md)
 
@@ -60,7 +60,7 @@ python eval/run_eval.py
 ## Tài liệu
 - Brief (1 trang): [docs/brief.md](docs/brief.md)
 - PRD: [docs/prd.md](docs/prd.md)
-- Wireframe / UI Flow: [docs/ui-flow.md](docs/ui-flow.md)
+- Wireframe / UI Flow (khung "Trợ lý": luồng, thẻ, panel): [docs/ui-flow.md](docs/ui-flow.md)
 - Kiến trúc: [docs/architecture_diagram.md](docs/architecture_diagram.md)
 - Ontology: [docs/ontology.md](docs/ontology.md)
 - API contract: [docs/api-contract.md](docs/api-contract.md)
