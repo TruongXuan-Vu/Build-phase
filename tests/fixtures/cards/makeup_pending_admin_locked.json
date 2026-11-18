@@ -94,7 +94,8 @@
                 "code": "makeup",
                 "label": "Dạy bù"
               },
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             }
           ]
         }
@@ -125,8 +126,8 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ xác nhận các tiết này (bỏ trống = tất cả)",
-              "required": false,
+              "label": "Xác nhận đã dạy bù các tiết này",
+              "required": true,
               "default": null,
               "options": [
                 {

@@ -62,6 +62,8 @@ export interface PeriodRow {
   tag: StatusRef | null
   /** Người xem đổi được người cho dòng này (sửa mục tương ứng trong body_template.assignments). */
   editable: boolean
+  /** Chỉ ở thẻ assigned_to_me: lý do tiết này chưa báo xong được (vd chưa tới ngày dạy); null = báo được hoặc không áp dụng. */
+  done_disabled_reason: string | null
 }
 
 export interface FactsBlock {
@@ -136,7 +138,7 @@ export interface ActionInput {
   label: string
   required: boolean
   default: unknown
-  /** period_selection: các tiết chọn được. */
+  /** period_selection: chỉ các tiết engine cho phép (nút khóa thì liệt kê mọi tiết để xem). `default` là mảng period_id tường minh; luôn gửi, không để trống. */
   options: ActionOption[] | null
   /** date: ngày sớm nhất chọn được (YYYY-MM-DD). */
   min: string | null

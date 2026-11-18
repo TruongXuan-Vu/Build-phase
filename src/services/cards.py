@@ -11,6 +11,8 @@ Phần nạp dữ liệu: `load_case_input`, `cards_for_case`, `list_threads`, `
 
 from __future__ import annotations
 
+import re
+from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -84,7 +86,8 @@ POST_APPROVAL_STATES = pf.POST_APPROVAL_STATES | {COMPLETED}
 DONE_THREAD_DAYS = 14  # luồng đã đóng chỉ hiện ở sidebar trong ngần ấy ngày sau lần thay đổi cuối
 DELEGATION_EXPIRING_DAYS = 3  # ủy quyền còn ngần ấy ngày hoặc ít hơn thì mở luồng đề xuất gia hạn
 DELEGATION_DONE_DAYS = 7
-MAX_THREADS = 200
+MAX_THREADS = 200  # số luồng tối đa trả về
+MAX_LOADED_CASES = 2000  # số ca tối đa nạp để dựng luồng (mới nhất trước)
 
 
 # ---------- dữ liệu vào của builder (thuần) ----------
@@ -151,12 +154,20 @@ def _name(inp: CaseCardInput | DelegationCardInput, user_id: str | None) -> str:
     return person.name if person else "một người dùng"
 
 
+_ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+
+
+def vi_dates(text: str) -> str:
+    """Đổi ngày YYYY-MM-DD trong thông điệp của engine thành dd/mm/yyyy cho người Việt đọc."""
+    return _ISO_DATE.sub(lambda m: f"{m.group(3)}/{m.group(2)}/{m.group(1)}", text)
+
+
 def _try(fn: Callable[[], object]) -> str | None:
-    """Chạy một kiểm tra của engine; trả thông điệp lỗi nếu engine từ chối, None nếu cho qua."""
+    """Chạy một kiểm tra của engine; trả thông điệp lỗi (ngày dd/mm/yyyy) nếu engine từ chối, None nếu cho qua."""
     try:
         fn()
     except (Forbidden, InvalidTransition) as exc:
-        return exc.message
+        return vi_dates(exc.message)
     return None
 
 
@@ -249,8 +260,24 @@ def _period_text(p: CasePeriod) -> str:
     return f"Tiết {p.period} ngày {fmt_day_month(p.date)}{cls}"
 
 
-def _selection_input(rows: list[tuple[CasePeriod, SubstituteProposal | None]], label: str) -> ActionInput:
-    return ActionInput(name="period_ids", kind="period_selection", label=label, required=False, options=_period_options(rows))
+def _selection_input(
+    ok: list[tuple[CasePeriod, SubstituteProposal | None]],
+    label: str,
+    all_rows: list[tuple[CasePeriod, SubstituteProposal | None]] | None = None,
+) -> ActionInput:
+    """Chọn tiết cho nút: `options` và `default` chỉ gồm các tiết engine CHO PHÉP làm hành động này (`ok`), và luôn gửi
+    `period_ids` tường minh (bắt buộc), KHÔNG để trống: endpoint hiểu "trống" là mọi tiết hợp lệ của người gọi, nên người
+    vừa điều phối vừa dạy thay có thể bị tính nhầm sang tiết dạy bù (hoặc ngược lại). Nút khóa (không tiết nào qua) thì
+    liệt kê mọi tiết để xem, không có mặc định."""
+    rows = ok or all_rows or []
+    return ActionInput(
+        name="period_ids",
+        kind="period_selection",
+        label=label,
+        required=True,
+        default=[p.id for p, _ in ok] or None,
+        options=_period_options(rows),
+    )
 
 
 # ---------- dấu "ai làm gì lúc nào" và dòng thời gian ----------
@@ -368,7 +395,7 @@ def _case_title(inp: CaseCardInput, *, mine: bool) -> str:
     return f"Đơn xin nghỉ {span}" if mine else f"{_name(inp, c.requester_id)} xin nghỉ {span}"
 
 
-def _period_row(inp: CaseCardInput, p: CasePeriod, prop: SubstituteProposal | None, *, editable: bool, show_reason: bool) -> PeriodRow:
+def _period_row(inp: CaseCardInput, p: CasePeriod, prop: SubstituteProposal | None, *, editable: bool, show_reason: bool, done_error: str | None = None) -> PeriodRow:
     holder = _holder(prop) or (prop.teacher_id if prop is not None and prop.status == substitutes.DONE else None)
     suggestion = inp.extras.suggestions.get(p.id)
     tag: StatusRef | None = None
@@ -389,6 +416,7 @@ def _period_row(inp: CaseCardInput, p: CasePeriod, prop: SubstituteProposal | No
         exemption_reason=prop.exemption_reason if show_reason and prop and p.status == pf.EXEMPTION_REQUESTED_PERIOD else None,
         tag=tag,
         editable=editable,
+        done_disabled_reason=done_error,
     )
 
 
@@ -626,13 +654,23 @@ def _period_plan(inp: CaseCardInput) -> Card:
     actions: list[CardAction] = []
     can_assign = False
     if open_rows:
-        ok, engine_err = _period_action_state(inp, open_rows, Action.ASSIGN)
+        _, engine_err = _period_action_state(inp, open_rows, Action.ASSIGN)
         assign_err = role_err or engine_err
         can_assign = assign_err is None
         _, makeup_engine_err = _period_action_state(inp, open_rows, Action.SCHEDULE_MAKEUP)
         makeup_err = role_err or makeup_engine_err
         planned = _plan_assignments(inp, open_rows)
-        plan_err = assign_err or (None if planned else "Chưa có đề xuất cho tiết nào; hãy chọn người thay")
+        # Mục có người thay chạy ASSIGN, mục dạy bù chạy SCHEDULE_MAKEUP: kiểm đúng loại có trong phương án
+        by_id = {p.id: (p, prop) for p, prop in open_rows}
+        with_teacher = [by_id[a["period_id"]] for a in planned if "teacher_id" in a]
+        as_makeup = [by_id[a["period_id"]] for a in planned if "teacher_id" not in a]
+        plan_err = role_err
+        if plan_err is None and with_teacher:
+            plan_err = _period_action_state(inp, with_teacher, Action.ASSIGN)[1]
+        if plan_err is None and as_makeup:
+            plan_err = _period_action_state(inp, as_makeup, Action.SCHEDULE_MAKEUP)[1]
+        if plan_err is None and not planned:
+            plan_err = "Chưa có đề xuất cho tiết nào; hãy chọn người thay"
         actions = [
             _action(
                 inp,
@@ -677,7 +715,6 @@ def _period_plan(inp: CaseCardInput) -> Card:
                 disabled_reason=makeup_err,
             ),
         ]
-        _ = ok
     rows = [
         _period_row(inp, p, prop, editable=can_assign and p.status == pf.OPEN, show_reason=True) for p, prop in inp.periods
     ]
@@ -709,11 +746,15 @@ def _replan(inp: CaseCardInput) -> Card:
     role_err = _route_denial(inp, rules.coordinator_roles(inp.cfg))
     pending = [(p, prop) for p, prop in inp.periods if p.status == pf.EXEMPTION_REQUESTED_PERIOD]
 
-    def state(option: str) -> str | None:
-        _, err = _period_action_state(inp, pending, Action.RESOLVE_EXEMPTION, option)
-        return role_err or err
+    def check(option: str):
+        ok, err = _period_action_state(inp, pending, Action.RESOLVE_EXEMPTION, option)
+        return ([] if role_err else ok), (role_err or err)
 
-    selection = _selection_input(pending, "Chỉ xử lý các tiết này (bỏ trống = tất cả)")
+    def state(option: str) -> str | None:
+        return check(option)[1]
+
+    def selection(option: str) -> ActionInput:
+        return _selection_input(check(option)[0], "Xử lý các tiết này", pending)
     suggestion_teacher = next((s.teacher for p, _ in pending if (s := inp.extras.suggestions.get(p.id)) and s.teacher), None)
     actions = [
         _action(
@@ -731,7 +772,7 @@ def _replan(inp: CaseCardInput) -> Card:
                     required=True,
                     default=suggestion_teacher.id if suggestion_teacher else None,
                 ),
-                selection,
+                selection("replace"),
             ],
             confirm=ActionConfirm(
                 title="Đổi người dạy thay?",
@@ -747,7 +788,7 @@ def _replan(inp: CaseCardInput) -> Card:
             "secondary",
             path=path,
             body={"option": "keep", "period_ids": "{{period_ids}}", "version": c.version},
-            inputs=[selection],
+            inputs=[selection("keep")],
             confirm=ActionConfirm(
                 title="Giữ nguyên người thay?",
                 consequence="Người thay vẫn dạy các tiết này và đã dùng một lượt xin miễn.",
@@ -764,7 +805,7 @@ def _replan(inp: CaseCardInput) -> Card:
             body={"option": "makeup", "makeup_date": "{{makeup_date}}", "period_ids": "{{period_ids}}", "version": c.version},
             inputs=[
                 ActionInput(name="makeup_date", kind="date", label="Ngày dạy bù (nếu đã chọn)", required=False, min=c.date_from),
-                selection,
+                selection("makeup"),
             ],
             confirm=ActionConfirm(
                 title="Chuyển sang dạy bù?",
@@ -816,7 +857,7 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
                 "primary",
                 path=f"/cases/{c.id}/report-done",
                 body={"version": c.version, "period_ids": "{{period_ids}}"},
-                inputs=[_selection_input(assigned, "Chỉ báo các tiết này (bỏ trống = mọi tiết đã tới ngày)")],
+                inputs=[_selection_input(ok, "Báo xong các tiết này (chỉ tiết đã tới ngày dạy)", assigned)],
                 confirm=ActionConfirm(
                     title="Báo đã dạy xong?",
                     consequence="Các tiết được ghi là đã dạy. Không hoàn tác được.",
@@ -826,7 +867,7 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
             )
         )
         if inp.exemptions_left is None or inp.exemptions_left > 0:  # hết lượt thì ẩn nút
-            _, ex_err = _period_action_state(inp, assigned, Action.REQUEST_EXEMPTION)
+            ex_ok, ex_err = _period_action_state(inp, assigned, Action.REQUEST_EXEMPTION)
             left = "" if inp.exemptions_left is None else f" Bạn còn {inp.exemptions_left} lượt xin miễn trong ca này."
             actions.append(
                 _action(
@@ -838,7 +879,7 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
                     body={"reason": "{{reason}}", "period_ids": "{{period_ids}}", "version": c.version},
                     inputs=[
                         ActionInput(name="reason", kind="note", label="Lý do chính đáng", required=True),
-                        _selection_input(assigned, "Chỉ xin miễn các tiết này (bỏ trống = tất cả)"),
+                        _selection_input(ex_ok, "Xin miễn các tiết này", assigned),
                     ],
                     confirm=ActionConfirm(
                         title="Gửi xin miễn?",
@@ -848,8 +889,10 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
                     disabled_reason=ex_err,
                 )
             )
-        _ = ok
-    rows = [_period_row(inp, p, prop, editable=False, show_reason=True) for p, prop in mine]
+    done_errors = {p.id: _period_error(inp, p, prop, Action.REPORT_DONE) for p, prop in assigned}
+    rows = [
+        _period_row(inp, p, prop, editable=False, show_reason=True, done_error=done_errors.get(p.id)) for p, prop in mine
+    ]
     facts_rows = [Fact(label="Người xin nghỉ", value=_name(inp, c.requester_id))]
     if inp.exemptions_left is not None:
         facts_rows.append(Fact(label="Lượt xin miễn còn lại", value=str(inp.exemptions_left)))
@@ -895,7 +938,7 @@ def _makeup_pending(inp: CaseCardInput) -> Card:
     role_err = _route_denial(inp, rules.coordinator_roles(inp.cfg))
     rows_db = [(p, prop) for p, prop in inp.periods if p.status == pf.MAKEUP]
     ok, engine_err = _period_action_state(inp, rows_db, Action.REPORT_DONE)
-    need_date = any(p.makeup_date is None for p, _ in rows_db)
+    need_date = any(p.makeup_date is None for p, _ in (ok or rows_db))
     latest = max((p.date for p, _ in rows_db), default=c.date_from)
     actions = [
         _action(
@@ -907,7 +950,7 @@ def _makeup_pending(inp: CaseCardInput) -> Card:
             body={"version": c.version, "makeup_date": "{{makeup_date}}", "period_ids": "{{period_ids}}"},
             inputs=[
                 ActionInput(name="makeup_date", kind="date", label="Ngày đã dạy bù", required=need_date, min=latest),
-                _selection_input(rows_db, "Chỉ xác nhận các tiết này (bỏ trống = tất cả)"),
+                _selection_input(ok, "Xác nhận đã dạy bù các tiết này", rows_db),
             ],
             confirm=ActionConfirm(
                 title="Xác nhận đã dạy bù?",
@@ -917,7 +960,6 @@ def _makeup_pending(inp: CaseCardInput) -> Card:
             disabled_reason=role_err or engine_err,
         )
     ]
-    _ = ok
     rows = [_period_row(inp, p, prop, editable=False, show_reason=True) for p, prop in rows_db]
     return Card(
         id=f"{case_thread_id(c.id)}/makeup_pending",
@@ -941,6 +983,23 @@ def was_submitted(audit: list[AuditLog]) -> bool:
     return any(a.action == "case.submit" for a in audit)
 
 
+def is_observer(inp: CaseCardInput) -> bool:
+    """Người xem có phải người duyệt/điều phối (hoặc quản trị chỉ xem) CỦA CA NÀY không: theo phạm vi, không chỉ theo vai trò.
+
+    Giống phạm vi xem của vai trò trong `cases._scoped_cases`: người duyệt và quản trị (cả trường); vai trò ủy quyền khi
+    có ủy quyền hiệu lực cho cơ sở của ca; tổ trưởng khi cùng tổ với người xin nghỉ. Người chỉ là người thay của ca (kể
+    cả là tổ trưởng của tổ khác) KHÔNG phải: họ chỉ nhận thẻ `assigned_to_me`, không thấy lý do xin miễn của người khác."""
+    v, cfg, c = inp.viewer, inp.cfg, inp.case
+    if v.role == cfg.approver_role or v.role in case_svc.EXTRA_VIEW_ALL_ROLES:
+        return True
+    if cfg.allow_delegation and v.role == cfg.delegate_role:
+        return bool(c.campus_id) and c.campus_id in inp.delegated
+    if cfg.coordinator_scope(v.role) == "department":
+        requester = inp.people.get(c.requester_id)
+        return v.department is not None and requester is not None and v.department == requester.department
+    return False
+
+
 def build_case_cards(inp: CaseCardInput) -> list[Card]:
     """Các thẻ của ca dành cho người xem. Danh sách rỗng nghĩa là người này không có việc gì với ca."""
     c, v, cfg = inp.case, inp.viewer, inp.cfg
@@ -949,8 +1008,7 @@ def build_case_cards(inp: CaseCardInput) -> list[Card]:
     if not was_submitted(inp.audit):  # nháp hoặc đơn hủy khi chưa gửi: chỉ người tạo thấy
         return []
     cards: list[Card] = []
-    observer_roles = {*rules.deciding_roles(cfg), *rules.coordinator_roles(cfg), *case_svc.EXTRA_VIEW_ALL_ROLES}
-    if v.role in observer_roles:
+    if is_observer(inp):
         cards.append(_pending_approval(inp))
         if c.state in POST_APPROVAL_STATES and inp.periods and rules.coordinator_roles(cfg):  # pack không có luồng bố trí (vd bo07): không có thẻ tiết
             statuses = {p.status for p, _ in inp.periods}
@@ -1054,8 +1112,9 @@ def build_delegation_cards(inp: DelegationCardInput) -> list[Card]:
         actions = [
             CardAction(
                 id="renew",
-                label="Xác nhận gia hạn",
-                kind="primary",
+                label="Xác nhận gia hạn" if status != "revoked" else "Cấp lại ủy quyền",
+                # Chỉ là nút chính khi sắp hết hạn; trên bản đã thu hồi (hoặc còn dài) chỉ là lựa chọn phụ
+                kind="primary" if status in ("expiring", "expired") else "secondary",
                 method="POST",
                 path=f"{API}/delegations",
                 body_template={
@@ -1066,12 +1125,20 @@ def build_delegation_cards(inp: DelegationCardInput) -> list[Card]:
                 },
                 inputs=[ActionInput(name="valid_to", kind="date", label="Hiệu lực đến ngày", required=True, default=new_to, min=new_from)],
                 confirm=ActionConfirm(
-                    title="Gia hạn ủy quyền?",
-                    consequence=f"{delegate} được duyệt đơn của {campus} thêm đến ngày bạn chọn. Bạn thu hồi được bất cứ lúc nào.",
+                    title="Gia hạn ủy quyền?" if status != "revoked" else "Cấp lại ủy quyền đã thu hồi?",
+                    consequence=(
+                        f"{delegate} được duyệt đơn của {campus} thêm đến ngày bạn chọn. Bạn thu hồi được bất cứ lúc nào."
+                        if status != "revoked"
+                        else f"Bạn đã thu hồi ủy quyền này. Bấm sẽ tạo một ủy quyền MỚI để {delegate} duyệt lại đơn của {campus}."
+                    ),
                     irreversible=False,
                 ),
                 disabled_reason=None,
             ),
+            *(
+                []
+                if status == "expired"  # đã hết hạn: không còn gì để thu hồi, ẩn nút
+                else [
             CardAction(
                 id="revoke",
                 label="Thu hồi ủy quyền",
@@ -1084,6 +1151,8 @@ def build_delegation_cards(inp: DelegationCardInput) -> list[Card]:
                     irreversible=True,
                 ),
                 disabled_reason="Ủy quyền này đã được thu hồi" if d.revoked_at is not None else None,
+            )
+                ]
             ),
         ]
     stamp = None
@@ -1149,6 +1218,7 @@ class _Loader:
         self._people: dict[str, Person] = {}
         self._campuses: dict[str, str] | None = None
         self._delegated: dict[str, str] | None = None
+        self._bundles: dict[str, tuple[list, list, list]] = {}
 
     def people(self, ids: set[str]) -> dict[str, Person]:
         missing = {i for i in ids if i and i not in self._people}
@@ -1173,10 +1243,54 @@ class _Loader:
             )
         return self._delegated
 
+    def preload(self, cases: list[Case]) -> None:
+        """Nạp tiết, bản ghi bố trí, bước duyệt và audit của nhiều ca bằng vài truy vấn theo lô (mỗi lô tối đa 500 ca)."""
+        for start in range(0, len(cases), 500):
+            batch = cases[start : start + 500]
+            ids = [c.id for c in batch]
+            tenant = self.user.tenant_id
+            period_rows: dict[str, list[CasePeriod]] = defaultdict(list)
+            for p in self.session.scalars(select(CasePeriod).where(CasePeriod.tenant_id == tenant, CasePeriod.case_id.in_(ids))):
+                period_rows[p.case_id].append(p)
+            current: dict[str, SubstituteProposal] = {}
+            keep = (*substitutes.ACTIVE_STATUSES, substitutes.DONE)
+            proposals = self.session.scalars(
+                select(SubstituteProposal).where(SubstituteProposal.tenant_id == tenant, SubstituteProposal.case_id.in_(ids))
+            )
+            for prop in proposals:  # như periods.current_proposals: bản ghi còn hiệu lực hoặc đã xong, rank cao nhất của tiết
+                if prop.case_period_id and prop.status in keep:
+                    best = current.get(prop.case_period_id)
+                    if best is None or prop.rank > best.rank:
+                        current[prop.case_period_id] = prop
+            steps: dict[str, list[ApprovalStep]] = defaultdict(list)
+            for st in self.session.scalars(select(ApprovalStep).where(ApprovalStep.case_id.in_(ids)).order_by(ApprovalStep.id)):
+                steps[st.case_id].append(st)
+            audits: dict[str, list[AuditLog]] = defaultdict(list)
+            for a in self.session.scalars(
+                select(AuditLog).where(AuditLog.tenant_id == tenant, AuditLog.case_id.in_(ids)).order_by(AuditLog.id)
+            ):
+                audits[a.case_id or ""].append(a)
+            for c in batch:
+                ordered = sorted(period_rows[c.id], key=lambda p: (p.date, p.period if p.period is not None else 10**6, p.id))
+                self._bundles[c.id] = ([(p, current.get(p.id)) for p in ordered], steps[c.id], audits[c.id])
+
+    def _bundle(self, case: Case):
+        if case.id not in self._bundles:
+            self._bundles[case.id] = (
+                case_svc.period_views(self.session, case),
+                case_svc.list_steps(self.session, case),
+                list(list_audit(self.session, tenant_id=case.tenant_id, case_id=case.id)),
+            )
+        return self._bundles[case.id]
+
+    def _exemptions_left(self, case: Case, audit: list[AuditLog]) -> int | None:
+        if self.cfg.max_exemption_requests is None:
+            return None
+        used = sum(1 for a in audit if a.action == "case.request_exemption" and a.actor_id == self.user.id)
+        return max(self.cfg.max_exemption_requests - used, 0)
+
     def case_input(self, case: Case, extras: Extras | None = None) -> CaseCardInput:
-        views = case_svc.period_views(self.session, case)
-        steps = case_svc.list_steps(self.session, case)
-        audit = list(list_audit(self.session, tenant_id=case.tenant_id, case_id=case.id))
+        views, steps, audit = self._bundle(case)
         ids = {case.requester_id, self.user.id}
         ids |= {prop.teacher_id for _, prop in views if prop is not None}
         ids |= {a.actor_id for a in audit if a.actor_id}
@@ -1193,7 +1307,7 @@ class _Loader:
             delegated=self.delegated(),
             cfg=self.cfg,
             today=self.today,
-            exemptions_left=case_svc.exemptions_left(self.session, case, self.user.id, self.cfg),
+            exemptions_left=self._exemptions_left(case, audit),
             campus_names=self.campuses(),
             leave_type_names=self.leave_type_names,
             extras=extras or Extras(),
@@ -1267,10 +1381,14 @@ def list_threads(
     """Luồng ở sidebar của người xem: mỗi ca liên quan là một luồng, cộng luồng ủy quyền cho người duyệt.
 
     Xếp theo nhóm (cần làm, chờ người khác, đã xong) rồi theo lần thay đổi gần nhất. Luồng đã xong chỉ hiện trong
-    DONE_THREAD_DAYS ngày kể từ lần thay đổi cuối."""
+    DONE_THREAD_DAYS ngày kể từ lần thay đổi cuối. Lọc theo nhóm, lọc luồng đã xong cũ và xếp thứ tự đều làm TRƯỚC khi
+    cắt `limit`, nên ca cũ còn cần xử lý không bị đẩy khỏi sidebar bởi các ca mới hơn. An toàn: chỉ nạp tối đa
+    MAX_LOADED_CASES ca (mới nhất)."""
     loader = _loader(session, user, cfg)
     out: list[ThreadSummary] = []
-    for case in case_svc.list_cases(session, user, config=cfg)[:MAX_THREADS]:
+    cases = case_svc.list_cases(session, user, config=cfg)[:MAX_LOADED_CASES]
+    loader.preload(cases)  # vài truy vấn theo lô cho mọi ca, không phải ~7 truy vấn mỗi ca
+    for case in cases:
         thread = _case_thread(loader, case)
         if thread is not None:
             out.append(thread.thread)
@@ -1278,7 +1396,7 @@ def list_threads(
         for d in _visible_delegations(session, user, cfg):
             if delegation_thread_listed(d, loader.today):
                 out.append(_delegation_thread(loader, d).thread)
-    cutoff = datetime.now(UTC) - timedelta(days=DONE_THREAD_DAYS)
+    cutoff = clock.now() - timedelta(days=DONE_THREAD_DAYS)
     out = [t for t in out if t.group != "done" or t.updated_at >= cutoff]
     if group:
         out = [t for t in out if t.group == group]

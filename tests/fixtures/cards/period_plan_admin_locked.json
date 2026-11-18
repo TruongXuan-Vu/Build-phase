@@ -94,7 +94,8 @@
                 "code": "check",
                 "label": "Kiểm tra"
               },
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             },
             {
               "period_id": "p2",
@@ -114,7 +115,8 @@
                 "code": "check",
                 "label": "Kiểm tra"
               },
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             },
             {
               "period_id": "p3",
@@ -134,7 +136,8 @@
                 "code": "check",
                 "label": "Kiểm tra"
               },
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             }
           ]
         }

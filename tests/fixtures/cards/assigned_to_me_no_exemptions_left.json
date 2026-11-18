@@ -60,7 +60,8 @@
               "makeup_date": null,
               "exemption_reason": null,
               "tag": null,
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             },
             {
               "period_id": "p2",
@@ -80,7 +81,8 @@
               "makeup_date": null,
               "exemption_reason": null,
               "tag": null,
-              "editable": false
+              "editable": false,
+              "done_disabled_reason": null
             }
           ]
         }
@@ -101,9 +103,12 @@
             {
               "name": "period_ids",
               "kind": "period_selection",
-              "label": "Chỉ báo các tiết này (bỏ trống = mọi tiết đã tới ngày)",
-              "required": false,
-              "default": null,
+              "label": "Báo xong các tiết này (chỉ tiết đã tới ngày dạy)",
+              "required": true,
+              "default": [
+                "p1",
+                "p2"
+              ],
               "options": [
                 {
                   "value": "p1",

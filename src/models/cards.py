@@ -80,6 +80,8 @@ class PeriodRow(_Model):
     exemption_reason: str | None = None  # chỉ người điều phối và người thay mới thấy; người xin nghỉ không
     tag: StatusRef | None = None  # "Kiểm tra" | "Dạy bù"
     editable: bool = False  # người xem có thể đổi người cho dòng này (client sửa mục tương ứng trong body_template)
+    # Chỉ ở thẻ "Bạn được bố trí": lý do tiết này CHƯA báo xong được (vd chưa tới ngày dạy); None = báo được hoặc không áp dụng
+    done_disabled_reason: str | None = None
 
 
 class PeriodRowsBlock(_Model):
