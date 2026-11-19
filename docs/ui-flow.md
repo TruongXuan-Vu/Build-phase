@@ -1,12 +1,19 @@
 # UI Flow & Wireframe — Trợ lý điều phối vắng mặt & dạy thay
 
-**Đội:** P-069   **Ngày:** 15/11/2026 (cập nhật 18/11/2026: viết lại theo khung "Trợ lý", bỏ kiểu nhiều màn dashboard)   **Trạng thái:** DRAFT (wireframe dạng ASCII; mockup có màu sắc ở liên kết dưới)
+**Đội:** P-069   **Ngày:** 15/11/2026 (cập nhật 18/11/2026: viết lại theo khung "Trợ lý", bỏ kiểu nhiều màn dashboard; cập nhật 19/11/2026: khớp với bản đã triển khai trên `develop` sau PR #27 và quy tắc đã xác nhận với trường ngày 18/11)   **Trạng thái:** Khớp với code (wireframe dạng ASCII; mockup có màu sắc ở liên kết dưới). Khi tài liệu này và code khác nhau thì theo code; hợp đồng chi tiết của thẻ ở `docs/card-schema.md`.
 
 Mockup (Artifact kiểu Design, các artboard `Tro-ly`, `Tro-ly-mobile`, `S1-tao-don`, `Auth`, `Nhat-ky`): https://claude.ai/artifact/85rtmSCuNDEvZAyavRZHr3 . Mockup là dữ liệu mẫu để thống nhất bố cục; khi mockup và tài liệu này khác nhau thì theo tài liệu này (xem "Khác biệt giữa mockup và bản làm thật" ở cuối).
 
-Vai trò theo **Quy trình v2** (ý kiến thành viên nhóm, đã xác nhận, **chưa kiểm chứng với trường**): **Giáo viên**, **Tổ trưởng**, **Thành viên BGH**, **Hiệu trưởng**, cộng **Quản trị** (xem toàn trường, cấu hình pack, không bấm duyệt hay bố trí). Giáo viên, tổ trưởng và BGH tạo đơn như nhau; hiệu trưởng xin nghỉ ngoài hệ thống nên không tạo đơn. Duyệt MỘT bước theo cơ sở: hiệu trưởng, hoặc BGH được hiệu trưởng ủy quyền cho cơ sở đó; đơn của BGH chỉ hiệu trưởng duyệt. Tổ trưởng **không duyệt**; sau khi đơn được duyệt, tổ trưởng (đơn cùng tổ), hiệu trưởng và BGH được ủy quyền cùng đóng vai **người điều phối**: bố trí người dạy thay hoặc dạy bù cho **từng tiết** và xử lý xin miễn. Người thay không được từ chối tùy ý: chỉ báo hoàn thành, hoặc xin miễn kèm lý do chính đáng. Người điều phối (không phải người xin nghỉ) xác nhận dạy bù.
+Vai trò: **Giáo viên**, **Tổ trưởng**, **Thành viên BGH**, **Hiệu trưởng**, cộng **Quản trị** (xem toàn trường, không bấm duyệt hay bố trí). Một tài khoản có thể có **nhiều vai trò** (ví dụ BGH kiêm giáo viên): chọn vai trò khi đăng nhập, đổi ở góc dưới sidebar; quyền được xét theo **mọi** vai trò của người đó. Giáo viên, tổ trưởng và BGH tạo đơn như nhau; hiệu trưởng xin nghỉ ngoài hệ thống nên không tạo đơn.
 
-> **API theo tiết** (`GET /cases/{id}/periods`, `POST /cases/{id}/assignment` dạng `assignments`, báo xong theo tiết, giới hạn xin miễn) nằm ở PR #20, **chưa merge vào `develop`** tại thời điểm viết. Tên và hình dạng lấy từ `docs/api-contract.md` của nhánh `feature/per-period-assignment`; khi hai bên khác nhau thì theo code.
+**Quy tắc đã xác nhận với trường (phỏng vấn 18/11/2026):**
+- **BGH duyệt đơn**, MỘT bước theo cơ sở: hiệu trưởng, hoặc thành viên BGH được hiệu trưởng ủy quyền cho cơ sở đó. Đơn của người có vai trò BGH (kể cả vai trò phụ) chỉ hiệu trưởng duyệt.
+- **Tổ trưởng sắp xếp người dạy thay và không duyệt đơn.** Tổ trưởng cùng tổ là **người điều phối**: bố trí người dạy thay hoặc dạy bù cho **từng tiết**, xử lý xin miễn, xác nhận dạy bù. Hiệu trưởng và BGH được ủy quyền chỉ điều phối **dự phòng**, khi tổ không có tổ trưởng hoặc tổ trưởng chính là người xin nghỉ.
+- **Không giới hạn** số tiết dạy thay mỗi ngày hay mỗi tuần. Định mức 19 tiết/tuần (THCS) chỉ dùng để thống kê.
+- Gợi ý người thay **tất định**: cùng chuyên môn, trống tiết, **cùng cơ sở với đơn**, ưu tiên người đã dạy thay ít hơn; người điều phối vẫn chỉnh tay được.
+- Người thay không được từ chối tùy ý: chỉ báo hoàn thành, hoặc xin miễn kèm lý do chính đáng.
+
+Còn chờ trường trả lời: có dạy thứ 7 không, giờ của từng tiết, nghỉ bao nhiêu ngày thì cần giấy khám.
 
 ## 1. Khung "Trợ lý"
 
@@ -46,21 +53,24 @@ Toàn bộ nghiệp vụ nằm trong MỘT khung, không có dashboard nhiều m
 
 ### 1.2 Thẻ có kiểu
 
+Tám loại thẻ, tên kỹ thuật trong ngoặc (`type` ở `docs/card-schema.md`):
+
 | Thẻ | Người thấy | Nội dung | Nút (sinh từ dữ liệu, xem 1.3) |
 |---|---|---|---|
-| Đơn của bạn (nháp / cần sửa / chờ duyệt) | Người tạo đơn | Bản xem trước đơn: loại nghỉ, ngày, số ngày làm việc (code tính), tiết bị ảnh hưởng, người duyệt, mục trợ lý đã kiểm tra | Gửi duyệt, Sửa, Hủy đơn |
-| Đơn chờ duyệt | Hiệu trưởng; BGH được ủy quyền cho cơ sở của đơn | Tóm tắt đơn; **bằng chứng** (đúng quy chế, người thay khả thi, kiểm tra sắp tới); trích dẫn điều khoản đã kiểm khớp văn bản gốc; dòng dấu sau khi quyết định ("Thầy ... đã duyệt lúc 08:05"; có thêm "theo ủy quyền của ..." khi BGH duyệt) | Duyệt đơn, Yêu cầu sửa (bắt buộc ghi chú), Từ chối |
-| Phương án trọn ca theo tiết | Người điều phối | Mỗi tiết một dòng: ngày, tiết, lớp, **một người thay hoặc "Dạy bù"**, lý do chọn người; mục "Hệ quả nếu áp dụng": tác động công bằng số tiết dạy thay của từng người, số lần đổi giáo viên của từng lớp, số tiết mỗi ngày | Bố trí cả phương án, Sửa từng tiết |
-| Lập lại phương án | Người điều phối | Mở khi có xin miễn: chỉ các tiết bị xin miễn; ba dòng Hiện tại / Đề xuất / Dự phòng; số lượt xin miễn người đó đã dùng | Giữ người hiện tại, Đổi sang (người đề xuất), Chuyển dạy bù |
-| Bạn được bố trí | Người thay | Các tiết được giao (ngày, tiết, lớp, môn); số tiết dạy thay đang có; số lượt xin miễn còn lại | Báo xong (theo tiết, chỉ khi tới ngày dạy), Xin miễn (kèm lý do; ẩn khi hết lượt) |
-| Chờ dạy bù | Người điều phối | Các tiết dạy bù; ô ngày dạy bù | Chọn ngày dạy bù, Xác nhận đã dạy bù (cần ngày dạy bù) |
-| Bản nháp ủy quyền | Hiệu trưởng; BGH chỉ xem | Người nhận, cơ sở, hiệu lực, **cũ → mới** khi gia hạn; trạng thái "Bản nháp" cho tới khi bấm | Xác nhận gia hạn / Xác nhận ủy quyền, Sửa ngày, Thu hồi |
+| Bản nháp đơn (`leave_draft`) | Người hỏi Trợ lý | Trợ lý soạn từ lời người dùng: loại nghỉ, thời gian, số ngày làm việc (code tính), lý do; khối "Kiểm tra bản nháp" (chỗ cần sửa, cần giấy tờ, ngày đã qua). Chỉ có trong hội thoại, chưa lưu | Tạo đơn nháp (khóa kèm lý do khi còn thiếu hoặc sai) |
+| Đơn của bạn (`own_request`; nháp / cần sửa / chờ duyệt) | Người tạo đơn | Bản xem trước đơn: loại nghỉ, ngày, số ngày làm việc (code tính), tiết bị ảnh hưởng, người duyệt, mục trợ lý đã kiểm tra | Gửi duyệt, Sửa, Hủy đơn |
+| Đơn chờ duyệt (`pending_approval`) | Hiệu trưởng; BGH được ủy quyền cho cơ sở của đơn (đủ nút). Tổ trưởng cùng tổ và quản trị thấy thẻ nhưng không có nút | Tóm tắt đơn; **bằng chứng** (đúng quy chế, người thay khả thi, kiểm tra sắp tới); trích dẫn điều khoản đã kiểm khớp văn bản gốc; dòng dấu sau khi quyết định ("Thầy ... đã duyệt lúc 08:05"; có thêm "theo ủy quyền của ..." khi BGH duyệt) | Duyệt đơn, Yêu cầu sửa (bắt buộc ghi chú), Từ chối |
+| Phương án trọn ca theo tiết (`period_plan`) | Người điều phối | Mỗi tiết một dòng: ngày, tiết, lớp, **một người thay hoặc "Dạy bù"**, lý do chọn người (do code xếp hạng, không do LLM); cảnh báo khi tiết trùng lịch kiểm tra; khi không ai cùng môn trống tiết thì đề xuất dạy bù kèm người trống tiết trông lớp; mục "Hệ quả nếu áp dụng": số tiết dạy thay của từng người, số lần đổi giáo viên của từng lớp. Ô chọn người chỉ liệt kê người **cùng cơ sở** với đơn | Bố trí cả phương án, Sửa từng tiết |
+| Lập lại phương án (`replan`) | Người điều phối | Mở khi có xin miễn: chỉ các tiết bị xin miễn; ba dòng Hiện tại / Đề xuất / Dự phòng; số lượt xin miễn người đó đã dùng | Giữ người hiện tại, Đổi sang (người đề xuất), Chuyển dạy bù |
+| Bạn được bố trí (`assigned_to_me`) | Người thay | Các tiết được giao (ngày, tiết, lớp, môn); số tiết dạy thay đang có; số lượt xin miễn còn lại | Báo xong (theo tiết, chỉ khi tới ngày dạy), Xin miễn (kèm lý do; ẩn khi hết lượt) |
+| Chờ dạy bù (`makeup_pending`) | Người điều phối | Các tiết dạy bù; ô ngày dạy bù | Chọn ngày dạy bù, Xác nhận đã dạy bù (cần ngày dạy bù) |
+| Bản nháp ủy quyền (`delegation_draft`) | Hiệu trưởng; BGH chỉ xem | Người nhận, cơ sở, hiệu lực, **cũ → mới** khi gia hạn; trạng thái "Bản nháp" cho tới khi bấm | Xác nhận gia hạn / Xác nhận ủy quyền, Sửa ngày, Thu hồi |
 
 Thẻ lấy nội dung từ **dữ liệu hệ thống** (ca, tiết, ủy quyền), không do LLM viết. LLM chỉ viết lời dẫn và đề xuất (ví dụ ai nên thay, vì sao).
 
 ### 1.3 Quy tắc "nút HITL sinh từ dữ liệu thẻ"
 
-1. **Nguồn của nút.** Máy chủ (hoặc tầng dựng thẻ ở frontend nếu API chưa trả sẵn) tính danh sách hành động của từng thẻ từ ba thứ: (a) trạng thái ca và trạng thái từng tiết; (b) vai trò của người xem và việc họ có đúng phạm vi hay không (cùng tổ, đúng cơ sở, không phải người xin nghỉ); (c) ủy quyền đang hiệu lực lấy từ API. Frontend chỉ vẽ nút có trong danh sách và **không tự suy ra quyền** từ lời của trợ lý. Backend vẫn là nơi quyết định quyền thật (trả 403 hoặc 404).
+1. **Nguồn của nút.** Máy chủ (`src/services/cards.py`, trả trong `actions[]` của thẻ qua `GET /threads/{id}`, `GET /cases/{id}/cards` và sự kiện `card` của `POST /chat/stream`) tính danh sách hành động của từng thẻ từ ba thứ: (a) trạng thái ca và trạng thái từng tiết; (b) vai trò của người xem và việc họ có đúng phạm vi hay không (cùng tổ, đúng cơ sở, không phải người xin nghỉ); (c) ủy quyền đang hiệu lực lấy từ API. Frontend chỉ vẽ nút có trong danh sách và **không tự suy ra quyền** từ lời của trợ lý. Backend vẫn là nơi quyết định quyền thật (trả 403 hoặc 404).
 2. **LLM lỗi vẫn bấm được.** Nút không phụ thuộc LLM. Khi trợ lý không trả lời được, hiện banner "Trợ lý tạm thời không trả lời được. Thẻ đơn, phương án và nút duyệt vẫn dùng được vì chúng lấy từ dữ liệu hệ thống, không do trợ lý viết ra." Chỉ phần lời dẫn, đề xuất mới và ô nhắn bị tắt; thẻ đã có vẫn bấm được.
 3. **Xác nhận trước thao tác không hoàn tác.** Duyệt, từ chối, thu hồi ủy quyền, xác nhận đã dạy bù, hủy đơn: hộp xác nhận nêu rõ việc sẽ ghi và hậu quả ("Không hoàn tác được"). Thao tác còn sửa được (ví dụ bố trí rồi đổi người) thì xác nhận gọn hơn.
 4. **Đang lưu và khóa nút.** Sau khi bấm, nút hiện "Đang lưu…" và **mọi nút của thẻ bị khóa** tới khi có kết quả, để không gửi hai lần. Thành công thì thẻ chuyển sang dòng dấu (ai, lúc nào) và nút biến mất.
@@ -96,7 +106,7 @@ Thẻ lấy nội dung từ **dữ liệu hệ thống** (ca, tiết, ủy quy�
 
 ## 3. Nhãn trạng thái tiếng Việt
 
-Giá trị API ở cột giữa **không hiện cho người dùng**; chỉ hiện nhãn. Bảng này nên nằm một chỗ trong frontend (ví dụ `frontend/src/lib/labels.ts`, M4 tạo cùng bộ hiển thị thẻ).
+Giá trị API ở cột giữa **không hiện cho người dùng**; chỉ hiện nhãn. Nhãn nằm một chỗ ở backend (`src/core/labels.py`, máy chủ gửi kèm trong thẻ) và phần định dạng ở frontend (`frontend/src/cards/format.ts`).
 
 **Ca** (`state`):
 
@@ -154,8 +164,8 @@ Nhãn khác: quyết định "Duyệt", "Yêu cầu sửa", "Từ chối"; vai t
 | Lần truy cập này đã được ghi vào nhật ký.            |
 +------------------------------------------------------+
 ```
-- Không nói rõ sai email hay sai mật khẩu. Thông báo kèm **số lần thử còn lại** là mong muốn của mockup; **backend chưa đếm lần thử và chưa khóa tài khoản** (cần M1 làm, xem "Việc chưa chốt"). Khi chưa có, chỉ hiện "Email hoặc mật khẩu chưa đúng."
-- Chọn vai trò chỉ hiện khi một tài khoản có nhiều vai trò. Hiện nay API trả **một** `role` cho mỗi người dùng; màn này chờ API trả danh sách vai trò (xem "Việc chưa chốt").
+- Không nói rõ sai email hay sai mật khẩu. Thông báo kèm **số lần thử còn lại** là mong muốn của mockup; **backend chưa đếm lần thử và chưa khóa tài khoản** (xem "Việc chưa chốt"). Bản làm thật chỉ hiện "Email hoặc mật khẩu không đúng."
+- Chọn vai trò (`/choose-role`) chỉ hiện khi tài khoản có nhiều vai trò: `GET /me` trả danh sách `roles`, bấm một vai trò gọi `POST /auth/switch-role` để lấy token mới. Đổi vai trò sau đó ở chip người dùng góc dưới sidebar.
 - 403 nêu vai trò hiện tại, có đường về trang của tôi, và ghi lần truy cập vào nhật ký. Trang nào mở được theo vai trò do bảng trang theo vai trò quyết định (`frontend/src/auth/access.ts`), không viết cứng trong từng màn.
 - Sau khi đăng nhập, vào khung Trợ lý ở luồng tổng quan (hoặc luồng tạo đơn với giáo viên chưa có việc). F5 hoặc phiên hết hạn thì về màn Đăng nhập (MVP chưa lưu phiên bền vững).
 
@@ -163,7 +173,7 @@ Nhãn khác: quyết định "Duyệt", "Yêu cầu sửa", "Từ chối"; vai t
 ```
 +--------------------------------------------------------------------+
 | Nhật ký thay đổi   Chỉ ghi thêm, không sửa hay xóa được. [Xuất CSV]|
-| Lọc: [Tất cả][Duyệt][Bố trí][Ủy quyền][Bị chặn][Chỉ trợ lý] [Tìm…]|
+| Lọc: [Tất cả][Duyệt][Từ chối][Bố trí][Xin miễn][Ủy quyền]         |
 |--------------------------------------------------------------------|
 | Thời điểm | Người thực hiện | Hành động           | Ca            |
 | 18/11 08:13 | Trợ lý        | Lập lại phương án   | Lê Minh Châu  |
@@ -173,7 +183,7 @@ Nhãn khác: quyết định "Duyệt", "Yêu cầu sửa", "Từ chối"; vai t
 | trạng thái ca (nhãn Việt), ghi chú, [Xem cả dòng thời gian của ca] |
 +--------------------------------------------------------------------+
 ```
-Nhật ký ghi cả thao tác của người và của trợ lý, kèm "theo ủy quyền của" khi BGH duyệt theo ủy quyền. Ai xem được gì: hiệu trưởng và quản trị xem cả trường; BGH xem các cơ sở đang được ủy quyền (đề xuất, chưa chốt). Hiện API chỉ có nhật ký **theo từng ca** (`GET /cases/{id}/audit`); nhật ký toàn trường cần API mới (M1, xem "Việc chưa chốt"). Mã sự kiện và tên công cụ trong mockup là chi tiết kỹ thuật: bản làm thật chỉ hiện cho quản trị hoặc không hiện.
+Nhật ký ghi cả thao tác của người và của trợ lý, kèm "theo ủy quyền của" khi BGH duyệt theo ủy quyền. Ai xem được gì: hiệu trưởng và quản trị xem cả trường; BGH xem các cơ sở đang được ủy quyền. Màn này đọc `GET /audit` (nhật ký toàn trường theo phạm vi người xem, lọc theo loại hành động) và `GET /cases/{id}/audit` (dòng thời gian một ca); nút "Xuất CSV" xuất các dòng đang hiện ngay ở trình duyệt. Mã sự kiện và tên công cụ trong mockup là chi tiết kỹ thuật: bản làm thật không hiện.
 
 ## 5. Góc nhìn theo vai trò
 
@@ -183,17 +193,18 @@ Thẻ và nút ở mỗi vai trò chỉ là **mặc định theo quy trình**; n
 - **Luồng điển hình:** mở "Cuộc trò chuyện mới" → nhắn "Em xin nghỉ ốm từ thứ Sáu đến hết thứ Hai" → trợ lý hỏi nốt thông tin còn thiếu, tra quy chế có trích dẫn, tính ngày làm việc → thẻ "Đơn của bạn" (nháp) kèm các tiết bị ảnh hưởng → bấm "Gửi duyệt" → theo dõi ở panel (Đã gửi → Đã duyệt → Đã bố trí → Hoàn tất). Khi được bố trí dạy thay người khác thì có luồng riêng (mục 5.4).
 - **Thẻ gặp:** Đơn của bạn, Bạn được bố trí.
 - **Nút theo quyền:** Gửi duyệt (nháp hoặc cần sửa), Sửa, Hủy đơn (chỉ trước khi duyệt xong). Không có nút duyệt, bố trí hay ủy quyền.
-- **API:** `POST /chat`, `POST /cases`, `PATCH /cases/{id}`, `POST /cases/{id}/submit`, `DELETE /cases/{id}`. M2 lưu ý: `/chat` sẽ cần token (Agent backend đang làm), không còn gọi ẩn danh.
-- Số dư phép do code tính, không do LLM; trợ lý chỉ đề xuất và người dùng bấm gửi.
+- **API:** `POST /chat/stream` (cần token; sự kiện `meta`, `status`, `card`, `done` | `interrupt` | `error`), `POST /cases`, `PATCH /cases/{id}`, `POST /cases/{id}/submit`, `DELETE /cases/{id}`, `GET /threads`.
+- Số dư phép và số ngày làm việc do code tính, không do LLM; trợ lý chỉ soạn nháp và người dùng bấm tạo đơn, rồi bấm gửi. Khi không có LLM (chưa có key hoặc provider lỗi), Trợ lý chạy luật offline: vẫn hiểu các câu xin nghỉ thường gặp, tra quy chế và soạn nháp.
 
 ### 5.2 Tổ trưởng điều phối
 - **Luồng điển hình:** đơn cùng tổ được duyệt → trợ lý mở luồng "Cô … nghỉ …" → thẻ "Phương án trọn ca theo tiết" → xem lý do chọn người và "Hệ quả nếu áp dụng" → "Bố trí cả phương án" (hoặc sửa từng tiết trước) → khi người thay xin miễn, trợ lý mở luồng mới với thẻ "Lập lại phương án" → chọn giữ / đổi người / dạy bù → với tiết dạy bù, nhập ngày dạy bù và sau đó xác nhận đã dạy bù.
 - **Thẻ gặp:** Phương án trọn ca theo tiết, Lập lại phương án, Chờ dạy bù, và các thẻ của giáo viên (đơn của chính mình, được bố trí).
-- **Nút theo quyền:** Bố trí cả phương án, Sửa từng tiết, Giữ / Đổi sang / Chuyển dạy bù, Xác nhận đã dạy bù. **Không có nút Duyệt, Từ chối, Yêu cầu sửa.** Chỉ thấy đơn cùng tổ; không thấy nút nào trên đơn của chính mình.
-- **API:** `GET /cases`, `GET /cases/{id}/periods`, `GET /cases/{id}/substitutes`, `POST /cases/{id}/assignment`, `POST /cases/{id}/exemption/resolve`, `POST /cases/{id}/makeup`, `POST /cases/{id}/report-done`.
+- **Nút theo quyền:** Bố trí cả phương án, Sửa từng tiết, Giữ / Đổi sang / Chuyển dạy bù, Xác nhận đã dạy bù. **Không có nút Duyệt, Từ chối, Yêu cầu sửa.** Chỉ thấy đơn cùng tổ; không thấy nút nào trên đơn của chính mình (khi tổ trưởng xin nghỉ, hiệu trưởng hoặc BGH được ủy quyền điều phối thay).
+- Chọn người tay: chỉ người cùng cơ sở với đơn và đúng vai trò dạy thay; chọn sai thì máy chủ trả `400` kèm lý do ("Người dạy thay phải cùng cơ sở với đơn nghỉ").
+- **API:** `GET /cases`, `GET /cases/{id}/periods`, `GET /cases/{id}/substitutes`, `POST /cases/{id}/assignment`, `POST /cases/{id}/exemption/resolve`, `POST /cases/{id}/makeup`, `GET /users?campus_id=` (danh bạ cho ô chọn người), `GET /stats/substitutes` (số tiết dạy thay của từng người).
 
 ### 5.3 BGH được ủy quyền
-- **Luồng điển hình:** hai nửa việc. (a) Duyệt: đơn của cơ sở được ủy quyền hiện thẻ "Đơn chờ duyệt" với dòng "Duyệt thay hiệu trưởng … (ủy quyền đến dd/mm)"; (b) điều phối: như tổ trưởng nhưng theo cơ sở. Khi ủy quyền hết hạn hoặc bị thu hồi, các nút của cơ sở đó biến mất (thẻ chỉ xem) và trợ lý nói rõ lý do; ca của cơ sở đó có thể không còn thấy (`404`) hoặc báo `403` nêu lý do.
+- **Luồng điển hình:** hai nửa việc. (a) Duyệt: đơn của cơ sở được ủy quyền hiện thẻ "Đơn chờ duyệt" với dòng "Duyệt thay hiệu trưởng … (ủy quyền đến dd/mm)"; (b) điều phối dự phòng: như tổ trưởng nhưng theo cơ sở, chỉ khi tổ không có tổ trưởng hoặc tổ trưởng là người xin nghỉ. Khi ủy quyền hết hạn hoặc bị thu hồi, các nút của cơ sở đó biến mất (thẻ chỉ xem) và trợ lý nói rõ lý do; ca của cơ sở đó có thể không còn thấy (`404`) hoặc báo `403` nêu lý do.
 - **Thẻ gặp:** Đơn chờ duyệt (cơ sở được ủy quyền), Phương án trọn ca theo tiết, Lập lại phương án, Chờ dạy bù, Bản nháp ủy quyền (chỉ xem ủy quyền của mình), Đơn của bạn.
 - **Nút theo quyền:** Duyệt đơn, Yêu cầu sửa, Từ chối (đơn cơ sở được ủy quyền, **trừ đơn của BGH khác hoặc của chính mình**: chỉ hiệu trưởng duyệt); các nút điều phối như tổ trưởng. Không có Thu hồi hay tạo ủy quyền.
 - **API:** `POST /cases/{id}/decision`, `GET /delegations` (của mình), cùng nhóm điều phối ở 5.2.
@@ -206,14 +217,14 @@ Thẻ và nút ở mỗi vai trò chỉ là **mặc định theo quy trình**; n
 - **API:** `GET /cases/{id}/periods` (có `exemptions_left`), `POST /cases/{id}/report-done`, `POST /cases/{id}/exemption`.
 
 ### 5.5 Hiệu trưởng
-- **Luồng điển hình:** sáng mở luồng "Tóm tắt sáng nay" (tổng quan ba việc, gấp nhất lên đầu) → mở luồng đơn chờ duyệt → thẻ "Đơn chờ duyệt" → "Duyệt đơn" → trợ lý lập luôn phương án trọn ca → bố trí hoặc để tổ trưởng làm. Khi ủy quyền sắp hết hạn, trợ lý mở luồng đề xuất gia hạn với thẻ "Bản nháp ủy quyền" → "Xác nhận gia hạn".
+- **Luồng điển hình:** sáng mở luồng "Tóm tắt sáng nay" (tổng quan ba việc, gấp nhất lên đầu) → mở luồng đơn chờ duyệt → thẻ "Đơn chờ duyệt" → "Duyệt đơn" → trợ lý lập luôn phương án trọn ca → tổ trưởng cùng tổ bố trí (hiệu trưởng chỉ bố trí khi tổ không có tổ trưởng hoặc tổ trưởng là người xin nghỉ). Khi ủy quyền sắp hết hạn, trợ lý mở luồng đề xuất gia hạn với thẻ "Bản nháp ủy quyền" → "Xác nhận gia hạn".
 - **Thẻ gặp:** Đơn chờ duyệt (mọi cơ sở, kể cả đơn của BGH), Phương án trọn ca theo tiết, Lập lại phương án, Chờ dạy bù, Bản nháp ủy quyền. Không có thẻ "Đơn của bạn" (xin nghỉ ngoài hệ thống).
-- **Nút theo quyền:** tất cả nút duyệt và điều phối; Xác nhận ủy quyền, Thu hồi (cần xác nhận không hoàn tác).
+- **Nút theo quyền:** tất cả nút duyệt; nút điều phối khi ở vai dự phòng; Xác nhận ủy quyền, Thu hồi (cần xác nhận không hoàn tác).
 - **API:** `POST /cases/{id}/decision`, nhóm điều phối ở 5.2, `POST /delegations`, `GET /delegations`, `DELETE /delegations/{id}`. Gia hạn ủy quyền chưa có API sửa: làm bằng thu hồi bản cũ rồi tạo bản mới, hiện trên thẻ như một thao tác ("cũ → mới").
 
 ### 5.6 Điều phối viên và quản trị
-- "Điều phối viên" không phải một vai trò riêng: là **người điều phối** (tổ trưởng, hiệu trưởng, BGH được ủy quyền) ở mục 5.2, 5.3, 5.5. Người xin nghỉ không tự điều phối đơn của mình.
-- **Quản trị** xem toàn trường (đơn, nhật ký) nhưng **không bấm** duyệt, bố trí hay ủy quyền; cấu hình pack ở `GET/PUT /packs/current` (chưa làm). Thẻ chỉ xem, nút hiện bằng không.
+- "Điều phối viên" không phải một vai trò riêng: là **người điều phối** (tổ trưởng cùng tổ; hiệu trưởng và BGH được ủy quyền ở vai dự phòng) ở mục 5.2, 5.3, 5.5. Người xin nghỉ không tự điều phối đơn của mình.
+- **Quản trị** xem toàn trường (đơn, nhật ký, thống kê dạy thay) nhưng **không bấm** duyệt, bố trí hay ủy quyền. Thẻ chỉ xem, không có nút. Không có màn sửa pack trong giao diện: pack là file YAML (`packs/truong-thcs.yaml`), kiểm tra bằng `python scripts/check_pack.py`.
 - S-08 (P1, điều chỉnh thời khóa biểu khi phát sinh, lập TKB cả kỳ nếu còn thời gian) cần thêm thẻ riêng cho người điều phối; sẽ vẽ sau cổng G2 nếu S-08 được bắt đầu.
 
 ## 6. Sơ đồ luồng
@@ -253,15 +264,22 @@ Mỗi hộp là một thẻ trong luồng của người liên quan; sau mỗi b
 - Mockup có "Còn 4 lần thử trước khi bị khóa 15 phút", "Quên mật khẩu?", "Đính kèm giấy khám", "Xuất CSV": chưa có API tương ứng; làm khi có API, nếu không thì ẩn.
 - Mockup dùng tên và dữ liệu mẫu (thầy Minh, cô Lan, ...) chỉ để minh họa.
 
+## Đã làm (đối chiếu với các việc chưa chốt của bản 18/11)
+- Schema thẻ (T-043): `docs/card-schema.md`, dựng ở máy chủ (`src/services/cards.py`), có fixture kiểm thử.
+- API danh sách luồng: `GET /threads` (nhóm cần bạn xử lý / đang chờ người khác / đã xong) và `GET /threads/{id}`.
+- Nhật ký toàn trường (T-044): `GET /audit`, màn `/audit` có lọc và xuất CSV.
+- API người dùng và cơ sở (T-045): `GET /users`, `GET /campuses`; ô chọn người theo tên, lọc theo cơ sở.
+- Tài khoản nhiều vai trò: `GET /me` trả `roles`, `POST /auth/switch-role`, màn chọn vai trò.
+- `/chat` và `/chat/stream` cần token.
+- Thẻ và nút chạy khi không có LLM: có kiểm thử chế độ offline.
+- API theo tiết và xếp hạng người thay (S-02 đến S-04): đã merge; lý do chọn người và "Hệ quả nếu áp dụng" do code tính.
+
 ## Việc chưa chốt
-- **Schema thẻ** do M1 chốt (T-043): thẻ có kiểu gì, trường nào, danh sách hành động sinh từ trạng thái + quyền + ủy quyền, tên endpoint. Trước khi có, M2/M3/M4 dựng thẻ ở frontend từ `GET /cases/{id}` và các endpoint hiện có, bọc qua một lớp dựng thẻ duy nhất để đổi nguồn sau này không phải sửa từng thẻ.
-- **API danh sách luồng** (sidebar "Trợ lý mở cho thầy": tiêu đề, dòng phụ, thời gian, đã đọc) chưa có. Trong khi chờ, sidebar có thể suy từ `GET /cases` theo trạng thái và vai trò.
-- **Nhật ký toàn trường** chưa có API (hiện chỉ có `GET /cases/{id}/audit`); lọc, tìm, xuất CSV, ai được xem (T-044).
-- **API người dùng và cơ sở** để chọn người nhận ủy quyền hoặc người thay theo **tên** chưa có (hiện phải gửi `delegate_id`, `campus_id`, `teacher_id`) (T-045).
-- Đăng nhập: đếm số lần thử còn lại và khóa tạm, và tài khoản nhiều vai trò (chọn vai trò) chưa có ở backend.
+- Đăng nhập: đếm số lần thử còn lại và khóa tạm chưa có ở backend; "Quên mật khẩu" và "Đính kèm giấy khám" chưa có.
 - Gia hạn ủy quyền chưa có API sửa (hiện thu hồi + tạo mới).
-- `/chat` sẽ cần token; vai trò đọc từ pack, không viết cứng tên vai trò trong frontend.
-- **LLM chỉ đề xuất**: mọi thẻ và nút phải hoạt động khi LLM lỗi; cần kiểm thử riêng trường hợp này (tắt LLM, thẻ vẫn bấm được, banner hiện đúng).
-- API theo tiết (PR #20) chưa merge; thẻ phương án và thẻ người thay phụ thuộc nó. `GET /cases/{id}/substitutes` chưa xếp hạng: lý do chọn người và mục "Hệ quả nếu áp dụng" trong thẻ phương án do trợ lý đề xuất hoặc tính ở tầng khác, chưa có từ API.
-- Quy trình v2 và khung Trợ lý chưa kiểm chứng với người dùng thật ở trường; cần user testing ở G3.
+- Mốc "đã đọc" của luồng chưa lưu theo người dùng: luồng "cần bạn xử lý" luôn hiện là chưa đọc.
+- Câu hỏi còn chờ trường: có dạy thứ 7 không, giờ của từng tiết, nghỉ bao nhiêu ngày thì cần giấy khám. Số lần xin miễn tối đa mỗi ca (hiện 1) cũng chờ xác nhận.
+- Giao diện điện thoại: khung Trợ lý đã co theo màn nhỏ; mockup Trợ lý riêng cho điện thoại (soạn đơn, xác nhận, góc nhìn tổ trưởng) chưa vẽ.
+- Chưa có giao diện tối (dark mode).
+- Khung Trợ lý chưa kiểm chứng với người dùng thật ở trường; cần user testing ở G3.
 - Mermaid ở mục 6 chưa render thử.

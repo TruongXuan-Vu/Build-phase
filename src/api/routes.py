@@ -3,24 +3,62 @@
 Vì sao đổi: graph v2 compile với MemorySaver — invoke bắt buộc có
 `config={"configurable": {"thread_id": ...}}`. Client giữ session_id,
 gửi lại kèm Command(resume=...) khi user duyệt/từ chối hành động rủi ro.
+
+/chat và /chat/resume cần Bearer token. `session_id` do SERVER sinh khi /chat không nhận session_id, và được gắn với
+(tenant_id, user_id) của người gọi (src/services/chat_threads.py). Client chỉ dùng lại được thread của chính mình; thread
+của người khác hoặc không tồn tại đều trả 404 như nhau, client cũng không tự đặt được session_id mới.
 """
 
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from langgraph.types import Command
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from src.agents.graph import agent
+from src.agents.tools.context import ToolContext
+from src.core.approval_config import ApprovalConfig, get_approval_config
+from src.core.auth import CurrentUser, get_current_user
+from src.core.errors import NotFound
+from src.db.base import get_session
 from src.models.schemas import ChatRequest, ChatResponse
+from src.packs import get_pack
+from src.services import cards as card_svc
+from src.services import chat_stream
+from src.services.chat_threads import chat_threads
 
 logger = logging.getLogger("ai20k.api")
 
 router = APIRouter()
 
 
-def _config(session_id: str) -> dict:
-    return {"configurable": {"thread_id": session_id}}
+def _config(session_id: str, ctx: ToolContext | None = None) -> dict:
+    """`tool_ctx`: ai đang hỏi + phiên DB chỉ đọc cho tool của agent (KHÔNG lấy danh tính từ tham số LLM sinh)."""
+    configurable: dict = {"thread_id": session_id}
+    if ctx is not None:
+        configurable["tool_ctx"] = ctx
+    return {"configurable": configurable}
+
+
+def _tool_ctx(user: CurrentUser, session: Session, config: ApprovalConfig) -> ToolContext:
+    bind = session.get_bind()  # cùng engine với phiên của request (test override get_session vẫn đúng)
+    return ToolContext(user=user, cfg=config, pack=get_pack(), session_factory=lambda: Session(bind=bind))
+
+
+def _require_own_thread(session_id: str, user: CurrentUser) -> None:
+    # Sai chủ và không tồn tại cho cùng một lỗi, để không lộ thread của người khác có tồn tại hay không
+    if not chat_threads.owns(session_id, user.tenant_id, user.id):
+        raise NotFound("Không tìm thấy phiên chat")
+
+
+def _session_for(request: ChatRequest, user: CurrentUser) -> str:
+    """Bỏ trống `session_id` thì server mở thread mới; có thì phải là thread của chính người gọi (nếu không 404)."""
+    if request.session_id is None:
+        return chat_threads.create(user.tenant_id, user.id)
+    _require_own_thread(request.session_id, user)
+    return request.session_id
 
 
 def _to_chat_response(result: dict, session_id: str) -> ChatResponse:
@@ -39,26 +77,82 @@ def _to_chat_response(result: dict, session_id: str) -> ChatResponse:
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest) -> ChatResponse:
-    """Chat với AI agent. Nếu agent đang chờ human review, response chứa hướng dẫn resume."""
+async def chat(
+    request: ChatRequest,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> ChatResponse:
+    """Chat với AI agent. Nếu agent đang chờ human review, response chứa hướng dẫn resume.
+
+    Bỏ trống `session_id` → server mở thread mới. Có `session_id` → phải là thread của chính người gọi, nếu không 404."""
+    session_id = _session_for(request, user)
     try:
-        result = await agent.ainvoke({"query": request.message}, config=_config(request.session_id))
-        return _to_chat_response(result, request.session_id)
+        result = await agent.ainvoke(
+            {"query": request.message}, config=_config(session_id, _tool_ctx(user, session, config))
+        )
+        return _to_chat_response(result, session_id)
     except Exception as exc:
         logger.error("FAILED /chat — %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@router.post("/chat/stream")
+async def chat_stream_endpoint(
+    request: ChatRequest,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> StreamingResponse:
+    """Như /chat nhưng trả `text/event-stream` (docs/card-schema.md mục 7): meta, status, card, rồi done | interrupt | error.
+
+    Lỗi trước khi stream bắt đầu (chưa đăng nhập, session_id không phải của mình, body sai) vẫn là HTTP 401/404/400 như /chat.
+    Lỗi giữa chừng là sự kiện `error` chung, không lộ chi tiết. Thẻ trong sự kiện `card` dựng từ DB cho đúng người gọi."""
+    session_id = _session_for(request, user)
+
+    def build_cards(refs: list[str], draft: dict | None = None) -> list:
+        cards = []
+        for ref in refs:  # id do agent nêu có thể sai hoặc ngoài quyền: bỏ qua, không lộ
+            try:
+                cards.extend(card_svc.get_thread(session, user, ref, config).cards)
+            except NotFound:
+                continue
+        if draft is not None:
+            cards.append(card_svc.leave_draft_card(user, config, draft, session_id))
+        return cards
+
+    events = chat_stream.stream_events(
+        agent,
+        {"query": request.message},
+        _config(session_id, _tool_ctx(user, session, config)),
+        session_id,
+        build_cards,
+    )
+    return StreamingResponse(
+        chat_stream.with_keepalive(chat_stream.encoded(events)),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+    )
+
+
 class ResumeRequest(BaseModel):
-    session_id: str  # bắt buộc — lấy từ ChatResponse.session_id của /chat
+    session_id: str = Field(min_length=1, max_length=64)  # bắt buộc — lấy từ ChatResponse.session_id của /chat
     resume: str  # "approve" | "reject"
 
 
 @router.post("/chat/resume", response_model=ChatResponse)
-async def chat_resume(request: ResumeRequest) -> ChatResponse:
-    """Resume sau HITL interrupt — phê duyệt hoặc từ chối hành động rủi ro."""
+async def chat_resume(
+    request: ResumeRequest,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> ChatResponse:
+    """Resume sau HITL interrupt — phê duyệt hoặc từ chối hành động rủi ro. Chỉ chủ của thread; ngược lại 404."""
+    _require_own_thread(request.session_id, user)
     try:
-        result = await agent.ainvoke(Command(resume=request.resume), config=_config(request.session_id))
+        result = await agent.ainvoke(
+            Command(resume=request.resume), config=_config(request.session_id, _tool_ctx(user, session, config))
+        )
         return _to_chat_response(result, request.session_id)
     except Exception as exc:
         logger.error("FAILED /chat/resume — %s", exc)

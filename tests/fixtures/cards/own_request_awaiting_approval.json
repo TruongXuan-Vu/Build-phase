@@ -1,0 +1,121 @@
+{
+  "thread": {
+    "id": "case:case-1",
+    "case_id": "case-1",
+    "delegation_id": null,
+    "title": "Đơn xin nghỉ 23/11 – 24/11",
+    "subtitle": "Chờ duyệt",
+    "group": "waiting_others",
+    "unread": false,
+    "updated_at": "2026-11-18T01:06:00Z",
+    "urgent": false
+  },
+  "cards": [
+    {
+      "id": "case:case-1/own_request",
+      "type": "own_request",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Đơn xin nghỉ 23/11 – 24/11",
+      "subtitle": "Nghỉ phép năm · 2 ngày làm việc",
+      "badge": {
+        "label": "Chờ duyệt",
+        "tone": "info"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Cơ sở",
+              "value": "Cơ sở A"
+            },
+            {
+              "label": "Loại nghỉ",
+              "value": "Nghỉ phép năm"
+            },
+            {
+              "label": "Thời gian",
+              "value": "23/11/2026 – 24/11/2026 (2 ngày làm việc)"
+            },
+            {
+              "label": "Lý do",
+              "value": "Việc gia đình"
+            }
+          ]
+        },
+        {
+          "type": "timeline",
+          "title": "Diễn biến",
+          "events": [
+            {
+              "text": "Bạn đã tạo đơn",
+              "at": "2026-11-18T01:05:00Z",
+              "actor_id": "u-teacher"
+            },
+            {
+              "text": "Bạn đã gửi đơn chờ duyệt",
+              "at": "2026-11-18T01:06:00Z",
+              "actor_id": "u-teacher"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "edit",
+          "label": "Sửa đơn",
+          "kind": "secondary",
+          "method": "PATCH",
+          "path": "/api/v1/cases/case-1",
+          "headers": null,
+          "body_template": {
+            "version": 3,
+            "reason": "{{reason}}"
+          },
+          "inputs": [
+            {
+              "name": "reason",
+              "kind": "note",
+              "label": "Lý do",
+              "required": true,
+              "default": "Việc gia đình",
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": "Đơn đang chờ duyệt nên chưa sửa được; người duyệt có thể yêu cầu sửa"
+        },
+        {
+          "id": "cancel",
+          "label": "Hủy đơn",
+          "kind": "danger",
+          "method": "DELETE",
+          "path": "/api/v1/cases/case-1",
+          "headers": {
+            "If-Match": "3"
+          },
+          "body_template": null,
+          "inputs": [],
+          "confirm": {
+            "title": "Hủy đơn xin nghỉ?",
+            "consequence": "Đơn chuyển sang Đã hủy và không mở lại được.",
+            "irreversible": true
+          },
+          "disabled_reason": null
+        }
+      ],
+      "stamp": {
+        "text": "Bạn đã gửi đơn chờ duyệt lúc 08:06 18/11",
+        "at": "2026-11-18T01:06:00Z",
+        "actor_id": "u-teacher"
+      }
+    }
+  ]
+}

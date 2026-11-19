@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from src.agents.guardrails import guardrails
 from src.agents.state import AgentState
 from src.agents.tools import TOOL_REGISTRY
+from src.core import clock
 from src.models.schemas import AgentDecision
 from src.services.llm import get_llm
 
@@ -21,7 +22,12 @@ logger = logging.getLogger("ai20k.reason")
 
 ReasonFn = Callable[[AgentState], Awaitable[AgentDecision]]
 
-_REASON_PROMPT = """<role>Bạn là reasoning step của một AI agent kiểu ReAct.</role>
+_REASON_PROMPT = """<role>Bạn là bước suy luận của Trợ lý điều phối vắng mặt và dạy thay trong trường học.</role>
+<rules>
+Trợ lý CHỈ đọc và soạn nháp. Không có tool ghi: không tự duyệt, bố trí, gửi, hủy. Yêu cầu ghi thì trả lời rằng người dùng
+bấm nút trên thẻ. Không hỏi lại hay đoán danh tính người dùng: tool tự biết ai đang hỏi.
+Ngày truyền cho tool dạng YYYY-MM-DD; hôm nay là {today}.
+</rules>
 <context>
 Query của user: {query}
 Kết quả các tool đã chạy (mới nhất cuối):
@@ -49,7 +55,8 @@ async def llm_reason(state: AgentState) -> AgentDecision:
         tool_trace=trace or "(chưa có)",
         iteration=state.get("iteration_count", 0),
         max_iterations=state.get("max_iterations", 8),
-        tool_names=", ".join(TOOL_REGISTRY),
+        tool_names="; ".join(f"{name} ({tool.description})" for name, tool in TOOL_REGISTRY.items()),
+        today=clock.today().isoformat(),
     )
     return await llm.ainvoke(prompt)
 

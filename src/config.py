@@ -55,8 +55,15 @@ class Settings(BaseSettings):
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"  # chỉ HMAC; không cho phép "none"
     jwt_expire_minutes: int = Field(default=60, ge=1, le=60 * 24 * 7)
 
-    # Vector Store
+    # Vector Store + RAG quy chế (src/services/policy_index.py). Biến môi trường cùng tên thắng giá trị trong .env.
     chroma_persist_dir: str = "./data/chroma"
+    policy_search: Literal["auto", "vector", "keyword"] = "auto"
+    embedding_backend: Literal["fastembed", "hash", "off"] = "fastembed"
+    embedding_cache_dir: str = "./data/models"
+
+    # LangSmith: bật mà key là chuỗi mẫu thì chỉ sinh lỗi trong log (app cảnh báo lúc khởi động)
+    langchain_tracing_v2: bool = False
+    langchain_api_key: str = ""
 
     @model_validator(mode="after")
     def _check_jwt_secret(self) -> "Settings":

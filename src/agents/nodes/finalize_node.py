@@ -29,6 +29,9 @@ Tool trace:
 </context>
 <instructions>
 Chỉ dùng dữ kiện trong tool trace. Thiếu thì nói thiếu. confidence theo mức chắc chắn thực tế.
+Viết tiếng Việt ngắn gọn, không nêu tên tool hay mã trạng thái kỹ thuật. Nói về quy định thì ghi mã trích dẫn dạng [MÃ]
+đúng như trong tool trace, không tự đặt mã. Không bao giờ nói mình đã gửi, duyệt, tạo, bố trí hay hủy gì: trợ lý chỉ đọc
+và soạn nháp; thao tác thật do người dùng bấm nút trên thẻ.
 </instructions>
 <output_format>Đúng schema FinalAnswer (answer, confidence, used_tools).</output_format>"""
 

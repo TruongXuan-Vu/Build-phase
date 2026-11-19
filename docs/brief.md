@@ -38,4 +38,4 @@ Một agent quản lý ca vắng mặt từ lúc nhận đơn tới lúc chốt 
 - Hit@3 đề xuất dạy thay ≥ 70% (mục tiêu thăm dò, nhãn do nhóm gán nếu chưa có người dùng thật); 0% vi phạm ràng buộc cứng.
 - Thời gian tới quyết định giảm ≥ 50% so với làm tay; chi phí LLM tham khảo < 0,02 USD/ca.
 
-> Môi trường thử nghiệm: Trường Tiểu học và THCS Mậu Lâm (**dự kiến, chưa xác nhận**). Dữ liệu demo là dữ liệu mẫu có nhãn, không phải dữ liệu thật của trường.
+> Môi trường thử nghiệm: một trường Tiểu học và THCS (ẩn danh; đã phỏng vấn nhân sự trường ngày 18/11/2026). Dữ liệu demo là dữ liệu mẫu có nhãn, không phải dữ liệu thật của trường.

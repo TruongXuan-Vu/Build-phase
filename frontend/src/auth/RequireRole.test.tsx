@@ -8,7 +8,7 @@ import RequireRole from './RequireRole.tsx'
 import { PAGES, canAccess, pagesFor } from './access.ts'
 
 function renderGuard(user: User | null, roles: readonly string[] | null) {
-  const value = { user, expired: false, login: async () => {}, logout: () => {} }
+  const value = { user, expired: false, login: async () => user!, switchRole: async () => user!, logout: () => {} }
   return render(
     <MemoryRouter initialEntries={['/secret']}>
       <AuthContext.Provider value={value}>
@@ -42,7 +42,7 @@ describe('RequireRole', () => {
 
   it('sai vai trò thì hiện 403 và không lộ nội dung', () => {
     renderGuard(TEACHER, ['principal', 'bgh'])
-    expect(screen.getByRole('alert')).toHaveTextContent('403')
+    expect(screen.getByRole('alert')).toHaveTextContent('Không có quyền truy cập')
     expect(screen.queryByText('Nội dung bảo vệ')).not.toBeInTheDocument()
   })
 
@@ -66,15 +66,14 @@ describe('bảng trang theo vai trò (access.ts)', () => {
     expect(canAccess('bgh', ['principal', 'bgh'])).toBe(true)
   })
 
-  it('mỗi vai trò chỉ thấy trang của mình ngoài trang chủ', () => {
+  it('mọi vai trò có Trợ lý; nhật ký cho hiệu trưởng, BGH, quản trị; ủy quyền cho hiệu trưởng và BGH', () => {
     const titles = (role: string) => pagesFor(role).map((p) => p.title)
-    // Quy trình v2: teacher và dept_head (và bgh) tạo đơn; dept_head, principal, bgh điều phối; principal, bgh duyệt; principal quản lý ủy quyền
-    expect(titles('teacher')).toEqual(['Trang chủ', 'Đơn của tôi', 'Việc dạy thay của tôi'])
-    expect(titles('dept_head')).toEqual(['Trang chủ', 'Đơn của tôi', 'Việc dạy thay của tôi', 'Điều phối dạy thay'])
-    expect(titles('bgh')).toEqual(['Trang chủ', 'Đơn của tôi', 'Duyệt đơn', 'Điều phối dạy thay', 'Ủy quyền duyệt'])
-    expect(titles('principal')).toEqual(['Trang chủ', 'Duyệt đơn', 'Điều phối dạy thay', 'Ủy quyền duyệt'])
-    expect(titles('admin')).toEqual(['Trang chủ', 'Quản trị'])
-    expect(titles('vai_tro_la')).toEqual(['Trang chủ'])
+    expect(titles('teacher')).toEqual(['Trợ lý'])
+    expect(titles('dept_head')).toEqual(['Trợ lý'])
+    expect(titles('bgh')).toEqual(['Trợ lý', 'Nhật ký thay đổi', 'Ủy quyền duyệt'])
+    expect(titles('principal')).toEqual(['Trợ lý', 'Nhật ký thay đổi', 'Ủy quyền duyệt'])
+    expect(titles('admin')).toEqual(['Trợ lý', 'Nhật ký thay đổi'])
+    expect(titles('vai_tro_la')).toEqual(['Trợ lý'])
   })
 
   it('đường dẫn trong bảng không trùng nhau', () => {
@@ -82,13 +81,9 @@ describe('bảng trang theo vai trò (access.ts)', () => {
     expect(new Set(PAGES.map((p) => p.key)).size).toBe(PAGES.length)
   })
 
-  it('hiệu trưởng không tạo đơn; tổ trưởng không duyệt; không còn trang giáo vụ', () => {
-    const paths = (role: string) => pagesFor(role).map((p) => p.path)
-    expect(paths('principal')).not.toContain('/my-cases')
-    expect(paths('dept_head')).toContain('/my-cases')
-    expect(paths('dept_head')).not.toContain('/approvals')
-    expect(paths('bgh')).toContain('/approvals')
+  it('không còn trang giáo vụ; màn chọn vai trò không hiện trên menu', () => {
     expect(PAGES.some((p) => p.path === '/registrar' || p.roles?.includes('registrar'))).toBe(false)
+    expect(pagesFor('teacher').some((p) => p.path === '/choose-role')).toBe(false)
   })
 
   it('chỉ hiệu trưởng và BGH vào được trang ủy quyền; fixture vai trò dùng chuỗi đúng', () => {

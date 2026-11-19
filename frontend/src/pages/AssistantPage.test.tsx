@@ -1,0 +1,91 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { applyEvent, EMPTY, type Conversation } from '../assistant/chat.ts'
+import { loadCardFixture } from '../cards/fixtures.ts'
+import { clearSession } from '../lib/session.ts'
+import { DEPT_HEAD, TEACHER, jsonRes, loginRoutes, renderApp, stubBackend } from '../test/helpers.tsx'
+
+function sse(events: [string, unknown][]): Response {
+  const text = events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join('')
+  return new Response(text, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+}
+
+beforeEach(() => clearSession())
+
+async function signIn(email: string) {
+  renderApp('/login')
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('Email'), email)
+  await user.type(screen.getByLabelText('Mật khẩu'), 'pw')
+  await user.click(screen.getByRole('button', { name: 'Đăng nhập' }))
+  await screen.findByTestId('current-user')
+  return user
+}
+afterEach(() => {
+  vi.unstubAllGlobals()
+  clearSession()
+})
+
+describe('applyEvent (mục 7)', () => {
+  it('status gom thành các bước, done ghi câu trả lời và trích dẫn, error bật cờ LLM lỗi', () => {
+    let conv: Conversation = { ...EMPTY, busy: true, messages: [{ id: 'a', from: 'ai', text: '', at: '' }] }
+    conv = applyEvent(conv, 'a', { event: 'meta', data: { session_id: 's1' } }).conv
+    conv = applyEvent(conv, 'a', { event: 'status', data: { text: 'Đang tra cứu' } }).conv
+    conv = applyEvent(conv, 'a', { event: 'status', data: { text: 'Đang soạn' } }).conv
+    const done = applyEvent(conv, 'a', { event: 'done', data: { response: 'Xong', citations: [] } })
+    expect(done.conv.sessionId).toBe('s1')
+    expect(done.conv.messages[0]).toMatchObject({ text: 'Xong', steps: ['Đang tra cứu', 'Đang soạn'], status: undefined })
+    expect(done.conv.busy).toBe(false)
+    expect(applyEvent(conv, 'a', { event: 'error', data: { message: 'x' } }).llmDown).toBe(true)
+  })
+})
+
+describe('Trang Trợ lý (T-037)', () => {
+  it('gửi tin nhắn: hiện câu trả lời và thẻ nháp đơn từ stream', async () => {
+    const draft = loadCardFixture('leave_draft_ready').cards[0]
+    stubBackend(
+      loginRoutes(TEACHER, {
+        'POST /chat/stream': () =>
+          sse([
+            ['meta', { session_id: 's1' }],
+            ['status', { text: 'Đang soạn nháp đơn' }],
+            ['card', { card: draft }],
+            ['done', { session_id: 's1', response: 'Mình đã soạn nháp, bạn xem lại rồi bấm gửi.', citations: [] }],
+          ]),
+      }),
+    )
+    const user = await signIn('t@demo.vn')
+    await user.type(await screen.findByLabelText('Nhắn trợ lý'), 'Xin nghỉ ốm ngày mai vì sốt{Enter}')
+    expect(await screen.findByText('Mình đã soạn nháp, bạn xem lại rồi bấm gửi.')).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: draft.title })).toBeInTheDocument()
+    expect(screen.queryByText('Trợ lý tạm thời không trả lời được.')).not.toBeInTheDocument()
+  })
+
+  it('LLM lỗi giữa chừng: banner nói thẻ và nút vẫn dùng được', async () => {
+    stubBackend(
+      loginRoutes(TEACHER, {
+        'POST /chat/stream': () => sse([['error', { message: 'Trợ lý tạm thời không trả lời được.' }]]),
+      }),
+    )
+    const user = await signIn('t@demo.vn')
+    await user.type(await screen.findByLabelText('Nhắn trợ lý'), 'Chào{Enter}')
+    const banners = await screen.findAllByRole('status')
+    expect(banners.some((b) => /Thẻ đơn, phương án và nút duyệt vẫn\s+dùng được/.test(b.textContent ?? ''))).toBe(true)
+  })
+
+  it('thanh bên nhóm luồng theo việc; bấm luồng thì mở thẻ của luồng đó', async () => {
+    const detail = loadCardFixture('period_plan_with_suggestions')
+    stubBackend(
+      loginRoutes(DEPT_HEAD, {
+        'GET /threads': () => jsonRes([{ ...detail.thread, group: 'need_action', unread: true }]),
+        [`GET /threads/${encodeURIComponent(detail.thread.id)}`]: () => jsonRes(detail),
+      }),
+    )
+    const user = await signIn('d@demo.vn')
+    const nav = within(await screen.findByRole('navigation', { name: 'Các cuộc trò chuyện' }))
+    await user.click(await nav.findByRole('button', { name: new RegExp(detail.thread.title) }))
+    const plan = detail.cards.find((c) => c.type === 'period_plan')!
+    expect(await screen.findByRole('article', { name: plan.title })).toBeInTheDocument()
+  })
+})

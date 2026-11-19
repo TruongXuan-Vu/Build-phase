@@ -50,7 +50,7 @@ src/agents/
   #                     # + safety, retrieve, synthesize, validate (pattern pipeline)
   tools/knowledge.py  # @tool: search_knowledge (RAG+citation), calculate (safe eval)
 prompts/              # system_prompt.md, safeguards.md, citation_rules.md
-eval/                 # golden_dataset + runner + LLM-judge + cost + thresholds
+eval/                 # run_eval.py: 124 ca có nhãn (40 engine + 22 quy tắc/trích dẫn + 19 quy chế + 23 Trợ lý Trường + 20 BO-07), offline; --llm so với LLM thật; TKB thật ở data/
 ```
 
 ## Quyết định kỹ thuật (ADR ngắn)

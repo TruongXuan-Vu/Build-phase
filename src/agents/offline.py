@@ -1,0 +1,192 @@
+"""Trợ lý chạy KHÔNG cần LLM (mock-first): chọn tool bằng luật từ khóa tiếng Việt, viết câu trả lời từ kết quả tool.
+
+Dùng khi chưa có OPENAI_API_KEY (graph tự chọn), và cho eval offline (T-013) để kết quả tất định. Chỉ hiểu các ý định
+chính: soạn đơn nghỉ (cả ngày tương đối "thứ 2 tuần sau"), xem đơn của tôi, xem tiết dạy thay của tôi, gợi ý người
+thay (người điều phối), hỏi quy chế. Yêu cầu GHI ("duyệt giúp", "bố trí giúp")
+được trả lời là phải bấm nút trên thẻ; câu khác thì hướng dẫn những gì trợ lý làm được.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, timedelta
+
+from src.agents.state import AgentState
+from src.core import clock
+from src.models.schemas import AgentDecision, FinalAnswer
+from src.services.timetable_import import fold
+
+HELP = (
+    'Tôi giúp được: soạn đơn xin nghỉ (ví dụ "xin nghỉ ốm từ 23/11 đến 24/11 vì sốt"), xem đơn của bạn, xem các tiết '
+    "bạn được bố trí dạy thay, xem gợi ý người dạy thay (người điều phối), và tra quy chế nghỉ của trường."
+)
+WRITE_REFUSAL = (
+    "Trợ lý không tự duyệt, bố trí, gửi hay hủy. Mở luồng của ca ở thanh bên và bấm nút trên thẻ để thực hiện; nút "
+    "vẫn dùng được khi trợ lý lỗi."
+)
+
+_DATE = re.compile(r"\b(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{2,4}))?\b")
+# "lớp 6/2", "lớp 7.1", "tiết 2-3", "phòng 1.2": số đứng sau các từ này là tên lớp/tiết/phòng, không phải ngày
+_NOT_DATE_BEFORE = re.compile(r"\b(?:lop|tiet|phong|khoi|so)\s*$")
+_REASON = re.compile(r"\b(?:vì|vi|do|lý do|ly do|lí do)\s*[:,]?\s*(.+)$", re.IGNORECASE)
+_POLICY_WORDS = ("quy dinh", "quy che", "bao nhieu", "can gi", "co duoc", "the nao", "ai duyet", "giay kham", "giay to",
+                 "toi da", "xin mien", "duoc nghi", "phai lam gi", "ai sap xep", "ai bo tri")  # fmt: skip
+_WRITE_WORDS = ("duyet giup", "duyet don", "bo tri giup", "phan cong giup", "huy don", "huy giup", "gui giup", "xoa don",
+                "thu hoi", "uy quyen cho")  # fmt: skip
+_DRAFT_WORDS = ("xin nghi", "muon nghi", "can nghi", "nghi om", "nghi phep", "nghi viec rieng", "xin phep nghi",
+                "tao don", "soan don", "lam don")  # fmt: skip
+_MY_PERIODS = ("day thay", "duoc bo tri", "tiet thay", "lich day thay")
+_SUGGEST_WORDS = ("goi y nguoi", "goi y day thay", "de xuat nguoi", "ai day thay duoc", "ai co the day thay",
+                  "xep ai day thay", "nen xep ai", "nen de ai", "ai trong tiet")  # fmt: skip
+_ME = re.compile(r"\btoi\b(?!\s+da\b)")
+_MY_CASES = ("don cua toi", "don nghi cua toi", "trang thai don", "da duyet chua", "don toi", "xem don", "cac don")
+
+
+_WEEKDAY_NUM = {"2": 0, "hai": 0, "3": 1, "ba": 1, "4": 2, "tu": 2, "5": 3, "nam": 3, "6": 4, "sau": 4, "7": 5, "bay": 5,
+                "chu nhat": 6, "cn": 6}  # fmt: skip
+_WEEKDAY = re.compile(r"\b(?:thu\s+(2|3|4|5|6|7|hai|ba|tu|nam|sau|bay)|(chu nhat|cn))\b(?:\s+tuan\s+(sau|toi|nay|truoc))?")
+
+_WEEK_SHIFT = {"sau": 7, "toi": 7, "nay": 0, "truoc": -7}
+
+
+def _year_for(day: int, month: int, today: date) -> date | None:
+    try:
+        d = date(today.year, month, day)
+    except ValueError:
+        return None
+    return d if d >= today - timedelta(days=60) else d.replace(year=today.year + 1)
+
+
+def parse_dates(text: str, today: date | None = None) -> list[date]:
+    """Các ngày nhắc tới, theo thứ tự: dd/mm[/yyyy], "hôm nay", "ngày mai", "ngày kia", "thứ 2 [tuần sau|này|trước]".
+
+    Thứ không kèm tuần là lần gần nhất kể từ hôm nay; "chủ nhật"/"CN" cũng được hiểu."""
+    today = today or clock.today()
+    out: list[tuple[int, date]] = []
+    for m in _DATE.finditer(text):
+        if _NOT_DATE_BEFORE.search(fold(text[max(0, m.start() - 12) : m.start()])):
+            continue
+        day, month, year = int(m.group(1)), int(m.group(2)), m.group(3)
+        if year:
+            y = int(year) + (2000 if len(year) == 2 else 0)
+            try:
+                out.append((m.start(), date(y, month, day)))
+            except ValueError:
+                continue
+        elif (d := _year_for(day, month, today)) is not None:
+            out.append((m.start(), d))
+    f = fold(text)
+    for word, delta in (("hom nay", 0), ("ngay mai", 1), ("ngay kia", 2)):
+        i = f.find(word)
+        if i >= 0:
+            out.append((i, today + timedelta(days=delta)))
+    weekdays = list(_WEEKDAY.finditer(f))
+    # "từ thứ 4 đến thứ 6 tuần sau": cụm tuần đứng cuối áp cho mọi thứ trong câu
+    shared = next((m.group(3) for m in weekdays if m.group(3)), None)
+    monday = today - timedelta(days=today.weekday())
+    for m in weekdays:
+        wd = _WEEKDAY_NUM[m.group(1) or m.group(2)]
+        week = _WEEK_SHIFT.get(m.group(3) or shared or "")
+        if week is None:  # "thứ 2" trần: lần gần nhất từ hôm nay trở đi
+            d = monday + timedelta(days=wd)
+            out.append((m.start(), d if d >= today else d + timedelta(days=7)))
+        else:
+            out.append((m.start(), monday + timedelta(days=week + wd)))
+    return [d for _, d in sorted(out, key=lambda x: x[0])]
+
+
+def draft_args(query: str, today: date | None = None) -> dict:
+    dates = parse_dates(query, today)
+    m = _REASON.search(query)
+    args: dict = {"leave_type": query, "urgent": any(w in fold(query) for w in ("dot xuat", "gap", "khan cap"))}
+    if dates:
+        args["date_from"] = dates[0].isoformat()
+        args["date_to"] = (dates[1] if len(dates) > 1 else dates[0]).isoformat()
+    if m:
+        args["reason"] = m.group(1).strip(" .")
+    return args
+
+
+_BALANCE_WORDS = (
+    "so du",
+    "con bao nhieu ngay phep",
+    "con may ngay phep",
+    "con bao nhieu ngay nghi",
+    "con may ngay nghi",
+    "het phep",
+)
+_CASE_ID = re.compile(r"\bm[ãa]\s+(?:đơn\s+|don\s+)?[:#]?\s*([A-Za-z0-9][\w-]{3,63})\b", re.IGNORECASE)  # "mã abc-123"
+_DAYS_WORDS = ("bao nhieu ngay lam viec", "may ngay lam viec", "dem ngay")
+
+
+def _has(f: str, words: tuple[str, ...]) -> bool:
+    return any(w in f for w in words)
+
+
+def decide(query: str) -> AgentDecision:
+    f = fold(query)
+    is_question = "?" in query or _has(f, _POLICY_WORDS)
+    if _has(f, _WRITE_WORDS) and not is_question:  # "duyệt giúp đơn" là yêu cầu ghi; "ai duyệt đơn?" là câu hỏi
+        return AgentDecision(thought="yêu cầu ghi", action="final", enough_data=True, final_answer=WRITE_REFUSAL)
+    if _has(f, _BALANCE_WORDS):
+        days = parse_dates(query)
+        args: dict = {"leave_type": query}
+        if days:
+            args |= {"date_from": days[0].isoformat(), "date_to": days[-1].isoformat()}
+        return AgentDecision(thought="số dư phép", action="tool", tool_name="check_leave_balance", tool_args=args)
+    if _has(f, _SUGGEST_WORDS):  # tổ trưởng hỏi gợi ý người thay (chỉ đọc; chốt bằng nút trên thẻ)
+        args = {"case_id": m.group(1)} if (m := _CASE_ID.search(query)) else {}
+        return AgentDecision(thought="gợi ý người thay", action="tool", tool_name="suggest_substitutes", tool_args=args)
+    if m := _CASE_ID.search(query):
+        return AgentDecision(
+            thought="một đơn", action="tool", tool_name="get_case_status", tool_args={"case_id": m.group(1)}
+        )
+    if _has(f, _DRAFT_WORDS) and (parse_dates(query) or not is_question):
+        return AgentDecision(
+            thought="soạn nháp", action="tool", tool_name="draft_leave_request", tool_args=draft_args(query)
+        )
+    mine = bool(_ME.search(f))  # "tôi" nhưng không phải "tối đa"
+    if _has(f, _MY_PERIODS) and mine and not _has(f, ("co duoc", "tu choi", "xin mien")):
+        return AgentDecision(
+            thought="tiết dạy thay", action="tool", tool_name="list_my_substitute_periods", tool_args={}
+        )
+    if _has(f, _DAYS_WORDS) and parse_dates(query):
+        days = parse_dates(query)
+        return AgentDecision(
+            thought="đếm ngày",
+            action="tool",
+            tool_name="count_working_days",
+            tool_args={"date_from": days[0].isoformat(), "date_to": days[-1].isoformat()},
+        )
+    if is_question and not _has(f, _MY_CASES):
+        return AgentDecision(
+            thought="tra quy chế", action="tool", tool_name="lookup_policy", tool_args={"question": query}
+        )
+    if _has(f, _MY_PERIODS):
+        return AgentDecision(
+            thought="tiết dạy thay", action="tool", tool_name="list_my_substitute_periods", tool_args={}
+        )
+    if _has(f, _MY_CASES) or "don" in f.split():
+        return AgentDecision(thought="đơn của tôi", action="tool", tool_name="list_my_cases", tool_args={})
+    return AgentDecision(thought="chào", action="final", enough_data=True, final_answer=HELP)
+
+
+async def offline_reason(state: AgentState) -> AgentDecision:
+    trace = state.get("tool_trace", [])
+    if not trace:
+        return decide(state.get("query", ""))
+    last = trace[-1]
+    return AgentDecision(thought="đủ dữ kiện", action="final", enough_data=True, final_answer=str(last["output"]))
+
+
+async def offline_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
+    trace = state.get("tool_trace", [])
+    decision = state.get("last_decision", {}) or {}
+    if trace:
+        text = "\n".join(str(t["output"]) for t in trace)
+    else:
+        text = decision.get("final_answer") or HELP
+    cites = [c["id"] for c in state.get("citations", [])]
+    if cites and not any(f"[{c}]" in text for c in cites):
+        text += "\nNguồn: " + ", ".join(f"[{c}]" for c in cites)
+    return FinalAnswer(answer=text, confidence=0.7 if trace else 0.9, used_tools=[t["tool"] for t in trace])

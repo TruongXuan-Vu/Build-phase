@@ -2,10 +2,11 @@ from datetime import date
 
 import pytest
 from sqlalchemy import create_engine, inspect, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.db.base import Base
-from src.db.models import ApprovalStep, Case, User
+from src.db.models import ApprovalStep, Case, CasePeriod, TimetableSlot, User
 
 
 @pytest.fixture
@@ -111,3 +112,45 @@ def test_campus_delegation_and_campus_columns(engine):
     assert any(i["column_names"] == ["tenant_id"] for i in insp.get_indexes("delegations"))
     assert any(i["column_names"] == ["tenant_id"] for i in insp.get_indexes("campuses"))
     assert any(i["column_names"] == ["campus_id"] for i in insp.get_indexes("cases"))
+
+
+def test_timetable_slot_weekday_and_period_are_range_checked(engine):
+    def slot(**kw):
+        base = {
+            "id": "s1",
+            "tenant_id": "t1",
+            "teacher_id": "u1",
+            "class_id": "6A",
+            "subject": "Toán",
+            "weekday": 1,
+            "period": 1,
+        }
+        return TimetableSlot(**{**base, **kw})
+
+    with Session(engine) as s:
+        s.add(slot(weekday=6, period=10))  # thứ Bảy, tiết 10: hợp lệ
+        s.commit()
+    for bad in ({"weekday": 0}, {"weekday": 7}, {"period": 0}):
+        with Session(engine) as s:
+            s.add(slot(id="bad", **bad))
+            with pytest.raises(IntegrityError):
+                s.commit()
+
+
+def test_case_period_defaults_and_unique_slot_per_date(engine):
+    with Session(engine) as s:
+        s.add(
+            TimetableSlot(id="s1", tenant_id="t1", teacher_id="u1", class_id="6A", subject="Toán", weekday=1, period=1)
+        )
+        s.add(_case())
+        s.flush()
+        s.add(CasePeriod(id="p1", tenant_id="t1", case_id="c1", date=date(2026, 11, 23), slot_id="s1"))
+        s.commit()
+        p = s.get(CasePeriod, "p1")
+        assert (p.status, p.makeup_date, p.period, p.created_at is not None) == ("open", None, None, True)
+        s.add(CasePeriod(id="p2", tenant_id="t1", case_id="c1", date=date(2026, 11, 23), slot_id="s1"))
+        with pytest.raises(IntegrityError):  # cùng ca, cùng ngày, cùng tiết thời khóa biểu
+            s.commit()
+        s.rollback()
+        s.add(CasePeriod(id="p3", tenant_id="t1", case_id="c1", date=date(2026, 11, 24), slot_id="s1"))
+        s.commit()  # ngày khác thì được

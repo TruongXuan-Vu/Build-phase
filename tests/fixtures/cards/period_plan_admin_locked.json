@@ -1,0 +1,243 @@
+{
+  "thread": {
+    "id": "case:case-1",
+    "case_id": "case-1",
+    "delegation_id": null,
+    "title": "Nguyễn Văn An xin nghỉ 23/11 – 24/11",
+    "subtitle": "Chờ bố trí",
+    "group": "waiting_others",
+    "unread": false,
+    "updated_at": "2026-11-18T01:35:00Z",
+    "urgent": false
+  },
+  "cards": [
+    {
+      "id": "case:case-1/pending_approval",
+      "type": "pending_approval",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Nguyễn Văn An xin nghỉ 23/11 – 24/11",
+      "subtitle": "Nghỉ phép năm · Cơ sở A",
+      "badge": {
+        "label": "Chờ bố trí",
+        "tone": "info"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Người xin nghỉ",
+              "value": "Nguyễn Văn An (Giáo viên)"
+            },
+            {
+              "label": "Cơ sở",
+              "value": "Cơ sở A"
+            },
+            {
+              "label": "Loại nghỉ",
+              "value": "Nghỉ phép năm"
+            },
+            {
+              "label": "Thời gian",
+              "value": "23/11/2026 – 24/11/2026 (2 ngày làm việc)"
+            },
+            {
+              "label": "Lý do",
+              "value": "Việc gia đình"
+            }
+          ]
+        }
+      ],
+      "actions": [],
+      "stamp": {
+        "text": "Trần Thị Bình đã duyệt đơn lúc 08:35 18/11. Đơn đã được xử lý, bạn không cần làm gì thêm",
+        "at": "2026-11-18T01:35:00Z",
+        "actor_id": "u-principal"
+      }
+    },
+    {
+      "id": "case:case-1/period_plan",
+      "type": "period_plan",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Phương án dạy thay: Nguyễn Văn An nghỉ 23/11 – 24/11",
+      "subtitle": "3 tiết, còn 3 tiết chưa có người",
+      "badge": {
+        "label": "Chờ bố trí",
+        "tone": "info"
+      },
+      "blocks": [
+        {
+          "type": "period_rows",
+          "title": "Phương án theo tiết",
+          "rows": [
+            {
+              "period_id": "p1",
+              "date": "2026-11-23",
+              "period": 1,
+              "class_name": "7A",
+              "subject": "Toán",
+              "status": {
+                "code": "open",
+                "label": "Chưa có người"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "check",
+                "label": "Kiểm tra"
+              },
+              "editable": false,
+              "done_disabled_reason": null
+            },
+            {
+              "period_id": "p2",
+              "date": "2026-11-23",
+              "period": 2,
+              "class_name": "7A",
+              "subject": "Toán",
+              "status": {
+                "code": "open",
+                "label": "Chưa có người"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "check",
+                "label": "Kiểm tra"
+              },
+              "editable": false,
+              "done_disabled_reason": null
+            },
+            {
+              "period_id": "p3",
+              "date": "2026-11-24",
+              "period": 3,
+              "class_name": "7B",
+              "subject": "Toán",
+              "status": {
+                "code": "open",
+                "label": "Chưa có người"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "check",
+                "label": "Kiểm tra"
+              },
+              "editable": false,
+              "done_disabled_reason": null
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "assign_plan",
+          "label": "Bố trí cả phương án",
+          "kind": "primary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/assignment",
+          "headers": null,
+          "body_template": {
+            "version": 3,
+            "assignments": []
+          },
+          "inputs": [],
+          "confirm": {
+            "title": "Bố trí theo phương án này?",
+            "consequence": "Các tiết được giao cho người thay như đề xuất; họ sẽ thấy việc này trong luồng của mình.",
+            "irreversible": false
+          },
+          "disabled_reason": "Vai trò không được phép thực hiện thao tác này"
+        },
+        {
+          "id": "assign_one",
+          "label": "Chọn một người thay cho các tiết còn trống",
+          "kind": "primary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/assignment",
+          "headers": null,
+          "body_template": {
+            "version": 3,
+            "teacher_id": "{{teacher_id}}"
+          },
+          "inputs": [
+            {
+              "name": "teacher_id",
+              "kind": "teacher_picker",
+              "label": "Người dạy thay",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": "campus-a",
+              "substitute_roles": [
+                "teacher",
+                "dept_head"
+              ]
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": "Vai trò không được phép thực hiện thao tác này"
+        },
+        {
+          "id": "makeup_all",
+          "label": "Chuyển các tiết còn trống sang dạy bù",
+          "kind": "secondary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/makeup",
+          "headers": null,
+          "body_template": {
+            "version": 3,
+            "note": "{{note}}",
+            "makeup_date": "{{makeup_date}}"
+          },
+          "inputs": [
+            {
+              "name": "note",
+              "kind": "note",
+              "label": "Ghi chú",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "makeup_date",
+              "kind": "date",
+              "label": "Ngày dạy bù (nếu đã chọn)",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": "2026-11-23",
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": {
+            "title": "Chuyển sang dạy bù?",
+            "consequence": "Các tiết còn trống không có người thay mà sẽ được dạy bù sau; cần xác nhận khi dạy xong.",
+            "irreversible": false
+          },
+          "disabled_reason": "Vai trò không được phép thực hiện thao tác này"
+        }
+      ],
+      "stamp": null
+    }
+  ]
+}

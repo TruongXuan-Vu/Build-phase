@@ -1,0 +1,65 @@
+"""Verifier C-11 (T-021): kiểm câu trả lời cuối của Trợ lý BẰNG CODE, không chỉ bằng prompt.
+
+Ba luật, chạy sau finalize, trước khi câu trả lời tới người dùng:
+
+1. `claimed_write`: Trợ lý không có tool ghi, nên mọi câu nó tự nhận đã làm thao tác ghi ("tôi đã gửi đơn", "trợ lý vừa
+   bố trí...") là sai. Bỏ câu đó và nhắc người dùng bấm nút trên thẻ.
+2. `unknown_citation`: mã trích dẫn dạng `[MÃ]` phải là đoạn quy chế tool đã trả trong lượt này. Mã lạ (LLM bịa) bị bỏ.
+3. `uncited_policy`: câu trả lời nói về quy định (số ngày, giấy tờ, ai duyệt) mà lượt này không tra quy chế thì gắn lời
+   nhắc "chưa đối chiếu quy chế" thay vì để người dùng tin là quy định.
+
+Hàm thuần (không gọi LLM, không đọc DB) để test và eval chạy offline.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from src.services.timetable_import import fold
+
+_WRITE_VERBS = r"(gửi|gui|duyệt|duyet|tạo|tao|hủy|huy|bố trí|bo tri|phân công|phan cong|lưu|luu|xác nhận|xac nhan|nộp|nop|cập nhật|cap nhat|xóa|xoa|thu hồi|thu hoi|ủy quyền|uy quyen)"
+_CLAIM = re.compile(
+    rf"\b(tôi|toi|mình|minh|trợ lý|tro ly|em)\s+(đã|da|vừa|vua|đã giúp bạn|da giup ban)\s+(giúp bạn\s+)?{_WRITE_VERBS}",
+    re.IGNORECASE,
+)
+_CITE = re.compile(r"\[([A-Z][A-Z0-9_.-]{1,40})\]")
+_POLICY_HINT = ("quy dinh", "quy che", "toi da", "ngay moi nam", "giay kham", "giay to", "duoc phep")
+_SENTENCE = re.compile(r"(?<=[.!?\n])\s+")
+
+WRITE_NOTE = "Trợ lý không tự lưu hay gửi gì; thao tác thật được thực hiện khi bạn bấm nút trên thẻ."
+UNVERIFIED_NOTE = "(Chưa đối chiếu với quy chế đã nạp; hãy hỏi lại để trợ lý tra quy chế.)"
+
+
+@dataclass
+class Verdict:
+    answer: str
+    issues: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.issues
+
+
+def verify(answer: str, *, citation_ids: set[str], looked_up_policy: bool) -> Verdict:
+    issues: list[str] = []
+    sentences = [s for s in _SENTENCE.split(answer.strip()) if s]
+    kept = [s for s in sentences if not _CLAIM.search(s)]
+    if len(kept) != len(sentences):
+        issues.append("claimed_write")
+    text = " ".join(kept).strip()
+
+    def _cite(m: re.Match) -> str:
+        if m.group(1) in citation_ids:
+            return m.group(0)
+        if "unknown_citation" not in issues:
+            issues.append("unknown_citation")
+        return ""
+
+    text = re.sub(r"\s{2,}", " ", _CITE.sub(_cite, text)).strip()
+    if not looked_up_policy and any(h in fold(text) for h in _POLICY_HINT):
+        issues.append("uncited_policy")
+        text = f"{text} {UNVERIFIED_NOTE}".strip()
+    if "claimed_write" in issues:
+        text = f"{text} {WRITE_NOTE}".strip()
+    return Verdict(answer=text or WRITE_NOTE, issues=issues)

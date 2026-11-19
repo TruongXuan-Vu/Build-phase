@@ -1,7 +1,10 @@
-"""Nghiệp vụ ca nghỉ (Quy trình v2): tạo, sửa, gửi duyệt, duyệt, bố trí người thay, xin miễn, dạy bù, hủy.
+"""Nghiệp vụ ca nghỉ (Quy trình v2): tạo, sửa, gửi duyệt, duyệt, hủy; sau duyệt: bố trí người thay, xin miễn, dạy bù
+THEO TỪNG TIẾT.
 
-Mỗi hàm ghi: tìm ca trong phạm vi được xem (lọc tenant) -> kiểm tra `version` -> gọi engine (src/core/fsm.py)
--> cập nhật có điều kiện theo version -> ghi ApprovalStep/SubstituteProposal (nếu có) và AuditLog.
+Mỗi hàm ghi: tìm ca trong phạm vi được xem (lọc tenant) -> kiểm tra `version` -> gọi engine (src/core/fsm.py cho
+duyệt, src/core/period_fsm.py cho từng tiết) -> cập nhật có điều kiện theo version -> ghi ApprovalStep/SubstituteProposal
+(nếu có) và AuditLog. Khi duyệt, ca sinh các tiết cần dạy thay từ thời khóa biểu của người nghỉ (src/services/periods.py);
+sau duyệt, trạng thái của ca được tổng hợp từ trạng thái các tiết.
 Tất cả trong MỘT giao dịch do tầng gọi commit (hàm ở đây chỉ flush), nên lỗi giữa chừng
 rollback cả ca lẫn audit. Khi một hành động được thực hiện theo ủy quyền, audit ghi `acting_for` (hiệu trưởng).
 """
@@ -9,23 +12,27 @@ rollback cả ca lẫn audit. Khi một hành động được thực hiện the
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from sqlalchemy import Select, or_, select, update
+from sqlalchemy import Select, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from src.core import clock
+from src.core import period_fsm as pf
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, tenant_select
 from src.core.errors import Forbidden, InvalidTransition, NotFound, ValidationFailed, VersionConflict
 from src.core.fsm import (
+    ALL_STATES,
     APPROVAL_LEVEL,
+    CANCELLED,
     DECISION_ACTIONS,
     DRAFT,
     EDITABLE_STATES,
     EXEMPTION_OPTIONS,
-    EXEMPTION_REQUESTED,
-    SUBSTITUTE_ASSIGNED,
+    REJECTED,
     Action,
     Actor,
     CaseFacts,
@@ -33,10 +40,10 @@ from src.core.fsm import (
     apply_action,
 )
 from src.core.versioning import check_version
-from src.core.workdays import working_days
-from src.db.models import ApprovalStep, AuditLog, Case, SubstituteProposal, User
-from src.services import delegations, substitutes
+from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, SubstituteProposal, User
+from src.services import delegations, periods, substitutes
 from src.services.audit import list_audit, record_audit
+from src.services.calendar import leave_working_days
 
 # Vai trò xem được mọi ca của trường ngoài approver_role (admin: dashboard). TẠM THỜI viết ở đây vì vai trò
 # chưa chốt; chuyển vào pack khi chốt.
@@ -51,7 +58,7 @@ def _cfg(config: ApprovalConfig | None) -> ApprovalConfig:
 
 def case_working_days(case: Case) -> int:
     """Số ngày làm việc của đơn (chỉ để hiển thị; Quy trình v2 không định tuyến theo số ngày)."""
-    return working_days(case.date_from, case.date_to)
+    return leave_working_days(case.date_from, case.date_to)
 
 
 # ---------- phạm vi xem ----------
@@ -61,7 +68,8 @@ def _scoped_cases(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> S
     """Truy vấn ca mà người dùng được xem: luôn lọc tenant, rồi theo vai trò.
 
     - hiệu trưởng (approver_role) và admin: cả trường.
-    - mọi người: đơn của mình, và ca có mình là người được bố trí dạy thay.
+    - mọi người: đơn của mình, và ca có mình ĐANG là người thay của ít nhất một tiết (bản ghi assigned,
+      exemption_requested hoặc done); người đã bị released (được miễn hoặc bị thay) không còn thấy ca.
     - bgh (vai trò ủy quyền): thêm ca của các cơ sở đang được ủy quyền hiệu lực.
     - tổ trưởng (vai trò điều phối còn lại): thêm ca của người tạo cùng tổ (department).
     """
@@ -69,15 +77,18 @@ def _scoped_cases(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> S
     if user.role == cfg.approver_role or user.role in EXTRA_VIEW_ALL_ROLES:
         return q
     assigned_to_me = select(SubstituteProposal.case_id).where(
-        SubstituteProposal.teacher_id == user.id, SubstituteProposal.tenant_id == user.tenant_id
+        SubstituteProposal.teacher_id == user.id,
+        SubstituteProposal.tenant_id == user.tenant_id,
+        SubstituteProposal.status.in_(substitutes.VISIBLE_STATUSES),
     )
     conds = [Case.requester_id == user.id, Case.id.in_(assigned_to_me)]
-    scope = cfg.coordinator_scope(user.role)
-    if scope == "delegation":
+    if cfg.allow_delegation and user.role == cfg.delegate_role:
+        # Vai trò ủy quyền thấy ca của cơ sở được ủy quyền để duyệt, kể cả khi pack không có luồng bố trí người thay
+        # (không có coordinator_roles, vd packs/bo07.yaml)
         campuses = list(delegations.delegated_campuses(session, user.id, user.tenant_id))
         if campuses:
             conds.append(Case.campus_id.in_(campuses))
-    elif scope == "department" and user.department is not None:
+    elif cfg.coordinator_scope(user.role) == "department" and user.department is not None:
         same_department = select(User.id).where(User.tenant_id == user.tenant_id, User.department == user.department)
         conds.append(Case.requester_id.in_(same_department))
     return q.where(or_(*conds))
@@ -148,8 +159,29 @@ def list_substitutes(
 def _validate_range(date_from: date, date_to: date) -> None:
     if date_to < date_from:
         raise ValidationFailed("date_to phải không trước date_from", fields=["date_to"])
-    if working_days(date_from, date_to) == 0:
+    if leave_working_days(date_from, date_to) == 0:
         raise ValidationFailed("Khoảng ngày không có ngày làm việc nào", fields=["date_from", "date_to"])
+
+
+# C-04: đơn đã gửi đi (chờ duyệt hoặc đã duyệt) mới "giữ" ngày; nháp và đơn bị trả lại để sửa thì chưa. Trùng ngày chỉ
+# CẢNH BÁO trên thẻ và bản nháp, không chặn gửi (chưa xác nhận với trường có cấm hai đơn chồng ngày không).
+HOLDING_STATES = ALL_STATES - EDITABLE_STATES - {REJECTED, CANCELLED}
+
+
+def overlapping_cases(
+    session: Session, tenant_id: str, requester_id: str, date_from: date, date_to: date, *, exclude_id: str | None = None
+) -> list[Case]:
+    """C-04: đơn đã gửi của cùng người có khoảng ngày giao với [date_from, date_to] (gồm cả hai đầu)."""
+    q = select(Case).where(
+        Case.tenant_id == tenant_id,
+        Case.requester_id == requester_id,
+        Case.state.in_(HOLDING_STATES),
+        Case.date_from <= date_to,
+        Case.date_to >= date_from,
+    )
+    if exclude_id:
+        q = q.where(Case.id != exclude_id)
+    return list(session.scalars(q.order_by(Case.date_from, Case.id)))
 
 
 def _cas_update(session: Session, case: Case, expected_version: int, **values: Any) -> None:
@@ -168,7 +200,9 @@ def _cas_update(session: Session, case: Case, expected_version: int, **values: A
 def _require_requester_role(user: CurrentUser, cfg: ApprovalConfig) -> None:
     if user.role not in cfg.requester_roles:
         if user.role == cfg.approver_role:
-            raise Forbidden("Hiệu trưởng xin nghỉ ngoài hệ thống, không tạo hay gửi đơn trong hệ thống")
+            raise Forbidden(
+                f"{cfg.role_label(cfg.approver_role)} xin nghỉ ngoài hệ thống, không tạo hay gửi đơn trong hệ thống"
+            )
         raise Forbidden("Vai trò này không tạo hay gửi đơn xin nghỉ")
 
 
@@ -184,31 +218,37 @@ def _actor(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> Actor:
     return Actor(user.id, user.role, user.department, delegated)
 
 
-def _facts(session: Session, case: Case) -> tuple[CaseFacts, SubstituteProposal | None]:
+def _facts(session: Session, case: Case, cfg: ApprovalConfig | None = None) -> CaseFacts:
     requester = session.get(User, case.requester_id)
-    active = None
-    if case.state in (SUBSTITUTE_ASSIGNED, EXEMPTION_REQUESTED):
-        active = substitutes.active_proposal(session, case)
-    facts = CaseFacts(
+    return CaseFacts(
         state=case.state,
         requester_id=case.requester_id,
         requester_role=requester.role if requester else "",
         requester_department=requester.department if requester else None,
         campus_id=case.campus_id,
-        substitute_id=active.teacher_id if active else None,
+        department_head_available=department_head_available(session, case, requester, cfg),
+        requester_roles=tuple(requester.all_roles) if requester else (),
     )
-    return facts, active
 
 
-def _validate_substitute(
-    session: Session, user: CurrentUser, case: Case, teacher_id: str, cfg: ApprovalConfig, current: str | None = None
-) -> None:
-    """Người dạy thay phải cùng tenant, đúng vai trò, không phải người xin nghỉ (và khác người hiện tại khi đổi)."""
-    teacher = session.scalars(select(User).where(User.id == teacher_id, User.tenant_id == user.tenant_id)).first()
-    if teacher is None or teacher.role not in cfg.substitute_roles or teacher.id == case.requester_id:
-        raise ValidationFailed("Giáo viên không hợp lệ để dạy thay", fields=["teacher_id"])
-    if current is not None and teacher.id == current:
-        raise ValidationFailed("Phải chọn một giáo viên khác với người hiện được bố trí", fields=["teacher_id"])
+def department_head_available(
+    session: Session, case: Case, requester: User | None, config: ApprovalConfig | None = None
+) -> bool:
+    """Tổ của người xin nghỉ có tổ trưởng (vai trò điều phối phạm vi tổ, chính hoặc phụ) khác người xin nghỉ không."""
+    if requester is None or requester.department is None:
+        return False
+    cfg = _cfg(config)
+    if not cfg.leadership_backup_only:
+        return False
+    dept_roles = {r for r in cfg.coordinator_roles if cfg.coordinator_scope(r) == "department"}
+    if not dept_roles:
+        return False
+    people = session.scalars(
+        select(User).where(
+            User.tenant_id == case.tenant_id, User.department == requester.department, User.id != requester.id
+        )
+    )
+    return any(dept_roles & set(u.all_roles) for u in people)
 
 
 # ---------- người tạo đơn ----------
@@ -300,22 +340,14 @@ def _transition(
     config: ApprovalConfig | None,
     *,
     note: str | None = None,
-    teacher_id: str | None = None,
-    reason: str | None = None,
-    option: str | None = None,
-    makeup_date: date | None = None,
 ) -> Case:
+    """Chuyển trạng thái DUYỆT của ca (gửi, duyệt, từ chối, yêu cầu sửa, hủy). Hành động sau duyệt: `_period_action`."""
     cfg = _cfg(config)
     case = get_case_for_action(session, user, case_id, cfg)
     check_version(case.version, version)
     if action is Action.SUBMIT:
         _require_requester_role(user, cfg)
-    facts, active = _facts(session, case)
-    t: Transition = apply_action(facts, action, _actor(session, user, cfg), cfg, option=option)
-
-    replacing = action is Action.ASSIGN or (action is Action.RESOLVE_EXEMPTION and option == "replace")
-    if replacing:  # kiểm tra sau engine để người sai quyền nhận 403 trước
-        _validate_substitute(session, user, case, teacher_id or "", cfg, current=active.teacher_id if active else None)
+    t: Transition = apply_action(_facts(session, case, cfg), action, _actor(session, user, cfg), cfg)
 
     _cas_update(session, case, version, state=t.to_state)
     detail: dict[str, Any] = {"from": t.from_state, "to": t.to_state, "version": case.version}
@@ -330,28 +362,9 @@ def _transition(
         session.add(
             ApprovalStep(case_id=case.id, level=APPROVAL_LEVEL, approver_id=user.id, decision=action.value, note=note)
         )
-    elif replacing:
-        proposal, released = substitutes.create_proposal(session, case, teacher_id=teacher_id)
-        detail.update(proposal_id=proposal.id, teacher_id=teacher_id, rank=proposal.rank)
-        if released:
-            detail["released"] = released
-        if option:
-            detail["option"] = option
-    elif action is Action.REQUEST_EXEMPTION and active is not None:
-        active.status = substitutes.EXEMPTION_REQUESTED
-        active.exemption_reason = reason
-        detail.update(proposal_id=active.id, teacher_id=active.teacher_id, reason=reason)
-    elif action is Action.RESOLVE_EXEMPTION and active is not None:  # keep hoặc makeup (replace ở nhánh trên)
-        active.status = substitutes.ASSIGNED if option == "keep" else substitutes.RELEASED
-        if option == "keep":
-            active.exemption_reason = None  # lý do cũ còn trong audit; bản ghi trở lại trạng thái bình thường
-        detail.update(proposal_id=active.id, teacher_id=active.teacher_id, option=option)
-    elif action is Action.REPORT_DONE:
-        if active is not None:
-            active.status = substitutes.DONE
-            detail.update(proposal_id=active.id, teacher_id=active.teacher_id)
-    elif action is Action.SCHEDULE_MAKEUP and makeup_date:
-        detail["makeup_date"] = makeup_date.isoformat()
+    if action is Action.APPROVE:  # cùng giao dịch: sinh các tiết cần dạy thay từ thời khóa biểu của người nghỉ
+        created = periods.generate_for_case(session, case)
+        detail["periods"] = [{"period_id": p.id, "from": None, "to": p.status} for p in created]
 
     record_audit(
         session,
@@ -401,7 +414,336 @@ def cancel(
     return _transition(session, user, case_id, version, Action.CANCEL, config)
 
 
-# ---------- sau duyệt: bố trí, xin miễn, dạy bù ----------
+# ---------- sau duyệt: bố trí, xin miễn, dạy bù THEO TỪNG TIẾT ----------
+
+
+@dataclass(frozen=True)
+class Assignment:
+    """Một mục của yêu cầu bố trí: có `teacher_id` thì bố trí người thay cho tiết, không có thì xếp tiết đó dạy bù."""
+
+    period_id: str
+    teacher_id: str | None = None
+    makeup_date: date | None = None
+    note: str | None = None
+
+
+@dataclass
+class _Step:
+    period: CasePeriod
+    transition: pf.PeriodTransition
+    teacher_id: str | None = None  # người thay mới (bố trí hoặc đổi người)
+    makeup_date: date | None = None
+    note: str | None = None
+
+
+def list_period_views(
+    session: Session, user: CurrentUser, case_id: str, config: ApprovalConfig | None = None
+) -> list[tuple[CasePeriod, SubstituteProposal | None]]:
+    """Các tiết của ca (người xem được ca thì xem được) kèm bản ghi bố trí hiện tại của từng tiết."""
+    case = get_case(session, user, case_id, config)
+    return period_views(session, case)
+
+
+def period_views(session: Session, case: Case) -> list[tuple[CasePeriod, SubstituteProposal | None]]:
+    current = periods.current_proposals(session, case)
+    return [(p, current.get(p.id)) for p in periods.list_periods(session, case)]
+
+
+def is_substitute(user: User, cfg: ApprovalConfig) -> bool:
+    """Có ít nhất một vai trò (chính hoặc phụ) thuộc `substitute_roles`."""
+    return bool(set(user.all_roles) & set(cfg.substitute_roles))
+
+
+def substitute_campus(session: Session, case: Case, cfg: ApprovalConfig) -> str | None:
+    """Cơ sở dùng để lọc người dạy thay khi pack bật same_campus: cơ sở của đơn, đơn không có thì cơ sở hiện tại của
+    người xin nghỉ. Cả hai đều trống thì None: không lọc, và thẻ phương án ghi cảnh báo (suggestions.CAMPUS_UNKNOWN)."""
+    if not cfg.substitute_same_campus:
+        return None
+    if case.campus_id:
+        return case.campus_id
+    requester = session.get(User, case.requester_id)
+    return requester.campus_id if requester else None
+
+
+def _validate_teacher(
+    session: Session,
+    user: CurrentUser,
+    case: Case,
+    teacher_id: str,
+    cfg: ApprovalConfig,
+    *,
+    field: str,
+    current_ids: frozenset[str] = frozenset(),
+) -> None:
+    """Người dạy thay phải cùng tenant, đúng vai trò, không phải người xin nghỉ (và khác người hiện được bố trí)."""
+    teacher = session.scalars(select(User).where(User.id == teacher_id, User.tenant_id == user.tenant_id)).first()
+    if teacher is None or not is_substitute(teacher, cfg) or teacher.id == case.requester_id:
+        raise ValidationFailed("Giáo viên không hợp lệ để dạy thay", fields=[field])
+    campus = substitute_campus(session, case, cfg)
+    if campus and teacher.campus_id != campus:
+        raise ValidationFailed("Người dạy thay phải cùng cơ sở với đơn nghỉ", fields=[field])
+    if teacher.id in current_ids:
+        raise ValidationFailed("Phải chọn một giáo viên khác với người hiện được bố trí", fields=[field])
+
+
+def exemptions_used(session: Session, case: Case, user_id: str) -> int:
+    """Số lần `user_id` đã xin miễn trong ca (mỗi yêu cầu xin miễn tính MỘT lần dù gồm nhiều tiết). Đếm từ audit
+    (`case.request_exemption` ghi đúng một dòng mỗi yêu cầu, không sửa không xóa), nên `keep` không làm lượt được hoàn."""
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(AuditLog)
+            .where(
+                AuditLog.tenant_id == case.tenant_id,
+                AuditLog.case_id == case.id,
+                AuditLog.action == f"case.{Action.REQUEST_EXEMPTION.value}",
+                AuditLog.actor_id == user_id,
+            )
+        )
+        or 0
+    )
+
+
+def exemptions_left(session: Session, case: Case, user_id: str, cfg: ApprovalConfig) -> int | None:
+    """Số lần xin miễn còn lại của `user_id` trong ca; None nếu cấu hình không giới hạn."""
+    if cfg.max_exemption_requests is None:
+        return None
+    return max(cfg.max_exemption_requests - exemptions_used(session, case, user_id), 0)
+
+
+def _period_action(
+    session: Session,
+    user: CurrentUser,
+    case_id: str,
+    version: int,
+    action: Action,
+    config: ApprovalConfig | None,
+    *,
+    period_ids: list[str] | None = None,
+    assignments: list[Assignment] | None = None,
+    teacher_id: str | None = None,
+    option: str | None = None,
+    reason: str | None = None,
+    note: str | None = None,
+    makeup_date: date | None = None,
+) -> Case:
+    """Chạy một hành động sau duyệt trên một hay nhiều tiết, nguyên tử: một tiết sai là cả yêu cầu thất bại.
+
+    Thứ tự lỗi: version (409) -> ca chưa ở trạng thái sau duyệt (409) -> trạng thái tiết (409) -> sai người (403) ->
+    dữ liệu bố trí không hợp lệ (400). Sau đó đổi trạng thái ca (khóa version) rồi trạng thái từng tiết (khóa theo
+    trạng thái cũ), ghi bản ghi bố trí và MỘT dòng audit cấp ca có danh sách `periods`.
+    """
+    cfg = _cfg(config)
+    case = get_case_for_action(session, user, case_id, cfg)
+    check_version(case.version, version)
+    facts = _facts(session, case, cfg)
+    pf.check_case_state(facts, action)
+    actor = _actor(session, user, cfg)
+    all_periods = periods.list_periods(session, case)
+    by_id = {p.id: p for p in all_periods}
+    current = periods.current_proposals(session, case)
+
+    def holder(p: CasePeriod) -> str | None:
+        prop = current.get(p.id)
+        return prop.teacher_id if prop and prop.status in substitutes.ACTIVE_STATUSES else None
+
+    today = clock.today()
+
+    def run(p: CasePeriod, act: Action) -> pf.PeriodTransition:
+        pfacts = pf.PeriodFacts(p.status, holder(p), p.date, periods.period_label(p))
+        return pf.apply_period_action(facts, pfacts, act, actor, cfg, option=option, today=today)
+
+    def explicit(ids: list[str], field: str) -> list[CasePeriod]:
+        if len(set(ids)) != len(ids) or not set(ids) <= set(by_id):
+            raise ValidationFailed("Có tiết không thuộc ca này hoặc bị lặp", fields=[field])
+        return [by_id[i] for i in ids]
+
+    def choose(act: Action) -> list[tuple[CasePeriod, pf.PeriodTransition]]:
+        """period_ids rõ ràng: mọi tiết phải hợp lệ. Bỏ trống: mọi tiết hợp lệ của người gọi."""
+        if period_ids:
+            return [(p, run(p, act)) for p in explicit(period_ids, "period_ids")]
+        candidates = [p for p in all_periods if p.status in pf.APPLICABLE_STATUSES[act]]
+        if not candidates:
+            raise InvalidTransition(
+                f"Không có tiết nào ở trạng thái {sorted(pf.APPLICABLE_STATUSES[act])} để '{act.value}'"
+            )
+        ok: list[tuple[CasePeriod, pf.PeriodTransition]] = []
+        denied: Forbidden | None = None
+        too_early: InvalidTransition | None = None
+        for p in candidates:
+            try:
+                ok.append((p, run(p, act)))
+            except Forbidden as exc:
+                denied = denied or exc
+            except InvalidTransition as exc:  # tiết đúng trạng thái nhưng chưa tới ngày báo hoàn thành
+                too_early = too_early or exc
+        if not ok:
+            raise denied or too_early  # type: ignore[misc]  # có ứng viên mà không tiết nào qua nên chắc chắn có lỗi
+        return ok
+
+    steps: list[_Step] = []
+    field = "teacher_id"
+    if action is Action.ASSIGN and assignments is not None:
+        field = "assignments"
+        if not assignments:
+            raise ValidationFailed("assignments không được rỗng", fields=["assignments"])
+        explicit([a.period_id for a in assignments], "assignments")  # thuộc ca và không lặp
+        for a in assignments:
+            if a.teacher_id and a.makeup_date:
+                raise ValidationFailed(
+                    "makeup_date chỉ dùng khi xếp dạy bù (không có teacher_id)", fields=["assignments"]
+                )
+            p = by_id[a.period_id]
+            steps.append(
+                _Step(
+                    p,
+                    run(p, Action.ASSIGN if a.teacher_id else Action.SCHEDULE_MAKEUP),
+                    a.teacher_id,
+                    a.makeup_date,
+                    a.note,
+                )
+            )
+    elif action in (Action.ASSIGN, Action.SCHEDULE_MAKEUP):
+        for p, t in choose(action):
+            steps.append(_Step(p, t, teacher_id if action is Action.ASSIGN else None, makeup_date, note))
+    elif action is Action.RESOLVE_EXEMPTION:
+        for p, t in choose(action):
+            new_teacher = teacher_id if option == "replace" else None
+            steps.append(_Step(p, t, new_teacher, makeup_date if option == "makeup" else None, note))
+    else:
+        steps = [_Step(p, t) for p, t in choose(action)]
+
+    if action is Action.REQUEST_EXEMPTION and cfg.max_exemption_requests is not None:
+        used = exemptions_used(session, case, user.id)
+        if used >= cfg.max_exemption_requests:
+            raise InvalidTransition(
+                f"Bạn đã xin miễn {used}/{cfg.max_exemption_requests} lần trong ca này, không xin thêm được; "
+                "liên hệ người điều phối"
+            )
+
+    if action is Action.REPORT_DONE:  # xác nhận dạy bù cần ngày dạy bù, không sớm hơn ngày của tiết gốc
+        for st in steps:
+            if st.transition.from_status != pf.MAKEUP:
+                continue
+            chosen = makeup_date or st.period.makeup_date
+            if chosen is None:
+                raise ValidationFailed(
+                    f"Xác nhận dạy bù {periods.period_label(st.period)} phải có makeup_date (ngày đã dạy bù)",
+                    fields=["makeup_date"],
+                )
+            if chosen < st.period.date:
+                raise ValidationFailed(
+                    f"makeup_date {chosen.isoformat()} sớm hơn ngày của {periods.period_label(st.period)} "
+                    f"({st.period.date.isoformat()})",
+                    fields=["makeup_date"],
+                )
+            st.makeup_date = chosen
+
+    # Kiểm tra người thay (sau engine để người sai quyền nhận 403 trước): hợp lệ, không trùng lịch, không đang nghỉ
+    booked: set[tuple[str, date, int]] = set()
+    for st in steps:
+        if not st.teacher_id:
+            continue
+        old = holder(st.period)
+        _validate_teacher(
+            session, user, case, st.teacher_id, cfg, field=field, current_ids=frozenset([old] if old else [])
+        )
+        clash = periods.find_conflict(session, st.period, st.teacher_id)
+        if st.period.period is not None:
+            key = (st.teacher_id, st.period.date, st.period.period)
+            if clash is None and key in booked:
+                clash = f"được bố trí hai tiết cùng lúc (tiết {key[2]} ngày {key[1].isoformat()})"
+            booked.add(key)
+        if clash:
+            raise ValidationFailed(
+                f"Giáo viên {st.teacher_id} không dạy thay được: {clash}",
+                fields=["assignments"] if action is Action.ASSIGN else ["teacher_id"],
+            )
+
+    from_state = case.state
+    new_status = {p.id: p.status for p in all_periods}
+    for st in steps:
+        new_status[st.period.id] = st.transition.to_status
+    _cas_update(session, case, version, state=pf.derive_case_state(new_status.values()))
+
+    entries: list[dict[str, Any]] = []
+    released_all: list[str] = []
+    proposals: list[SubstituteProposal] = []
+    for st in steps:
+        p, t = st.period, st.transition
+        teacher = holder(p)
+        if t.to_status == pf.ASSIGNED and st.teacher_id:  # bố trí mới hoặc đổi người
+            proposal, released = substitutes.create_proposal(session, case, p, teacher_id=st.teacher_id)
+            proposals.append(proposal)
+            released_all += released
+            periods.set_status(session, p, t.from_status, t.to_status)
+            teacher = st.teacher_id
+        elif t.to_status == pf.MAKEUP:  # xếp dạy bù: tiết open, hoặc xin miễn được xử lý bằng dạy bù
+            active = substitutes.active_proposal(session, p) if t.from_status == pf.EXEMPTION_REQUESTED_PERIOD else None
+            if active is not None:
+                active.status = substitutes.RELEASED
+            periods.set_status(session, p, t.from_status, t.to_status, makeup_date=st.makeup_date)
+            teacher = None
+        elif t.action is Action.REQUEST_EXEMPTION:
+            active = substitutes.active_proposal(session, p)
+            if active is not None:
+                active.status = substitutes.EXEMPTION_REQUESTED
+                active.exemption_reason = reason
+            periods.set_status(session, p, t.from_status, t.to_status)
+        elif t.action is Action.RESOLVE_EXEMPTION:  # keep: giữ phân công, bản ghi trở lại trạng thái bình thường
+            active = substitutes.active_proposal(session, p)
+            if active is not None:
+                active.status = substitutes.ASSIGNED
+                active.exemption_reason = None  # lý do cũ còn trong audit
+            periods.set_status(session, p, t.from_status, t.to_status)
+        else:  # REPORT_DONE: người thay báo xong (bản ghi thành done) hoặc người điều phối xác nhận đã dạy bù
+            active = substitutes.active_proposal(session, p) if t.from_status == pf.ASSIGNED else None
+            if active is not None:
+                active.status = substitutes.DONE
+            confirmed = {"makeup_date": st.makeup_date} if t.from_status == pf.MAKEUP else {}
+            periods.set_status(session, p, t.from_status, t.to_status, **confirmed)
+        entry: dict[str, Any] = {"period_id": p.id, "from": t.from_status, "to": t.to_status}
+        if teacher:
+            entry["teacher_id"] = teacher
+        if p.makeup_date and (p.status == pf.MAKEUP or t.from_status == pf.MAKEUP):
+            entry["makeup_date"] = p.makeup_date.isoformat()
+        entries.append(entry)
+
+    detail: dict[str, Any] = {"from": from_state, "to": case.state, "version": case.version, "periods": entries}
+    acting_for = next((st.transition.acting_for for st in steps if st.transition.acting_for), None)
+    if acting_for:
+        detail["acting_for"] = acting_for
+    if note:
+        detail["note"] = note
+    if option:
+        detail["option"] = option
+    if reason:
+        detail["reason"] = reason
+    teachers = {e["teacher_id"] for e in entries if "teacher_id" in e}
+    if len(teachers) == 1:
+        detail["teacher_id"] = next(iter(teachers))
+    if released_all:
+        detail["released"] = released_all
+    if len(proposals) == 1:
+        detail.update(proposal_id=proposals[0].id, rank=proposals[0].rank)
+    makeup_dates = {e["makeup_date"] for e in entries if "makeup_date" in e}
+    if len(makeup_dates) == 1:
+        detail["makeup_date"] = next(iter(makeup_dates))
+
+    audit_action = action
+    if action is Action.ASSIGN and all(st.transition.action is Action.SCHEDULE_MAKEUP for st in steps):
+        audit_action = Action.SCHEDULE_MAKEUP  # yêu cầu bố trí chỉ gồm tiết xếp dạy bù
+    record_audit(
+        session,
+        tenant_id=user.tenant_id,
+        case_id=case.id,
+        actor_id=user.id,
+        action=f"case.{audit_action.value}",
+        tool_result=detail,
+        pack_version=cfg.pack_version,
+    )
+    session.flush()
+    return case
 
 
 def assign_substitute(
@@ -409,20 +751,38 @@ def assign_substitute(
     user: CurrentUser,
     case_id: str,
     *,
-    teacher_id: str,
     version: int,
+    teacher_id: str | None = None,
+    assignments: list[Assignment] | None = None,
     config: ApprovalConfig | None = None,
 ) -> Case:
-    """Bố trí người dạy thay (awaiting_substitute -> substitute_assigned)."""
-    return _transition(session, user, case_id, version, Action.ASSIGN, config, teacher_id=teacher_id)
+    """Bố trí theo từng tiết (`assignments`: mỗi tiết một người thay hoặc xếp dạy bù; bố trí một phần được) hoặc dạng
+    cũ (`teacher_id`: một người cho mọi tiết đang open). Tiết phải đang open."""
+    if assignments is not None and teacher_id:
+        raise ValidationFailed("Chỉ dùng một trong teacher_id hoặc assignments", fields=["teacher_id", "assignments"])
+    if assignments is None and not teacher_id:
+        raise ValidationFailed("Thiếu teacher_id (hoặc assignments)", fields=["teacher_id"])
+    return _period_action(
+        session, user, case_id, version, Action.ASSIGN, config, teacher_id=teacher_id, assignments=assignments
+    )
 
 
 def report_done(
-    session: Session, user: CurrentUser, case_id: str, *, version: int, config: ApprovalConfig | None = None
+    session: Session,
+    user: CurrentUser,
+    case_id: str,
+    *,
+    version: int,
+    period_ids: list[str] | None = None,
+    makeup_date: date | None = None,
+    config: ApprovalConfig | None = None,
 ) -> Case:
-    """Người thay báo hoàn thành (substitute_assigned -> completed), hoặc người điều phối xác nhận đã dạy bù
-    (makeup_pending -> completed)."""
-    return _transition(session, user, case_id, version, Action.REPORT_DONE, config)
+    """Người thay báo xong các tiết được bố trí cho mình (chỉ tiết có ngày <= hôm nay giờ Việt Nam), hoặc người điều phối
+    xác nhận các tiết đã dạy bù (bắt buộc có `makeup_date`, gửi kèm hoặc có sẵn, không sớm hơn ngày của tiết gốc).
+    Bỏ trống `period_ids` = mọi tiết hợp lệ của người gọi. Mọi tiết done thì ca completed."""
+    return _period_action(
+        session, user, case_id, version, Action.REPORT_DONE, config, period_ids=period_ids, makeup_date=makeup_date
+    )
 
 
 def request_exemption(
@@ -432,13 +792,16 @@ def request_exemption(
     *,
     reason: str,
     version: int,
+    period_ids: list[str] | None = None,
     config: ApprovalConfig | None = None,
 ) -> Case:
-    """Người thay gửi lý do chính đáng để xin miễn hoặc đổi (substitute_assigned -> exemption_requested)."""
+    """Người thay gửi lý do chính đáng để xin miễn hoặc đổi các tiết được bố trí cho mình."""
     reason = (reason or "").strip()
     if not reason:
         raise ValidationFailed("Xin miễn phải kèm lý do", fields=["reason"])
-    return _transition(session, user, case_id, version, Action.REQUEST_EXEMPTION, config, reason=reason)
+    return _period_action(
+        session, user, case_id, version, Action.REQUEST_EXEMPTION, config, period_ids=period_ids, reason=reason
+    )
 
 
 def resolve_exemption(
@@ -450,24 +813,28 @@ def resolve_exemption(
     version: int,
     teacher_id: str | None = None,
     note: str | None = None,
+    makeup_date: date | None = None,
+    period_ids: list[str] | None = None,
     config: ApprovalConfig | None = None,
 ) -> Case:
-    """Xử lý xin miễn: keep (giữ phân công), replace (chọn giáo viên khác) hoặc makeup (xếp dạy bù)."""
+    """Xử lý xin miễn các tiết đang chờ: keep (giữ phân công), replace (chọn giáo viên khác) hoặc makeup (dạy bù)."""
     if option not in EXEMPTION_OPTIONS:
         raise ValidationFailed(f"option phải là một trong {list(EXEMPTION_OPTIONS)}", fields=["option"])
     if option == "replace" and not teacher_id:
         raise ValidationFailed("Đổi người phải nêu teacher_id của giáo viên thay thế", fields=["teacher_id"])
     note = (note or "").strip() or None
-    return _transition(
+    return _period_action(
         session,
         user,
         case_id,
         version,
         Action.RESOLVE_EXEMPTION,
         config,
+        period_ids=period_ids,
         option=option,
         teacher_id=teacher_id,
         note=note,
+        makeup_date=makeup_date,
     )
 
 
@@ -481,8 +848,8 @@ def schedule_makeup(
     makeup_date: date | None = None,
     config: ApprovalConfig | None = None,
 ) -> Case:
-    """Không tìm được người thay: chuyển ca sang chờ dạy bù (awaiting_substitute -> makeup_pending)."""
+    """Chuyển mọi tiết đang open sang dạy bù (không tìm được người thay)."""
     note = (note or "").strip() or None
-    return _transition(
+    return _period_action(
         session, user, case_id, version, Action.SCHEDULE_MAKEUP, config, note=note, makeup_date=makeup_date
     )

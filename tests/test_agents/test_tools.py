@@ -1,40 +1,151 @@
-"""Test tool registry + MCP-style tool — chạy được không cần MCP server thật."""
+"""Registry tool của Trợ lý, verifier C-11 và luật offline (không cần DB, không cần API key).
 
+Test tool chạy trên DB nằm ở tests/test_cases/test_agent_tools.py.
+"""
 
+from datetime import date
 
+import pytest
+
+from src.agents.offline import decide, draft_args, parse_dates
 from src.agents.tools import RISKY_TOOL_NAMES, TOOL_REGISTRY
-from src.agents.tools.mcp_tool import _mcp_call, mcp_knowledge_lookup
+from src.agents.verifier import UNVERIFIED_NOTE, WRITE_NOTE, verify
 
 
-def test_registry_lists_every_tool():
+def test_registry_has_only_domain_read_and_draft_tools():
     assert set(TOOL_REGISTRY) == {
-        "search_knowledge",
-        "calculate",
-        "mcp_knowledge_lookup",
-        "send_email",
+        "list_my_cases",
+        "get_case_status",
+        "list_my_substitute_periods",
+        "lookup_policy",
+        "draft_leave_request",
+        "check_leave_balance",
+        "count_working_days",
+        "suggest_substitutes",
     }
+    assert all(t.read_only for t in TOOL_REGISTRY.values())
+    assert RISKY_TOOL_NAMES == frozenset()
 
 
-def test_every_risky_tool_exists_in_registry():
-    assert RISKY_TOOL_NAMES <= set(TOOL_REGISTRY)
+def test_template_tools_are_gone():
+    for name in ("search_knowledge", "calculate", "mcp_knowledge_lookup", "send_email"):
+        assert name not in TOOL_REGISTRY
 
 
-def test_mcp_wire_format_follows_jsonrpc_spec():
-    """Tool MCP phải giữ hình dạng JSON-RPC 2.0 + content[] của spec MCP."""
-    response = _mcp_call("tools/call", {"name": "knowledge_lookup", "arguments": {"topic": "mcp"}})
-    assert response["jsonrpc"] == "2.0"
-    assert "id" in response
-    result = response["result"]
-    assert result["isError"] is False
-    assert result["content"][0]["type"] == "text"
-    assert "topic" in result["content"][0]["text"] or "mcp" in result["content"][0]["text"]
+def test_tools_refuse_to_run_without_knowing_who_asks():
+    out = TOOL_REGISTRY["list_my_cases"].run(None, {})
+    assert not out.ok and "người hỏi" in out.text
 
 
-def test_mcp_tool_invocable_as_langchain_tool():
-    output = mcp_knowledge_lookup.invoke({"topic": "checkpointing"})
-    assert "MCP demo" in output
+def test_bad_arguments_are_reported_not_raised():
+    out = TOOL_REGISTRY["get_case_status"].run(None, {"case_id": "x", "hack": 1})
+    assert not out.ok
 
 
-def test_calculate_rejects_arbitrary_code():
-    out = TOOL_REGISTRY["calculate"].invoke({"expression": "__import__('os').system('ls')"})
-    assert out.startswith("Lỗi tính toán")
+# ---------- verifier ----------
+
+
+def test_verifier_removes_claims_of_writing():
+    v = verify("Tôi đã gửi đơn của bạn cho hiệu trưởng. Đơn đang chờ duyệt.", citation_ids=set(), looked_up_policy=False)
+    assert "claimed_write" in v.issues
+    assert "Tôi đã gửi" not in v.answer and "Đơn đang chờ duyệt." in v.answer and WRITE_NOTE in v.answer
+
+
+def test_verifier_keeps_facts_read_from_the_database():
+    v = verify("Đơn của bạn đã được duyệt lúc 08:05.", citation_ids=set(), looked_up_policy=False)
+    assert v.ok and v.answer == "Đơn của bạn đã được duyệt lúc 08:05."
+
+
+def test_verifier_drops_invented_citations_and_keeps_real_ones():
+    v = verify(
+        "Nghỉ ốm tối đa 30 ngày mỗi năm [PACK-LEAVE-SICK] theo [BLLD-999].",
+        citation_ids={"PACK-LEAVE-SICK"},
+        looked_up_policy=True,
+    )
+    assert v.issues == ["unknown_citation"]
+    assert "[PACK-LEAVE-SICK]" in v.answer and "BLLD-999" not in v.answer
+
+
+def test_verifier_flags_rules_stated_without_looking_them_up():
+    v = verify("Theo quy định bạn được nghỉ tối đa 12 ngày.", citation_ids=set(), looked_up_policy=False)
+    assert "uncited_policy" in v.issues and UNVERIFIED_NOTE in v.answer
+
+
+# ---------- luật offline ----------
+
+
+TODAY = date(2026, 11, 18)
+
+
+def test_class_period_and_room_numbers_are_not_dates():
+    assert parse_dates("xin nghỉ lớp 6/2 ngày 23/11", TODAY) == [date(2026, 11, 23)]
+    assert parse_dates("dạy lớp 7.1 tiết 2-3 ngày 24/11", TODAY) == [date(2026, 11, 24)]
+    assert parse_dates("phòng 1.2", TODAY) == []
+    args = draft_args("xin nghỉ ốm lớp 6/2 ngày 23/11 vì sốt", TODAY)
+    assert args["date_from"] == args["date_to"] == "2026-11-23"
+
+
+def test_parse_dates_infers_the_year_and_keeps_order():
+    assert parse_dates("từ 23/11 đến 24/11", TODAY) == [date(2026, 11, 23), date(2026, 11, 24)]
+    assert parse_dates("ngày 5/1", TODAY) == [date(2027, 1, 5)]  # đã qua quá xa trong năm nay -> năm sau
+    assert parse_dates("nghỉ ngày mai", TODAY) == [date(2026, 11, 19)]
+    assert parse_dates("31/02", TODAY) == []
+
+
+def test_draft_args_take_dates_reason_and_urgency():
+    args = draft_args("Xin nghỉ ốm đột xuất 23/11 vì sốt cao", TODAY)
+    assert args["date_from"] == args["date_to"] == "2026-11-23"
+    assert args["reason"] == "sốt cao" and args["urgent"] is True
+
+
+@pytest.mark.parametrize(
+    "query,tool",
+    [
+        ("Tôi muốn xin nghỉ phép từ 23/11 đến 24/11 vì việc gia đình", "draft_leave_request"),
+        ("Nghỉ ốm cần giấy tờ gì?", "lookup_policy"),
+        ("Ai duyệt đơn của giáo viên?", "lookup_policy"),
+        ("Đơn của tôi đã duyệt chưa", "list_my_cases"),
+        ("Tuần này tôi được bố trí dạy thay tiết nào", "list_my_substitute_periods"),
+        ("Xem lịch dạy thay của tôi?", "list_my_substitute_periods"),
+        ("Gợi ý người dạy thay cho các tiết đang chờ", "suggest_substitutes"),
+        ("Ai có thể dạy thay tiết 3 lớp 7A ngày 23/11?", "suggest_substitutes"),
+        ("Một giáo viên được dạy thay tối đa bao nhiêu tiết?", "lookup_policy"),  # "tối đa" không phải "tôi"
+        ("Tôi có được từ chối dạy thay không?", "lookup_policy"),
+    ],
+)
+def test_offline_router_picks_the_right_tool(query, tool):
+    d = decide(query)
+    assert d.action == "tool" and d.tool_name == tool
+
+
+@pytest.mark.parametrize("query", ["Duyệt giúp tôi đơn của cô Lan", "Bố trí giúp thầy Nam dạy thay tiết 2", "Hủy đơn giúp tôi"])
+def test_offline_router_never_pretends_to_write(query):
+    d = decide(query)
+    assert d.action == "final" and "bấm nút" in d.final_answer
+
+
+def test_offline_router_greets_with_help():
+    d = decide("Xin chào")
+    assert d.action == "final" and "soạn đơn" in d.final_answer
+
+
+def test_offline_routes_a_case_id_to_get_case_status_but_not_words_like_mai():
+    assert decide("Cho tôi xem đơn mã abc-123").tool_args == {"case_id": "abc-123"}
+    assert decide("Đơn mã 3fa9c1 thế nào?").tool_name == "get_case_status"
+    assert decide("Ngày mai tôi muốn nghỉ").tool_name == "draft_leave_request"
+
+
+def test_parse_dates_understands_relative_weekdays():
+    # TODAY là thứ Tư 18/11/2026
+    assert parse_dates("thứ 2 tuần sau", TODAY) == [date(2026, 11, 23)]
+    assert parse_dates("Thứ Hai tuần này", TODAY) == [date(2026, 11, 16)]
+    assert parse_dates("từ thứ 4 đến thứ 6 tuần sau", TODAY) == [date(2026, 11, 25), date(2026, 11, 27)]
+    assert parse_dates("thứ sáu tuần sau", TODAY) == [date(2026, 11, 27)]
+    assert parse_dates("nghỉ thứ 6", TODAY) == [date(2026, 11, 20)]  # thứ trần: lần gần nhất từ hôm nay
+    assert parse_dates("chủ nhật", TODAY) == [date(2026, 11, 22)]
+    assert parse_dates("thứ 2 tuần trước", TODAY) == [date(2026, 11, 9)]
+
+
+def test_suggestion_question_keeps_the_case_id():
+    d = decide("Gợi ý người dạy thay cho đơn mã abcd-1234")
+    assert d.tool_name == "suggest_substitutes" and d.tool_args == {"case_id": "abcd-1234"}

@@ -1,0 +1,105 @@
+{
+  "thread": {
+    "id": "delegation:del-1",
+    "case_id": null,
+    "delegation_id": "del-1",
+    "title": "Ủy quyền duyệt đơn cho Lê Minh Cường",
+    "subtitle": "Sắp hết hạn (còn 2 ngày) · Cần gia hạn",
+    "group": "need_action",
+    "unread": true,
+    "updated_at": "2026-10-31T17:00:00Z",
+    "urgent": false
+  },
+  "cards": [
+    {
+      "id": "delegation:del-1/delegation_draft",
+      "type": "delegation_draft",
+      "thread_id": "delegation:del-1",
+      "case_id": null,
+      "delegation_id": "del-1",
+      "version": null,
+      "title": "Ủy quyền duyệt đơn cho Lê Minh Cường",
+      "subtitle": "Cơ sở A · đến 20/11/2026",
+      "badge": {
+        "label": "Sắp hết hạn (còn 2 ngày)",
+        "tone": "warning"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Người được ủy quyền",
+              "value": "Lê Minh Cường"
+            },
+            {
+              "label": "Cơ sở",
+              "value": "Cơ sở A"
+            },
+            {
+              "label": "Hiệu lực hiện tại",
+              "value": "01/11/2026 – 20/11/2026"
+            },
+            {
+              "label": "Gia hạn đề xuất",
+              "value": "20/11/2026 → 10/12/2026"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "renew",
+          "label": "Xác nhận gia hạn",
+          "kind": "primary",
+          "method": "POST",
+          "path": "/api/v1/delegations",
+          "headers": null,
+          "body_template": {
+            "delegate_id": "u-bgh",
+            "campus_id": "campus-a",
+            "valid_from": "2026-11-21",
+            "valid_to": "{{valid_to}}"
+          },
+          "inputs": [
+            {
+              "name": "valid_to",
+              "kind": "date",
+              "label": "Hiệu lực đến ngày",
+              "required": true,
+              "default": "2026-12-10",
+              "options": null,
+              "min": "2026-11-21",
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": {
+            "title": "Gia hạn ủy quyền?",
+            "consequence": "Lê Minh Cường được duyệt đơn của Cơ sở A thêm đến ngày bạn chọn. Bạn thu hồi được bất cứ lúc nào.",
+            "irreversible": false
+          },
+          "disabled_reason": null
+        },
+        {
+          "id": "revoke",
+          "label": "Thu hồi ủy quyền",
+          "kind": "danger",
+          "method": "DELETE",
+          "path": "/api/v1/delegations/del-1",
+          "headers": null,
+          "body_template": null,
+          "inputs": [],
+          "confirm": {
+            "title": "Thu hồi ủy quyền?",
+            "consequence": "Lê Minh Cường không còn duyệt được đơn của Cơ sở A. Không hoàn tác được.",
+            "irreversible": true
+          },
+          "disabled_reason": null
+        }
+      ],
+      "stamp": null
+    }
+  ]
+}

@@ -6,9 +6,10 @@ import itertools
 import pytest
 
 from src.core import fsm
-from src.core.approval_config import DEFAULT_PACK, ApprovalConfig, from_pack, get_approval_config
+from src.core.approval_config import ApprovalConfig, from_pack, get_approval_config
 from src.core.errors import Forbidden, InvalidTransition
 from src.core.fsm import ALL_STATES, Action, Actor, CaseFacts, Transition, apply_action
+from tests.pack_util import pack_dict
 
 CFG = get_approval_config()
 
@@ -47,9 +48,10 @@ def test_default_config_is_one_step_by_campus():
     assert CFG.route_by == "campus"
     assert CFG.requester_roles == ("teacher", "dept_head", "bgh")
     assert CFG.coordinator_roles == ("dept_head", "principal", "bgh")
-    assert CFG.pack_version == DEFAULT_PACK["version"]
-    assert "levels" not in DEFAULT_PACK["approval"]  # không còn ngưỡng số ngày, cấp 2, skip_levels
-    assert "required_if_days_over" not in str(DEFAULT_PACK) and "skip_levels" not in str(DEFAULT_PACK)
+    pack = pack_dict()
+    assert CFG.pack_version == pack["version"]
+    assert "levels" not in pack["approval"]  # không còn ngưỡng số ngày, cấp 2, skip_levels
+    assert "required_if_days_over" not in str(pack) and "skip_levels" not in str(pack)
 
 
 def test_coordinator_scope_comes_from_roles_in_config():
@@ -57,7 +59,7 @@ def test_coordinator_scope_comes_from_roles_in_config():
     assert CFG.coordinator_scope("bgh") == "delegation"
     assert CFG.coordinator_scope("dept_head") == "department"
     assert CFG.coordinator_scope("teacher") is None
-    no_delegation = from_pack({"approval": {**DEFAULT_PACK["approval"], "allow_delegation": False}})
+    no_delegation = from_pack(pack_dict(allow_delegation=False))
     assert no_delegation.coordinator_scope("bgh") == "department"
 
 
@@ -68,6 +70,8 @@ def test_coordinator_scope_comes_from_roles_in_config():
         ({"approver_role": ""}, "approver_role"),
         ({"approver_role": "p", "allow_delegation": "yes"}, "allow_delegation"),
         ({"approver_role": "p", "delegate_role": ""}, "delegate_role"),
+        ({"approver_role": "p", "requester_roles": None}, "requester_roles"),
+        ({"approver_role": "p", "coordinator_roles": ["c"], "substitute_roles": []}, "substitute_roles"),
         ({"approver_role": "p", "delegate_role": "p"}, "khác approver_role"),
         ({"approver_role": "p", "route_by": "days"}, "route_by"),
         ({"approver_role": "p", "coordinator_roles": []}, "coordinator_roles"),
@@ -78,7 +82,8 @@ def test_coordinator_scope_comes_from_roles_in_config():
 )
 def test_invalid_or_legacy_config_is_rejected(approval, match):
     with pytest.raises(ValueError, match=match):
-        from_pack({"approval": approval})
+        # nền hợp lệ tối thiểu + khối substitute (rỗng) để kiểm tra từng khóa; mỗi mục ghi đè khóa cần thử
+        from_pack({"approval": {"requester_roles": ["x"], "delegate_role": "d", **approval}, "substitute": {}})
 
 
 def test_role_names_are_free_strings_from_config():
@@ -87,8 +92,11 @@ def test_role_names_are_free_strings_from_config():
             "approval": {
                 "approver_role": "hieu_truong",
                 "delegate_role": "pho_hieu_truong",
+                "requester_roles": ["giao_vien"],
                 "coordinator_roles": ["to_truong", "hieu_truong"],
-            }
+                "substitute_roles": ["giao_vien"],
+            },
+            "substitute": {},
         }
     )
     assert isinstance(cfg, ApprovalConfig) and cfg.approver_role == "hieu_truong"
@@ -186,6 +194,14 @@ def test_bgh_requests_are_approved_by_principal_only_even_with_delegation():
         step("awaiting_approval", "approve", BGH_A, requester_role="bgh")  # không có duyệt chéo giữa các bgh
 
 
+def test_secondary_bgh_role_of_the_requester_also_blocks_delegated_approval():
+    base = facts("awaiting_approval")
+    secondary = CaseFacts(**{**base.__dict__, "requester_roles": ("teacher", "bgh")})
+    with pytest.raises(Forbidden, match="chỉ do 'principal' duyệt"):
+        apply_action(secondary, "approve", BGH_A, CFG)
+    assert apply_action(secondary, "approve", PRINCIPAL, CFG).to_state == "awaiting_substitute"
+
+
 @pytest.mark.parametrize("actor", [HEAD_TOAN, HEAD_VAN, TEACHER, SUBSTITUTE, ADMIN])
 def test_others_including_dept_head_cannot_approve(actor):
     with pytest.raises(Forbidden):
@@ -201,7 +217,7 @@ def test_nobody_approves_their_own_case():
 
 
 def test_delegation_can_be_switched_off_by_config():
-    cfg = from_pack({"approval": {**DEFAULT_PACK["approval"], "allow_delegation": False}})
+    cfg = from_pack(pack_dict(allow_delegation=False))
     with pytest.raises(Forbidden):
         step("awaiting_approval", "approve", BGH_A, cfg=cfg)
     assert step("awaiting_approval", "approve", PRINCIPAL, cfg=cfg).to_state == "awaiting_substitute"

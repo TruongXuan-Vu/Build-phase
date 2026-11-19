@@ -1,4 +1,4 @@
-export const APP_NAME = 'P-069 Absence Agent'
+export const APP_NAME = 'Điều phối dạy thay'
 
 const DEFAULT_API_URL = 'http://localhost:8000'
 

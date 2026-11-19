@@ -1,0 +1,3 @@
+# Chỉ cần cho nạp thời khóa biểu .xls (scripts/import_timetable_xls.py) và test của nó; KHÔNG vào requirements.txt (image chạy thật).
+xlrd>=2.0.1   # đọc .xls
+xlwt>=1.3.0   # chỉ để test dựng file .xls tổng hợp

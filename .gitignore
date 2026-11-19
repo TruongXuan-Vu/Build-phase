@@ -31,7 +31,9 @@ env/
 Thumbs.db
 
 # Data (never commit large data)
-data/
+data/*
+# Lịch nghỉ lễ là cấu hình nhỏ, pack tham chiếu (T-022): được commit
+!data/holidays_*.csv
 *.db
 *.sqlite3
 
@@ -60,3 +62,14 @@ out/
 # AI logs — tracked structure, ignored content
 .ai-log/*.jsonl
 .ai-log/archive/
+# thư mục tạm của pytest khi TMP trỏ vào repo
+pytest-of-*/
+
+# Eval bằng LLM thật: đầu vào/ra của judge sinh lại mỗi lượt (report_llm.md thì commit được)
+eval/results/judge_input.jsonl
+eval/results/judge_output.json
+
+
+# Công cụ cục bộ (thiết kế, cấu hình dev server của Claude Code)
+.impeccable/
+.claude/launch.json

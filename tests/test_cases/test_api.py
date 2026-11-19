@@ -156,7 +156,7 @@ async def test_decision_route_roles_dept_head_gets_a_clear_403(client, auth, new
     body = {"action": "approve", "version": 2}
     r = await client.post(url, json=body, headers=auth("u-head"))
     assert (r.status_code, code(r)) == (403, "forbidden")
-    assert "Tổ trưởng không duyệt" in r.json()["error"]["message"]
+    assert "Tổ trưởng chuyên môn không duyệt" in r.json()["error"]["message"]
     for uid in ("u-teacher", "u-admin"):
         assert (await client.post(url, json=body, headers=auth(uid))).status_code == 403
     assert (await client.post(url, json=body)).status_code == 401

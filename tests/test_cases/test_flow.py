@@ -258,21 +258,21 @@ async def test_exemption_keep_the_assignment(flow):
 async def test_exemption_replace_with_another_teacher(flow):
     case = await flow.to_substitute_assigned()
     case = await flow.exempt(case, "u-teacher2")
-    case = await flow.resolve(case, "u-principal", "replace", teacher="u-teacher-van")
+    case = await flow.resolve(case, "u-head", "replace", teacher="u-teacher-van")
     assert case["state"] == "substitute_assigned"
     assert [(s["teacher_id"], s["status"]) for s in case["substitutes"]] == [
         ("u-teacher2", "released"),
         ("u-teacher-van", "assigned"),
     ]
-    await flow.done(case, "u-teacher2", expect=403)  # người cũ không còn là người được bố trí
+    await flow.done(case, "u-teacher2", expect=404)  # người cũ bị thay (released) không còn thấy ca
     assert (await flow.done(case, "u-teacher-van"))["state"] == "completed"
 
 
 async def test_exemption_resolved_by_scheduling_a_makeup(flow, grant):
     grant("u-bgh-a", "campus-a")
-    case = await flow.to_substitute_assigned()
+    case = await flow.to_substitute_assigned(owner="u-head", coordinator="u-principal")  # tổ trưởng nghỉ: lãnh đạo điều phối
     case = await flow.exempt(case, "u-teacher2")
-    case = await flow.resolve(case, "u-bgh-a", "makeup")  # BGH được ủy quyền xử lý
+    case = await flow.resolve(case, "u-bgh-a", "makeup")  # BGH được ủy quyền xử lý (dự phòng)
     assert case["state"] == "makeup_pending"
     assert [s["status"] for s in case["substitutes"]] == ["released"]
     resolve = next(a for a in await flow.audit(case) if a["action"] == "case.resolve_exemption")
@@ -285,7 +285,8 @@ async def test_no_substitute_found_goes_to_makeup_pending_then_completed(flow):
     assert case["state"] == "makeup_pending"
     await flow.done(case, "u-teacher", expect=403)  # chính người xin nghỉ không tự xác nhận
     await flow.done(case, "u-teacher2", expect=404)  # giáo viên không liên quan không thấy ca
-    case = await flow.done(case, "u-head")  # người điều phối xác nhận đã dạy bù
+    await flow.done(case, "u-head", expect=400)  # xác nhận dạy bù phải có ngày dạy bù
+    case = await flow.done(case, "u-head", makeup_date="2026-12-02")  # người điều phối xác nhận đã dạy bù
     assert case["state"] == "completed"
     assert [a["action"] for a in await flow.audit(case)][-2:] == ["case.schedule_makeup", "case.report_done"]
 

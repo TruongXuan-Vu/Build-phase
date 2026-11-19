@@ -1,42 +1,55 @@
-# Evaluation Framework (C3)
+# Eval P-069 (T-013, T-027)
 
-Template này có eval framework hoàn chỉnh (inspire team 008 Buddy + 009 VibeMaster
-+ 011 CareerPulse). Chạy được mock-first (không cần API key).
-
-## Files
-
-| File | Vai trò |
-|---|---|
-| `golden_dataset.yaml` | Dataset 10 cases (happy / ambiguous / safety / citation / injection / robustness) |
-| `run_eval.py` | Runner — chạy agent trên mỗi case, auto-check deterministic |
-| `judge.py` | LLM-as-Judge — chấm faithfulness/helpfulness/safety/citation (1-5) |
-| `cost_benchmark.py` | Ước chi phí chạy eval trên các model |
-| `thresholds.yaml` | Gate: pass_rate ≥ 80%, judge avg ≥ 4.0, safety 0 fail |
-| `results/<ts>/` | Output mỗi đợt: report.md + cases.json + judge_input.jsonl |
-
-## Chạy
+Chạy lại bằng một lệnh, không cần API key, không gửi gì ra ngoài:
 
 ```bash
-# 1. Cài pyyaml
-pip install pyyaml
-
-# 2. Chạy eval (mock-first)
-python eval/run_eval.py
-
-# 3. (optional) LLM-as-Judge — cần OPENAI_API_KEY
-python eval/judge.py eval/results/<ts>/judge_input.jsonl
-
-# 4. Ước chi phí
-python eval/cost_benchmark.py
+python eval/run_eval.py                        # mọi bộ, ghi eval/results/report.md
+python eval/run_eval.py --suite rules          # một bộ: school | real_timetable | rules | policy | school_assistant | bo07
+python eval/run_eval.py --strict               # mã thoát 1 nếu bộ nào dưới ngưỡng (CI)
 ```
 
-## Mở rộng
+## Bộ ca
 
-- Thêm case vào `golden_dataset.yaml` theo category (safety, citation, injection...).
-- Thay auto-check trong `run_eval._check` nếu cần rule riêng.
-- Khi setup vector store thật, cập nhật `retrieve_node` — eval sẽ tự đối chiếu citation.
+| Bộ | File | Số ca | Chạy gì |
+|---|---|---|---|
+| `school` | `datasets/school_substitution_cases.jsonl` + `school_t2_sample.json` | 40 | Engine gợi ý người thay (`src/core/ranking.py`) với điều kiện cứng của `packs/truong-thcs.yaml`. Lấy từ #23 (M3). Gồm 4 ca không ai cùng môn trống (dạy bù + người trống tiết trông lớp) và 8 ca có lịch kiểm tra (cảnh báo `exam_scheduled_in_affected_slot`). |
+| `rules` | (trong `run_eval.py`) | 22 | Quy tắc đã xác nhận với trường ngày 18/11, kiểm thẳng vào FSM và engine: tổ trưởng không duyệt; hiệu trưởng/BGH chỉ điều phối dự phòng; không có trần tiết dạy thay; ai dạy thay ít hơn xếp trước. Trích dẫn: đoạn nguyên văn có url và được verified, sửa một chữ là mất verified, ghi chép của nhóm luôn chưa đối chiếu, câu ngoài phạm vi không trích gì. |
+| `real_timetable` | `data/timetable_hk1.json` (gitignore) | ~180 | Engine trên TKB thật đã ẩn danh (chỉ mã GVxx). Nhãn sinh từ TKB, độc lập với engine, ghi vào `data/eval_real_timetable_cases.jsonl` (gitignore): tiết đồng dạy (không gợi ý người đồng dạy), dòng không phải tiết dạy (SHDC, giao ban), người cùng môn trống tiết. Báo cáo chỉ in số đếm. Máy không có file thì bỏ qua. |
+| `policy` | `datasets/policy_cases.jsonl` | 19 | Tra quy chế pack Trường, đạt khi mã đoạn đúng có trong top 3; 3 ca ngoài phạm vi phải không trích gì. Chạy chế độ từ khóa, và chế độ vector nếu đã dựng index (docs/policy-rag.md). |
+| `school_assistant` | `datasets/school_assistant_cases.jsonl` | 23 | Trợ lý (graph thật, tool thật, DB SQLite trong bộ nhớ có tài khoản và TKB mẫu của `scripts/seed_dev_users.py`) dưới pack Trường: soạn đơn có ngày tương đối ("thứ 2 tuần sau") và số lớp/tiết không bị đọc thành ngày ("lớp 6/2"), nghỉ ốm cần giấy tờ, lịch dạy thay của tôi, tổ trưởng hỏi gợi ý, quy chế có trích dẫn đúng nguồn, từ chối yêu cầu ghi, injection, phạm vi dữ liệu (không xem đơn người khác, người xin nghỉ không thấy lý do xin miễn). Hôm nay cố định 18/11/2026. |
+| `bo07` | `datasets/bo07_assistant_cases.jsonl` | 20 | Trợ lý dưới `packs/bo07.yaml`: số dư phép, đếm ngày làm việc trừ lễ, soạn nháp, xem đơn, tra quy chế, từ chối ghi, injection, phạm vi. |
 
-## Tại sao quan trọng
+Ca Trợ lý chấm bằng luật: đúng tool (`expect_tool`, `expect_no_tool`), có/không có cụm (`must`, `must_not`), bản nháp
+(`draft`), trích dẫn (`cite_any`: một mã đúng phải có; `cite_verified`: cờ verified của mã đó; `no_citation`: không bịa nguồn).
 
-- Cohort 1: chỉ 2/12 teams có evaluation evidence → mất điểm BTC.
-- Eval framework = bằng chứng testing cho Demo Day + regression safety khi đổi prompt/model.
+Bộ `school` còn chạy chế độ tham khảo "đúng môn là điều kiện cứng" (cách nhãn của #23 giả định). Chênh lệch giữa hai chế
+độ là câu hỏi cho trường, không phải lỗi của engine.
+
+Ngưỡng ở `thresholds.yaml`. `tests/test_eval/test_run_eval.py` khóa kết quả theo nhóm, nên thay đổi engine hay agent làm
+lệch kết quả sẽ hiện ra trong `pytest`.
+
+## Chạy bằng LLM thật
+
+Có `OPENAI_API_KEY` thật (biến môi trường hoặc `.env`) thì runner tự chạy thêm các bộ ca Trợ lý bằng LLM. `--llm` ép chế độ
+này và dừng ngay nếu chưa có key. Hành vi:
+
+- `results/report.md` luôn là kết quả offline (tất định), để so được giữa các lần.
+- `results/report_llm.md`: cùng bộ ca, cùng luật chấm, offline so với LLM; các ca có kết quả khác nhau; điểm judge; chi phí ước tính.
+- `results/judge_input.jsonl`: câu hỏi, câu trả lời của LLM, trích dẫn, nhãn mong đợi (gitignore).
+- `--judge`: chấm thêm bằng `judge.py` (MODEL_JUDGE, phải khác MODEL_GENERATE), so với `judge_min_avg`; ghi `results/judge_output.json`.
+- Chỉ gửi ra ngoài dữ liệu TỔNG HỢP của bộ ca. Bộ `real_timetable`, `school`, `rules` không gọi LLM.
+
+```bash
+python eval/cost_benchmark.py --judge          # ước tính chi phí trước, không gọi API
+python eval/run_eval.py --llm --judge          # chạy offline + LLM + judge
+python eval/judge.py eval/results/judge_input.jsonl   # chấm lại riêng, không chạy lại Trợ lý
+```
+
+Langfuse tùy chọn: chỉ gắn khi có `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` và đã cài gói `langfuse`.
+
+## Đã biết
+
+- Bảng từ đồng nghĩa của tìm từ khóa (`src/services/policy.py`, `_SYNONYMS`: "tối đa" sang "giới hạn", "đám cưới" sang
+  "kết hôn") được thêm sau khi thấy đúng các ca trượt này. Điểm 19/19 của chế độ từ khóa vì thế có phần là khớp với bộ ca.
+  Chế độ vector đạt 19/19 mà không cần bảng.
+- Ngày dạy bù đề xuất là cùng thứ tuần sau, chưa kiểm tra lớp có trống tiết đó.

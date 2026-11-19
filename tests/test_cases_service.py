@@ -12,9 +12,9 @@ from src.core.auth import CurrentUser
 from src.core.errors import Forbidden, InvalidTransition, NotFound, ValidationFailed, VersionConflict
 from src.core.workdays import working_days
 from src.db.base import Base
-from src.db.models import ApprovalStep, AuditLog, Campus, Case, Delegation, User
+from src.db.models import ApprovalStep, AuditLog, Campus, Case, Delegation, TimetableSlot, User
 from src.services import cases as svc
-from src.services import substitutes
+from src.services import periods, substitutes
 from src.services.cases import _cas_update
 
 
@@ -45,6 +45,19 @@ ALL_USERS = [TEACHER, TEACHER2, TEACHER_VAN, HEAD, HEAD_VAN, PRINCIPAL, BGH_A, B
 # 2026-11-23 là thứ Hai
 MON, TUE, WED, FRI = date(2026, 11, 23), date(2026, 11, 24), date(2026, 11, 25), date(2026, 11, 27)
 SAT, SUN = date(2026, 11, 28), date(2026, 11, 29)
+
+
+@pytest.fixture(autouse=True)
+def set_today(monkeypatch):
+    """Cố định "hôm nay" (giờ Việt Nam) SAU mọi ngày dùng trong test, để người thay báo xong được các tiết mẫu. Trả hàm
+    `set_today(ngày)` để đổi trong test (kiểm tra báo hoàn thành sớm hơn ngày dạy)."""
+    state = {"today": date(2026, 12, 31)}
+    monkeypatch.setattr(clock, "today", lambda: state["today"])
+
+    def _set(day):
+        state["today"] = day if isinstance(day, date) else date.fromisoformat(day)
+
+    return _set
 
 
 @pytest.fixture
@@ -387,9 +400,7 @@ def test_assign_exemption_resolution_and_audit_details(session):
     c = awaiting_substitute(session)
     svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
     svc.request_exemption(session, TEACHER2, c.id, reason="Họp phụ huynh", version=4)
-    svc.resolve_exemption(
-        session, PRINCIPAL, c.id, option="replace", teacher_id="u-teacher-van", version=5, note="Đổi người"
-    )
+    svc.resolve_exemption(session, HEAD, c.id, option="replace", teacher_id="u-teacher-van", version=5, note="Đổi người")
     session.commit()
     assert (c.state, c.version) == ("substitute_assigned", 6)
     proposals = svc.list_substitutes(session, PRINCIPAL, c.id)
@@ -431,7 +442,7 @@ def test_makeup_audit_has_the_makeup_date(session):
     assert c.state == "completed"
 
 
-# ---------- rank của bản ghi bố trí: ràng buộc duy nhất (case_id, rank) ----------
+# ---------- rank của bản ghi bố trí: ràng buộc duy nhất (case_period_id, rank) ----------
 
 
 def _assigned(session):
@@ -445,8 +456,9 @@ def test_replace_releases_the_old_proposal_and_leaves_exactly_one_active(session
     c = awaiting_substitute(session)
     svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
     svc.request_exemption(session, TEACHER2, c.id, reason="Họp phụ huynh", version=4)
-    old = substitutes.active_proposal(session, c)
-    svc.resolve_exemption(session, PRINCIPAL, c.id, option="replace", teacher_id="u-teacher-van", version=5)
+    period = periods.list_periods(session, c)[0]
+    old = substitutes.active_proposal(session, period)
+    svc.resolve_exemption(session, HEAD, c.id, option="replace", teacher_id="u-teacher-van", version=5)
     session.commit()
 
     proposals = svc.list_substitutes(session, PRINCIPAL, c.id)
@@ -457,7 +469,7 @@ def test_replace_releases_the_old_proposal_and_leaves_exactly_one_active(session
     assert [p.id for p in proposals if p.status in substitutes.ACTIVE_STATUSES] == [
         proposals[1].id
     ]  # đúng một bản ghi hiệu lực
-    assert substitutes.active_proposal(session, c).id == proposals[1].id
+    assert substitutes.active_proposal(session, period).id == proposals[1].id
     resolve = svc.audit_trail(session, PRINCIPAL, c.id)[-1].tool_result
     assert (resolve["released"], resolve["proposal_id"], resolve["rank"]) == ([old.id], proposals[1].id, 2)
 
@@ -466,7 +478,14 @@ def test_database_rejects_two_proposals_with_the_same_rank_in_one_case(session):
     c = _assigned(session)  # rank 1
     session.add(
         substitutes.SubstituteProposal(
-            id="dup", tenant_id="t1", case_id=c.id, teacher_id="u-teacher-van", rank=1, status="assigned", violations=[]
+            id="dup",
+            tenant_id="t1",
+            case_id=c.id,
+            case_period_id=periods.list_periods(session, c)[0].id,
+            teacher_id="u-teacher-van",
+            rank=1,
+            status="assigned",
+            violations=[],
         )
     )
     with pytest.raises(IntegrityError):
@@ -485,7 +504,9 @@ def test_rank_race_retries_with_a_fresh_rank_and_keeps_the_rest_of_the_transacti
 
     monkeypatch.setattr(substitutes, "_next_rank", stale_first)
     session.execute(text("UPDATE cases SET reason = 'thay đổi cùng giao dịch' WHERE id = :id"), {"id": c.id})
-    proposal, released = substitutes.create_proposal(session, c, teacher_id="u-teacher-van")
+    proposal, released = substitutes.create_proposal(
+        session, c, periods.list_periods(session, c)[0], teacher_id="u-teacher-van"
+    )
     session.commit()
 
     assert (proposal.rank, len(calls)) == (2, 2)
@@ -498,7 +519,7 @@ def test_rank_race_that_never_resolves_gives_409(session, monkeypatch):
     c = _assigned(session)
     monkeypatch.setattr(substitutes, "_next_rank", lambda s, case: 1)  # luôn tính ra rank đã bị chiếm
     with pytest.raises(VersionConflict):
-        substitutes.create_proposal(session, c, teacher_id="u-teacher-van")
+        substitutes.create_proposal(session, c, periods.list_periods(session, c)[0], teacher_id="u-teacher-van")
     assert substitutes.MAX_RANK_ATTEMPTS == 3
     session.rollback()
 
@@ -506,7 +527,7 @@ def test_rank_race_that_never_resolves_gives_409(session, monkeypatch):
 def test_explicit_rank_already_used_is_a_validation_error(session):
     c = _assigned(session)
     with pytest.raises(ValidationFailed) as e:
-        substitutes.create_proposal(session, c, teacher_id="u-teacher-van", rank=1)
+        substitutes.create_proposal(session, c, periods.list_periods(session, c)[0], teacher_id="u-teacher-van", rank=1)
     assert e.value.fields == ["rank"]
     assert [p.rank for p in svc.list_substitutes(session, PRINCIPAL, c.id)] == [1]
 
@@ -514,5 +535,200 @@ def test_explicit_rank_already_used_is_a_validation_error(session):
 def test_other_integrity_errors_are_not_mistaken_for_a_rank_clash(session):
     c = _assigned(session)
     with pytest.raises(IntegrityError):  # thiếu teacher_id (NOT NULL), không phải trùng rank
-        substitutes.create_proposal(session, c, teacher_id=None)
+        substitutes.create_proposal(session, c, periods.list_periods(session, c)[0], teacher_id=None)
     session.rollback()
+
+
+# ---------- bố trí theo tiết: tranh chấp, sinh tiết, trạng thái tiết ----------
+
+
+def _slot(teacher, weekday, period, class_id="6A"):
+    return TimetableSlot(
+        id=f"s-{teacher}-{weekday}-{period}-{class_id}",
+        tenant_id="t1",
+        teacher_id=teacher,
+        class_id=class_id,
+        subject="Toán",
+        weekday=weekday,
+        period=period,
+    )
+
+
+def test_two_coordinators_assigning_the_same_period_at_the_same_time_only_one_wins(session, monkeypatch):
+    """Hai người cùng bố trí một tiết với version 3: người thua nhận 409 và không để lại bản ghi, audit hay đổi tiết."""
+    c = awaiting_substitute(session)
+    [period] = periods.list_periods(session, c)
+    engine = session.get_bind()
+    real, raced = svc.pf.apply_period_action, []
+
+    def rival_commits_first(*args, **kwargs):
+        if not raced:
+            raced.append(True)
+            with Session(engine) as rival:
+                svc.assign_substitute(rival, HEAD, c.id, teacher_id="u-teacher-van", version=3)  # hai tab của tổ trưởng
+                rival.commit()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(svc.pf, "apply_period_action", rival_commits_first)
+    with pytest.raises(VersionConflict):
+        svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    session.rollback()
+    assert raced
+    session.refresh(c)
+    session.refresh(period)
+    assert (c.state, c.version, period.status) == ("substitute_assigned", 4, "assigned")
+    assert [(p.teacher_id, p.rank) for p in svc.list_substitutes(session, PRINCIPAL, c.id)] == [("u-teacher-van", 1)]
+    assert [r.action for r in svc.audit_trail(session, PRINCIPAL, c.id)][-1] == "case.assign"
+    assert counts(session, c)[0] == 4  # create, submit, approve, assign: không có dòng audit của người thua
+
+
+def test_two_writers_flipping_the_same_period_status_only_one_succeeds(session):
+    c = awaiting_substitute(session)
+    [period] = periods.list_periods(session, c)
+    periods.set_status(session, period, "open", "assigned")
+    with pytest.raises(VersionConflict):  # người thứ hai vẫn tin tiết đang open
+        periods.set_status(session, period, "open", "makeup")
+    session.refresh(period)
+    assert period.status == "assigned"
+
+
+def test_approving_generates_periods_from_the_timetable_in_the_same_transaction(session):
+    session.add_all(
+        [_slot("u-teacher", 1, 1), _slot("u-teacher", 1, 3, "7A"), _slot("u-teacher", 3, 2), _slot("u-teacher2", 2, 1)]
+    )
+    session.commit()
+    c = draft(session, date_to=FRI)
+    svc.submit(session, TEACHER, c.id, 1)
+    session.commit()
+    assert periods.list_periods(session, c) == []  # chưa duyệt: chưa có tiết
+    svc.decide(session, PRINCIPAL, c.id, action="approve", version=2)
+    ps = periods.list_periods(session, c)
+    assert [(p.date, p.period, p.class_id, p.status) for p in ps] == [
+        (MON, 1, "6A", "open"),
+        (MON, 3, "7A", "open"),
+        (WED, 2, "6A", "open"),
+    ]  # tiết của giáo viên khác không vào ca này
+    approve = svc.audit_trail(session, PRINCIPAL, c.id)[-1].tool_result
+    assert approve["to"] == "awaiting_substitute" and [e["period_id"] for e in approve["periods"]] == [p.id for p in ps]
+    session.rollback()  # chưa commit: sinh tiết và chuyển trạng thái cùng một giao dịch nên rollback mất cả hai
+    session.refresh(c)
+    assert (c.state, periods.list_periods(session, c)) == ("awaiting_approval", [])
+
+
+def test_generating_twice_does_not_duplicate_periods(session):
+    session.add(_slot("u-teacher", 1, 1))
+    session.commit()
+    c = awaiting_substitute(session)
+    first = periods.list_periods(session, c)
+    assert periods.generate_for_case(session, c) == first
+    assert len(periods.list_periods(session, c)) == 1
+
+
+def test_period_actions_need_an_approved_case(session):
+    c = draft(session)
+    with pytest.raises(InvalidTransition):
+        svc.assign_substitute(session, PRINCIPAL, c.id, teacher_id="u-teacher2", version=1)
+    svc.submit(session, TEACHER, c.id, 1)
+    with pytest.raises(InvalidTransition):
+        svc.schedule_makeup(session, PRINCIPAL, c.id, version=2)
+    assert periods.list_periods(session, c) == []
+
+
+def test_case_state_follows_the_periods_through_a_full_cycle(session):
+    session.add_all([_slot("u-teacher", 1, 1), _slot("u-teacher", 1, 3, "7A")])
+    session.commit()
+    c = draft(session, date_to=MON)
+    svc.submit(session, TEACHER, c.id, 1)
+    svc.decide(session, PRINCIPAL, c.id, action="approve", version=2)
+    p1, p2 = periods.list_periods(session, c)
+    svc.assign_substitute(session, HEAD, c.id, version=3, assignments=[svc.Assignment(p1.id, "u-teacher-van")])
+    assert c.state == "awaiting_substitute"
+    svc.assign_substitute(session, HEAD, c.id, version=4, assignments=[svc.Assignment(p2.id, "u-teacher2")])
+    assert c.state == "substitute_assigned"
+    svc.request_exemption(session, TEACHER2, c.id, reason="Họp", version=5)
+    assert c.state == "exemption_requested"
+    svc.resolve_exemption(session, HEAD, c.id, option="makeup", version=6, makeup_date=date(2026, 12, 1))
+    assert c.state == "substitute_assigned"  # còn tiết của teacher-van đang assigned
+    svc.report_done(session, TEACHER_VAN, c.id, version=7)
+    assert c.state == "makeup_pending"
+    svc.report_done(session, HEAD, c.id, version=8)  # người điều phối xác nhận đã dạy bù
+    session.commit()
+    assert (c.state, c.version) == ("completed", 9)
+    assert [p.status for p in periods.list_periods(session, c)] == ["done", "done"]
+    assert [r.tool_result["version"] for r in svc.audit_trail(session, PRINCIPAL, c.id)] == list(range(1, 10))
+
+
+# ---------- mỗi tiết tối đa một bản ghi đang hiệu lực (chỉ mục duy nhất một phần, migration 0007) ----------
+
+
+def _proposal(period, status, rank, teacher="u-teacher-van"):
+    return substitutes.SubstituteProposal(
+        id=f"x-{period.id}-{status}-{rank}-{teacher}",
+        tenant_id="t1",
+        case_id=period.case_id,
+        case_period_id=period.id,
+        teacher_id=teacher,
+        rank=rank,
+        status=status,
+        violations=[],
+    )
+
+
+@pytest.mark.parametrize("first", ["assigned", "exemption_requested"])
+@pytest.mark.parametrize("second", ["assigned", "exemption_requested"])
+def test_database_rejects_two_active_proposals_for_one_period(session, first, second):
+    c = awaiting_substitute(session)
+    [period] = periods.list_periods(session, c)
+    session.add(_proposal(period, first, 1))
+    session.flush()
+    session.add(_proposal(period, second, 2, "u-teacher2"))
+    with pytest.raises(IntegrityError):
+        session.flush()
+    session.rollback()
+
+
+def test_released_and_done_proposals_do_not_count_as_active(session):
+    c = awaiting_substitute(session)
+    [period] = periods.list_periods(session, c)
+    for rank, status in enumerate(("released", "done", "released", "assigned"), start=1):
+        session.add(_proposal(period, status, rank, f"u-t{rank}"))
+    session.commit()  # nhiều bản ghi không hiệu lực + đúng một bản ghi hiệu lực cho cùng tiết: được
+
+
+def test_active_proposals_of_different_periods_do_not_clash(session):
+    session.add_all([_slot("u-teacher", 1, 1), _slot("u-teacher", 1, 3, "7A")])
+    session.commit()
+    c = draft(session, date_to=MON)
+    svc.submit(session, TEACHER, c.id, 1)
+    svc.decide(session, PRINCIPAL, c.id, action="approve", version=2)
+    p1, p2 = periods.list_periods(session, c)
+    session.add_all([_proposal(p1, "assigned", 1), _proposal(p2, "assigned", 1)])
+    session.commit()
+
+
+def test_inserting_a_second_active_proposal_through_the_service_layer_is_409(session):
+    """Hai người cùng bố trí một tiết: bản chèn thứ hai bị chỉ mục chặn và báo 409, không phải lỗi 500."""
+    c = awaiting_substitute(session)
+    [period] = periods.list_periods(session, c)
+    session.add(_proposal(period, "assigned", 1))
+    session.flush()
+    with pytest.raises(VersionConflict):
+        substitutes._insert(session, _proposal(period, "assigned", 2, "u-teacher2"))
+    session.rollback()
+
+
+def test_replacing_the_active_proposal_does_not_trip_the_index(session):
+    c = awaiting_substitute(session)
+    svc.assign_substitute(session, HEAD, c.id, teacher_id="u-teacher2", version=3)
+    svc.request_exemption(session, TEACHER2, c.id, reason="Họp", version=4)
+    svc.resolve_exemption(session, HEAD, c.id, option="replace", teacher_id="u-teacher-van", version=5)
+    session.commit()
+    [period] = periods.list_periods(session, c)
+    active = [p for p in svc.list_substitutes(session, PRINCIPAL, c.id) if p.status in substitutes.ACTIVE_STATUSES]
+    assert [p.teacher_id for p in active] == ["u-teacher-van"] and active[0].case_period_id == period.id
+
+
+def test_create_proposal_docstring_forbids_direct_calls():
+    doc = (substitutes.create_proposal.__doc__ or "") + (substitutes.__doc__ or "")
+    assert "CHỈ" in doc and "_period_action" in doc
+    assert "module xếp hạng gọi" not in doc  # không còn mời module xếp hạng gọi thẳng

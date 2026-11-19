@@ -1,12 +1,15 @@
 import { Link } from 'react-router'
+import { BTN } from '../cards/styles.ts'
 
 export default function NotFoundPage() {
   return (
-    <section>
-      <h1 className="text-3xl font-bold">404</h1>
-      <p className="mt-2 text-slate-600">Không tìm thấy trang bạn yêu cầu.</p>
-      <Link to="/" className="mt-4 inline-block text-blue-600 underline">
-        Về trang chủ
+    <section aria-labelledby="nf-h" className="mx-auto mt-16 w-full max-w-md px-4">
+      <h1 id="nf-h" className="m-0 text-2xl font-semibold">
+        Không tìm thấy trang
+      </h1>
+      <p className="mt-2 text-muted-foreground">Địa chỉ này không có trong ứng dụng, hoặc trang đã được chuyển đi.</p>
+      <Link to="/" className={`${BTN.primary} mt-4 no-underline`}>
+        Về Trợ lý
       </Link>
     </section>
   )

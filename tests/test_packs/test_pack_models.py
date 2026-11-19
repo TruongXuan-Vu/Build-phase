@@ -74,12 +74,12 @@ def test_period_limits_must_be_consistent(default_data):
 
 def test_hard_constraints_accept_list_and_mapping_forms(default_data):
     as_list = parse_pack(default_data).substitute.hard_constraints
-    default_data["substitute"]["hard_constraints"] = {
-        "no_timetable_conflict": True,
-        "max_periods_per_day": 5,
-        "max_periods_per_week": 18,
-    }
+    default_data["substitute"]["hard_constraints"] = {"no_timetable_conflict": True, "same_campus": True}
     assert parse_pack(default_data).substitute.hard_constraints == as_list
+    default_data["substitute"]["hard_constraints"] = [{"max_periods_per_day": 5}, {"max_periods_per_week": 18}]
+    capped = parse_pack(default_data).substitute.hard_constraints
+    default_data["substitute"]["hard_constraints"] = {"max_periods_per_day": 5, "max_periods_per_week": 18}
+    assert parse_pack(default_data).substitute.hard_constraints == capped  # vẫn cấu hình được cho đơn vị khác
 
 
 def test_hard_constraints_bad_list_items(default_data):
