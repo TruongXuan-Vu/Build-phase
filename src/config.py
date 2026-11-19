@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     model_generate: str = "gpt-4o"  # strong: sinh câu trả lời cuối
     model_judge: str = "gpt-4o-mini"  # judge: khác model_generate mặc định
     llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    # Endpoint tương thích OpenAI (proxy hoặc model local, vd http://127.0.0.1:3425/v1). Trống = API OpenAI.
+    openai_base_url: str = ""
+    # Mức suy luận gửi kèm request (reasoning_effort) cho model có suy luận; trống = không gửi.
+    llm_reasoning_effort: Literal["", "none", "minimal", "low", "medium", "high", "xhigh", "max"] = ""
+    # Cách ép schema đầu ra (with_structured_output). Endpoint chỉ hỗ trợ tools thì dùng function_calling.
+    llm_structured_method: Literal["json_schema", "function_calling", "json_mode"] = "json_schema"
+    # Giới hạn chờ mỗi request LLM và số lần thử lại: request treo không giữ cả lượt (thư viện mặc định chờ 600 giây).
+    llm_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    llm_max_retries: int = Field(default=1, ge=0, le=5)
 
     # Agent loop — escape hatch chống loop vô hạn (bài học team 011:
     # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)

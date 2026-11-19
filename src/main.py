@@ -23,7 +23,10 @@ async def lifespan(app: FastAPI):
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
     info = mode_info()
     if info["agent_mode"] == "llm":
-        print(f"Trợ lý: LLM thật (OpenAI, generate={info['model_generate']}, classify={info['model_classify']})")
+        print(
+            f"Trợ lý: LLM thật ({info['llm_provider']}, generate={info['model_generate']}, "
+            f"classify={info['model_classify']}, effort={info['reasoning_effort'] or 'mặc định'})"
+        )
     else:
         print("Trợ lý: offline (luật tất định, chưa có OPENAI_API_KEY thật)")
     if settings.langchain_tracing_v2 and is_placeholder(settings.langchain_api_key):
