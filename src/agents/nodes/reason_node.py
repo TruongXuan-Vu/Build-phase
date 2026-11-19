@@ -16,7 +16,7 @@ from src.agents.state import AgentState
 from src.agents.tools import TOOL_REGISTRY
 from src.core import clock
 from src.models.schemas import AgentDecision
-from src.services.llm import get_llm
+from src.services.llm import get_structured_llm
 
 logger = logging.getLogger("ai20k.reason")
 
@@ -47,8 +47,14 @@ KHÔNG bịa tên tool ngoài danh sách. KHÔNG bịa dữ kiện không có tr
 
 
 async def llm_reason(state: AgentState) -> AgentDecision:
-    """Default reason_fn — dùng model rẻ (classify tier) vì việc này là routing."""
-    llm = get_llm("classify").with_structured_output(AgentDecision)
+    """Default reason_fn — dùng model rẻ (classify tier) vì việc này là routing.
+
+    Yêu cầu ghi bị chặn bằng code trước khi gọi LLM (cùng luật với chế độ offline): LLM không quyết định việc từ chối."""
+    from src.agents.offline import write_refusal
+
+    if not state.get("tool_trace") and (refusal := write_refusal(state.get("query", ""))) is not None:
+        return refusal
+    llm = get_structured_llm("classify", AgentDecision)
     trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
     prompt = _REASON_PROMPT.format(
         query=state.get("query", ""),

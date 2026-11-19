@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from src.agents.guardrails import guardrails
 from src.agents.state import AgentState
 from src.models.schemas import FinalAnswer
-from src.services.llm import get_llm
+from src.services.llm import get_structured_llm
 
 logger = logging.getLogger("ai20k.finalize")
 
@@ -32,13 +32,21 @@ Chỉ dùng dữ kiện trong tool trace. Thiếu thì nói thiếu. confidence 
 Viết tiếng Việt ngắn gọn, không nêu tên tool hay mã trạng thái kỹ thuật. Nói về quy định thì ghi mã trích dẫn dạng [MÃ]
 đúng như trong tool trace, không tự đặt mã. Không bao giờ nói mình đã gửi, duyệt, tạo, bố trí hay hủy gì: trợ lý chỉ đọc
 và soạn nháp; thao tác thật do người dùng bấm nút trên thẻ.
+Giữ NGUYÊN VĂN, không viết lại hay rút gọn: câu cảnh báo và lưu ý trong tool trace (vượt hạn mức, trùng ngày, có kiểm
+tra, "chỉ gợi ý", dạy bù, trông lớp), câu nói về phạm vi quyền (ai được làm gì, vai trò này không làm gì), mã ca và
+ngày giờ. Có thể thêm câu nối ngắn quanh các câu đó.
 </instructions>
 <output_format>Đúng schema FinalAnswer (answer, confidence, used_tools).</output_format>"""
 
 
 async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     """Default generate_fn — model mạnh (generate tier) vì đây là đầu ra chính."""
-    llm = get_llm("generate").with_structured_output(FinalAnswer)
+    from src.agents.offline import WRITE_REFUSAL
+
+    decision = state.get("last_decision") or {}
+    if not state.get("tool_trace") and decision.get("final_answer") == WRITE_REFUSAL:
+        return FinalAnswer(answer=WRITE_REFUSAL, confidence=1.0, used_tools=[])  # câu từ chối cố định, không để LLM viết lại
+    llm = get_structured_llm("generate", FinalAnswer)
     trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
     partial_note = (
         "\nLƯU Ý: hết vòng lặp tối đa mà chưa đủ dữ kiện — trả lời phần có được và ghi rõ phần thiếu."
