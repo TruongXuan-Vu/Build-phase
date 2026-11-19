@@ -2,7 +2,7 @@
 
 **Mã việc:** T-003, XD-01   **Trạng thái:** DRAFT, chờ cả nhóm review
 
-> **Quy trình v2.** Khối `approval` dưới đây theo Quy trình v2 (ý kiến thành viên nhóm, đã xác nhận, **chưa kiểm chứng với trường**): một bước duyệt theo cơ sở, ủy quyền cho BGH, không còn cấp 2, ngưỡng số ngày và vai trò giáo vụ. Khớp `DEFAULT_PACK` và bộ đọc `from_pack` trong `src/core/approval_config.py`; khi file này và code khác nhau thì theo code.
+> **Quy trình v2.** Khối `approval` dưới đây theo Quy trình v2 (đã xác nhận với trường, phỏng vấn 18/11/2026): một bước duyệt theo cơ sở, ủy quyền cho BGH, không còn cấp 2, ngưỡng số ngày và vai trò giáo vụ. Khớp `DEFAULT_PACK` và bộ đọc `from_pack` trong `src/core/approval_config.py`; khi file này và code khác nhau thì theo code.
 
 Một lõi dùng chung, mỗi miền là một file YAML. Đổi quy chế không được sửa code lõi (US-005, K9: cấu hình pack Trường < 2 ngày công). Pack doanh nghiệp tối thiểu (BO-07 gốc) chỉ là một file cấu hình khác, không có code riêng (US-008).
 
@@ -132,4 +132,4 @@ Các khóa `approval.urgent.enabled`, `same_day_cutoff` và `skip_levels` của 
 ## Việc chưa chốt
 - Lịch lễ: `data/holidays_2026.csv` (cột `date,name`, nằm trong repo; mọi thứ khác trong `data/` vẫn bị gitignore). Đọc ở `src/services/calendar.py`: đếm ngày làm việc của đơn bỏ cuối tuần và ngày lễ; sinh tiết bỏ Chủ nhật và ngày lễ. File thiếu thì coi như không có ngày lễ (ghi cảnh báo một lần); sai định dạng thì lỗi nêu dòng. Danh sách 2026 lấy theo tin báo chí về thông báo nghỉ lễ, **chưa đối chiếu văn bản gốc**; chưa có 2027.
 - Chờ xác nhận với trường: thứ Bảy có học không, giờ chuông từng tiết, ngưỡng số ngày cần giấy khám.
-- Quy trình v2 chưa kiểm chứng với trường: tên vai trò, một bước duyệt, ủy quyền theo cơ sở. Hiệu trưởng cấp trường hay theo cơ sở chưa chốt (khối `approval` hiện giả định cấp trường).
+- Quy trình v2 đã xác nhận với trường 18/11 (một bước duyệt, ủy quyền theo cơ sở, tổ trưởng điều phối, lãnh đạo dự phòng). Hiệu trưởng cấp trường hay theo cơ sở chưa chốt (khối `approval` hiện giả định cấp trường).

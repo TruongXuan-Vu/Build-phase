@@ -11,7 +11,7 @@
 - Ghi chú cho M2: `/chat` sẽ cần token (backend đang làm, không còn gọi ẩn danh); vai trò đọc từ pack, không viết cứng tên vai trò. Các trang `CoordinationPage`, `DutiesPage`, `DelegationsPage` hiện nằm ở nhánh `feature/m3-ui-work` (chưa vào `develop`) và API theo tiết ở PR #20 (chưa merge).
 
 ## Thay đổi ngày 17/11 (Quy trình v2)
-- Theo **Quy trình v2** (ý kiến thành viên nhóm, đã xác nhận, **chưa kiểm chứng với trường**): vai trò gồm giáo viên, tổ trưởng, thành viên BGH, hiệu trưởng, điều phối viên; **bỏ vai trò giáo vụ**. Duyệt MỘT bước theo cơ sở (hiệu trưởng, hoặc BGH được ủy quyền), tổ trưởng không duyệt; tổ trưởng, hiệu trưởng và BGH được ủy quyền bố trí người thay và xử lý xin miễn/dạy bù; người thay không từ chối tùy ý. Chi tiết ở `docs/ontology.md`, `docs/api-contract.md`.
+- Theo **Quy trình v2** (đã xác nhận với trường, phỏng vấn 18/11/2026): vai trò gồm giáo viên, tổ trưởng, thành viên BGH, hiệu trưởng, điều phối viên; **bỏ vai trò giáo vụ**. Duyệt MỘT bước theo cơ sở (hiệu trưởng, hoặc BGH được ủy quyền), tổ trưởng không duyệt; tổ trưởng bố trí người thay (hiệu trưởng và BGH được ủy quyền chỉ dự phòng) và xử lý xin miễn/dạy bù; người thay không từ chối tùy ý. Chi tiết ở `docs/ontology.md`, `docs/api-contract.md`.
 - Backend của quy trình này (cơ sở, ủy quyền, bố trí/xin miễn/dạy bù) do Lead làm xong về code, chờ review: thêm việc **T-041**. Màn ủy quyền cho hiệu trưởng (**S8**) thêm việc **T-040**, giao M3 (cùng nhóm màn điều phối S2/S7, M4 đã gần đầy việc).
 - Sửa wording ở các việc và màn bị ảnh hưởng (T-020, T-024, T-038, S2, S3, S7); tổng giờ cập nhật: Lead 148, M3 148 (M2 130, M4 146 không đổi).
 

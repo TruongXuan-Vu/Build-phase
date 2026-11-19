@@ -1,178 +1,182 @@
 # Architecture Diagram (Mermaid)
 
-> **Trạng thái:** bản dùng cho Gate 1. Khi kiến trúc đổi, sửa file này trong cùng PR với code.
-> Phiên bản 0.6: FSM theo Quy trình v2 (một bước duyệt theo cơ sở, ủy quyền cho BGH, bố trí/xin miễn/dạy bù; bỏ cấp 2 và giáo vụ). Phiên bản 0.5: FSM đồng bộ với code (thêm `cancelled`, `submit` định tuyến ngay, chờ người dạy thay gồm assignment, chấp nhận, từ chối). Phiên bản 0.4: chỉ còn 1 pack mở rộng (Trường THCS) + pack DN dạng config; thông báo chỉ in-app; embedding cục bộ (384 dim); sửa các cạnh còn thiếu (INTAKE→ASM, ASM→AUDIT, NOTIF→REDIS); FSM bổ sung S-06 (chờ người thay thế xác nhận) và C-15 (luồng nghỉ đột xuất).
+> **Trạng thái:** khớp với bản đã triển khai trên `develop` (sau PR #27, cập nhật 19/11/2026). Khi kiến trúc đổi, sửa file này trong cùng PR với code. Khi file này và code khác nhau thì theo code.
+> Phiên bản 0.7: khung "Trợ lý" (luồng + thẻ HITL dựng ở máy chủ, SSE), agent chỉ đọc có chế độ offline, RAG bằng embedding cục bộ + Chroma, xếp hạng người dạy thay tất định, quy tắc trường đã xác nhận 18/11 (tổ trưởng điều phối, lãnh đạo dự phòng, cùng cơ sở, không trần số tiết). Phiên bản 0.6: FSM theo Quy trình v2. Phiên bản 0.4–0.5: một pack mở rộng + pack DN dạng config, FSM đồng bộ với code.
 > Cú pháp Mermaid: mọi nhãn node bọc trong dấu ngoặc kép (tránh lỗi `(` `)` trần).
 
 ## 1. System Overview
 ```mermaid
 graph TB
-    subgraph Frontend["Frontend (React + Vite + Tailwind)"]
-        UI["Chat UI"]
-        HITL["HITL Approval Dashboard"]
-        IMPACT["Impact Dashboard"]
-        ADMIN["Admin / Domain Pack Config"]
-        INBOX["In-app Notifications"]
+    subgraph Frontend["Frontend (React 19 + Vite + Tailwind 4)"]
+        SHELL["Khung Trợ lý: sidebar luồng · hội thoại · panel"]
+        CARDS["Bộ hiển thị thẻ + thanh nút HITL"]
+        AUDITUI["Nhật ký toàn trường (lọc, xuất CSV)"]
+        DELEGUI["Ủy quyền duyệt"]
+        AUTHUI["Đăng nhập · chọn vai trò · 403"]
     end
 
-    subgraph Backend["Backend (FastAPI) — Lõi dùng chung"]
-        API["API Gateway + Auth JWT/RBAC"]
-        INTAKE["Intake & Normalize"]
-        RAG["Policy RAG + Citation Verifier"]
-        COMPUTE["Compute Tools: số dư · trùng lịch · tiết thiếu · ngày làm việc"]
-        SUB["Substitution & Impact Reasoning"]
-        ASM["Approval State Machine (LangGraph)"]
-        AUDIT["Audit Log append-only"]
-        NOTIF["Notification Queue (in-app only)"]
+    subgraph Backend["Backend (FastAPI) — lõi dùng chung"]
+        API["REST API + Auth JWT/RBAC (nhiều vai trò)"]
+        STREAM["POST /chat/stream (SSE: meta · status · card · done/interrupt/error)"]
+        AGENT["Agent LangGraph — CHỈ ĐỌC (tool tra cứu + soạn nháp)"]
+        OFFLINE["Luật offline (không cần LLM)"]
+        RAG["Policy RAG + verifier trích dẫn"]
+        COMPUTE["Compute: ngày làm việc · số dư phép · trùng lịch · lịch kiểm tra"]
+        RANK["Xếp hạng người dạy thay tất định (TKB, cùng cơ sở, xoay vòng)"]
+        CARDB["Card builder: thẻ + nút từ trạng thái · vai trò · ủy quyền"]
+        THREADS["GET /threads: cần bạn · chờ người khác · đã xong"]
+        FSM["FSM ca + FSM tiết (code, khóa lạc quan theo version)"]
+        AUDIT["Audit log append-only"]
         PACKLOAD["Pack Loader"]
     end
 
-    subgraph Packs["Domain Packs (YAML/JSON config)"]
+    subgraph Packs["Domain Packs (YAML)"]
         P1["Pack Trường THCS"]
         P0["Pack doanh nghiệp tối thiểu (BO-07 gốc) — chỉ config"]
     end
 
     subgraph Data["Data Layer"]
-        PG[("PostgreSQL + pgvector: case · state · audit · vector")]
-        REDIS[("Redis: queue/cache")]
-        LF["Langfuse: observability"]
-        EMB[("Embedding local: multilingual-e5-small 384 dim + disk cache")]
+        DB[("PostgreSQL (SQLite khi dev): ca · tiết · TKB · ủy quyền · audit")]
+        CHROMA[("Chroma trên đĩa: vector quy chế")]
+        EMB[("Embedding cục bộ multilingual-e5-small 384 dim (fastembed/ONNX)")]
+        CORPUS["Kho văn bản quy chế (docs/policies)"]
     end
 
-    subgraph LLM["LLM (API) — pin version ở W1"]
-        M["Mistral (primary)"]
-        G["Gemini (fallback + judge)"]
-        Q["Groq (demo)"]
+    subgraph LLM["LLM (tùy chọn)"]
+        OAI["OpenAI: gpt-4o (sinh) · gpt-4o-mini (phân loại, judge)"]
     end
 
-    UI --> API
-    HITL --> API
-    IMPACT --> API
-    ADMIN --> API
-    INBOX --> API
-    API --> INTAKE
-    API --> ASM
-    INTAKE --> RAG
-    INTAKE --> COMPUTE
-    INTAKE --> SUB
-    INTAKE --> ASM
-    RAG --> PG
+    SHELL --> STREAM
+    SHELL --> THREADS
+    CARDS -->|"bấm nút: REST + version"| API
+    AUDITUI --> API
+    DELEGUI --> API
+    AUTHUI --> API
+    STREAM --> AGENT
+    STREAM --> CARDB
+    THREADS --> CARDB
+    AGENT -->|"có key"| OAI
+    AGENT -->|"không key / provider lỗi"| OFFLINE
+    AGENT --> RAG
+    AGENT --> COMPUTE
+    AGENT --> RANK
+    RAG --> CHROMA
     RAG --> EMB
-    COMPUTE --> PG
-    SUB --> PG
-    ASM --> PG
-    ASM --> REDIS
-    ASM --> AUDIT
-    AUDIT --> PG
-    ASM --> NOTIF
-    NOTIF --> REDIS
-    NOTIF --> INBOX
-    ASM --> LLM
-    RAG --> LLM
-    SUB --> LLM
+    RAG --> CORPUS
+    API --> FSM
+    FSM --> DB
+    FSM --> AUDIT
+    AUDIT --> DB
+    CARDB --> FSM
+    CARDB --> RANK
+    RANK --> DB
+    COMPUTE --> DB
     P1 -.->|config| PACKLOAD
     P0 -.->|config| PACKLOAD
-    PACKLOAD --> INTAKE
-    ASM --> LF
-    RAG --> LF
+    PACKLOAD --> FSM
+    PACKLOAD --> RANK
+    PACKLOAD --> CARDB
 ```
 
-> **Ghi chú:** C-09 thông báo **chỉ trong ứng dụng** (In-app Notifications) — không gửi email/Zalo. XD-02 rút gọn = gắn `tenant_id` vào mọi truy vấn. Embedding chạy cục bộ nên không có API call ra ngoài.
+> **Ghi chú:**
+> - **Agent không có tool ghi.** Mọi thao tác ghi (gửi đơn, duyệt, bố trí, xin miễn, dạy bù, ủy quyền) là nút trên thẻ; nút do card builder tính từ dữ liệu (`docs/card-schema.md`), bấm thì gọi REST kèm `version`, trùng thì `409` và tải lại.
+> - Không có trung tâm thông báo riêng: việc cần xử lý hiện thành luồng ở sidebar (`GET /threads`). Không gửi email/Zalo.
+> - Embedding chạy trong process backend, không gọi API ngoài. Thiếu model hoặc index thì RAG tìm từ khóa. Đoạn trích dẫn luôn lấy nguyên văn từ kho theo id, không lấy text trong Chroma.
+> - XD-02 rút gọn = gắn `tenant_id` vào mọi truy vấn.
+> - Observability (Langfuse hoặc LangSmith) chưa chốt nên chưa vẽ.
 
-## 2. Agent Flow (ReAct loop)
+## 2. Agent Flow (ReAct loop, `src/agents/graph.py`)
 ```mermaid
 graph TD
-    START(["User request / Chat"]) --> ENTRY["entry: reset per-turn state"]
-    ENTRY --> GUARD["guardrail_check: chặn prompt injection"]
-    GUARD -->|bị chặn| REFUSAL["finalize: từ chối"]
-    GUARD -->|hợp lệ| REASON["reason: LLM quyết định gọi tool hay trả lời"]
-    REASON -->|action=tool| ACT["act: thực thi tool (code)"]
-    REASON -->|đủ dữ kiện| FINALIZE["finalize: sinh câu trả lời"]
-    ACT -->|tool rủi ro| HITL_NODE["human_review: interrupt + Command(resume)"]
-    ACT -->|tool thường| ASSESS["assess: kiểm tra DETERMINISTIC — schema hợp lệ, đủ trường bắt buộc, validate pass"]
+    START(["Tin nhắn người dùng (POST /chat/stream)"]) --> ENTRY["entry: reset state mỗi lượt"]
+    ENTRY --> GUARD["guardrail_check: chặn prompt injection, yêu cầu ghi"]
+    GUARD -->|bị chặn| FINALIZE["finalize: sinh câu trả lời / từ chối"]
+    GUARD -->|hợp lệ| REASON["reason: LLM hoặc luật offline chọn tool"]
+    REASON -->|gọi tool| ACT["act: chạy tool chỉ đọc (thread riêng)"]
+    REASON -->|đủ dữ kiện| FINALIZE
+    ACT -->|tool rủi ro| HITL_NODE["human_review: interrupt (khung giữ lại, hiện không có tool rủi ro)"]
+    ACT -->|tool thường| ASSESS["assess: kiểm tra DETERMINISTIC (schema, trường bắt buộc)"]
     HITL_NODE --> ASSESS
-    ASSESS -->|validate pass + đủ trường| FINALIZE
-    ASSESS -->|thiếu dữ kiện, còn vòng| REASON
+    ASSESS -->|đủ| FINALIZE
+    ASSESS -->|thiếu, còn vòng| REASON
     ASSESS -->|hết vòng| PARTIAL["finalize_with_partial: escape hatch"]
-    FINALIZE --> ENDNODE(["END"])
-    PARTIAL --> ENDNODE
-    REFUSAL --> ENDNODE
+    FINALIZE --> VERIFY["verify: xóa mã trích dẫn không có trong kết quả tra cứu"]
+    PARTIAL --> VERIFY
+    VERIFY --> ENDNODE(["END: sự kiện done + thẻ (vd leave_draft)"])
 ```
 
-> **Lưu ý (C-12):** điều kiện rẽ nhánh `assess` là kiểm tra xác định bằng code (schema, trường bắt buộc, validate, mâu thuẫn ngày) — **không** dùng điểm tự tin do LLM tự chấm. Trường không hợp lệ/thiếu → chuyển người xử lý.
+> **Lưu ý:** tool của agent: xem ca của mình, trạng thái ca, tiết dạy thay của mình, tra quy chế, soạn nháp đơn, kiểm tra số dư, đếm ngày làm việc, gợi ý người thay. Điều kiện rẽ nhánh `assess` là kiểm tra bằng code, không dùng điểm tự tin do LLM tự chấm (C-12). Checkpointer: `MemorySaver` theo `thread_id`.
 
-## 3. Approval State Machine (Quy trình v2: một bước duyệt theo cơ sở)
+## 3. Approval State Machine (duyệt một bước theo cơ sở)
 ```mermaid
 stateDiagram-v2
     [*] --> draft
-    draft --> awaiting_approval: submit qua HITL gate — một bước duyệt, định tuyến theo cơ sở của người tạo
+    draft --> awaiting_approval: submit — định tuyến theo cơ sở của đơn
     draft --> cancelled: người tạo hủy
-    awaiting_approval --> awaiting_substitute: approve — hiệu trưởng hoặc BGH có ủy quyền hiệu lực cho cơ sở
+    awaiting_approval --> awaiting_substitute: approve — hiệu trưởng hoặc BGH có ủy quyền cho cơ sở
     awaiting_approval --> rejected: reject
     awaiting_approval --> changes_requested: request_changes
     awaiting_approval --> cancelled: người tạo hủy
     changes_requested --> awaiting_approval: người tạo sửa và gửi lại
     changes_requested --> cancelled: người tạo hủy
-    awaiting_substitute --> substitute_assigned: assign — tổ trưởng cùng tổ, hiệu trưởng, BGH ủy quyền
-    awaiting_substitute --> makeup_pending: schedule_makeup — không tìm được người thay
-    substitute_assigned --> completed: report_done — người thay báo hoàn thành
-    substitute_assigned --> exemption_requested: request_exemption — người thay gửi lý do chính đáng
-    exemption_requested --> substitute_assigned: resolve_exemption keep giữ phân công hoặc replace chọn người khác
-    exemption_requested --> makeup_pending: resolve_exemption makeup xếp lịch dạy bù
-    makeup_pending --> completed: report_done — người điều phối xác nhận đã dạy bù
-    awaiting_substitute --> submitted: hết đề xuất hoặc quá hạn — CHƯA LÀM
-    submitted --> awaiting_approval: định tuyến lại — CHƯA LÀM, chỉ cho đường quay về
+    awaiting_substitute --> substitute_assigned: assign theo tiết — tổ trưởng cùng tổ (lãnh đạo dự phòng)
+    awaiting_substitute --> makeup_pending: chuyển dạy bù — không có người cùng môn trống tiết
+    substitute_assigned --> completed: report_done — người thay báo xong mọi tiết
+    substitute_assigned --> exemption_requested: request_exemption — người thay gửi lý do
+    exemption_requested --> substitute_assigned: resolve keep hoặc replace
+    exemption_requested --> makeup_pending: resolve makeup
+    makeup_pending --> completed: người điều phối xác nhận đã dạy bù
     completed --> [*]
     rejected --> [*]
     cancelled --> [*]
 ```
 
-> **Đồng bộ với code (`src/core/fsm.py`):** duyệt chỉ còn MỘT bước; người duyệt là hiệu trưởng (mọi cơ sở) hoặc BGH có ủy quyền hiệu lực cho `campus_id` của đơn (bảng `delegations`), một người đủ, người đến sau nhận 409. Tổ trưởng không duyệt; đơn của BGH chỉ hiệu trưởng duyệt; không ai tự duyệt đơn của mình; hiệu trưởng không tạo đơn (xin nghỉ ngoài hệ thống). Không còn ngưỡng số ngày, cấp 2, `L1_review`/`L2_review`/`urgent_review`; nghỉ đột xuất chỉ là cờ ưu tiên, không đổi luồng. `submit` định tuyến ngay nên ca đi thẳng `draft` sang `awaiting_approval` (`submitted` chỉ còn cho đường quay về, chưa làm). Người điều phối (tổ trưởng cùng tổ, hiệu trưởng, BGH ủy quyền) bố trí người thay, xử lý xin miễn và xếp dạy bù; người thay không được từ chối tùy ý, chỉ báo hoàn thành hoặc xin miễn kèm lý do. `cancelled` chỉ người tạo đơn, chỉ trước khi duyệt xong. Số cấp, vai trò và các khóa định tuyến đến từ cấu hình pack (`docs/pack-schema.md`), không viết cứng trong code. Quy trình v2 là ý kiến của thành viên nhóm, **chưa kiểm chứng với trường**.
-
-> **Lưu ý:** HITL bắt buộc — mọi case qua ít nhất 1 người duyệt (PRD §7.1). C-15 (nghỉ đột xuất) là **cờ ưu tiên**, không phải luồng code riêng. Chờ người thay (S-06) là các trạng thái riêng `awaiting_substitute`, `substitute_assigned`, `exemption_requested`, `makeup_pending`, không gộp vào `approved → completed`. State lưu bền vững: LangGraph checkpoint + PostgreSQL (NF-07).
+> **Đồng bộ với code (`src/core/fsm.py`, `src/core/period_fsm.py`):**
+> - Duyệt MỘT bước: hiệu trưởng (mọi cơ sở) hoặc BGH có ủy quyền hiệu lực cho `campus_id` của đơn; một người đủ, người đến sau nhận `409`. Tổ trưởng không duyệt; đơn của người có vai trò BGH (xét **mọi** vai trò, kể cả vai trò phụ) chỉ hiệu trưởng duyệt; không ai tự duyệt đơn của mình; hiệu trưởng không tạo đơn. Đơn không có cơ sở thì chỉ hiệu trưởng duyệt.
+> - Sau duyệt, bố trí **theo từng tiết** (FSM tiết: `open` → `assigned` → `done`, hoặc `exemption_requested`, `makeup`); trạng thái ca tổng hợp từ các tiết. Người điều phối là **tổ trưởng cùng tổ**; hiệu trưởng và BGH được ủy quyền chỉ điều phối khi tổ không có tổ trưởng hoặc tổ trưởng là người nghỉ (đã xác nhận với trường 18/11/2026).
+> - Người dạy thay phải cùng cơ sở với đơn, đúng vai trò dạy thay (xét mọi vai trò), không trùng TKB. Không giới hạn số tiết dạy thay mỗi ngày/tuần. Xin miễn tối đa 1 lần mỗi người mỗi ca (pack).
+> - Nghỉ đột xuất là cờ ưu tiên (luồng nổi lên đầu sidebar), không đổi luồng. `cancelled` chỉ người tạo, chỉ trước khi duyệt xong. Vai trò và khóa định tuyến đến từ pack (`docs/pack-schema.md`).
 
 ## 4. Deployment
 ```mermaid
 graph LR
-    subgraph Local["Local dev (Docker Compose)"]
+    subgraph Local["Local dev"]
         LFE["Vite dev localhost:3000"]
         LBE["FastAPI localhost:8000"]
-        LDB[("PostgreSQL + pgvector")]
-        LRED[("Redis")]
+        LDB[("SQLite data/dev.db hoặc PostgreSQL (Docker Compose)")]
+        LCH[("Chroma + model e5 trong data/")]
         LFE --> LBE
         LBE --> LDB
-        LBE --> LRED
+        LBE --> LCH
     end
 
-    subgraph Prod["Production"]
+    subgraph Prod["Production (chưa deploy)"]
         FE["React SPA (Vercel)"]
-        BE["FastAPI (Render)"]
-        DB[("Supabase PostgreSQL + pgvector")]
-        R[("Redis cloud — Upstash/Railway")]
+        BE["FastAPI (Render, Dockerfile)"]
+        DB[("PostgreSQL")]
+        CH[("Chroma trên đĩa của BE")]
         FE --> BE
         BE --> DB
-        BE --> R
+        BE --> CH
     end
 
     subgraph External
-        GH["GitHub Actions CI/CD"]
-        LLM["LLM APIs: Mistral / Gemini / Groq (pin version)"]
-        LF["Langfuse"]
+        GH["GitHub Actions CI: ruff · pytest · frontend lint/test/build"]
+        LLM["OpenAI API (tùy chọn)"]
     end
 
     Internet(("Internet")) --> FE
-    BE --> LLM
-    BE --> LF
-    GH -->|Deploy| BE
-    GH -->|Deploy| FE
+    BE -.->|có key| LLM
+    GH -.->|kiểm tra PR| BE
 ```
 
-> **Ghi chú:** Embedding chạy trong process BE (sentence-transformers, CPU) — không vẽ thành service ngoài. DB production là Supabase; local dev dùng Postgres trong Docker Compose.
+> **Ghi chú:** embedding chạy trong process BE (fastembed, CPU); model tải một lần bằng `scripts/build_policy_index.py`, request không tự tải model. `docker-compose.yml` có PostgreSQL và Redis cho môi trường đầy đủ; code hiện chưa dùng Redis. Deploy tự động từ CI chưa làm.
 
 ## Nguyên tắc thiết kế
 - Một lõi, domain pack là config — không fork code (XD-01); pack DN tối thiểu chỉ là file cấu hình.
-- Tách tầng xác định (code) khỏi tầng ngôn ngữ (LLM) — 100% phép tính do code (§7.2, K6).
-- HITL bắt buộc: agent không tự phê duyệt (§7.1).
-- Audit-first: mọi quyết định ghi append-only (§7.5, C-08).
+- Tách tầng xác định (code) khỏi tầng ngôn ngữ (LLM) — 100% phép tính và xếp hạng do code (K6).
+- HITL bắt buộc, agent không tự phê duyệt: agent không có tool ghi, mọi thao tác ghi qua nút trên thẻ.
+- Sản phẩm chạy được khi không có LLM (chế độ offline); thẻ và nút không phụ thuộc LLM.
+- Audit-first: mọi quyết định ghi append-only (C-08), kèm "theo ủy quyền của" khi BGH duyệt.
 - Validation deterministic: không dựa vào LLM tự chấm (C-12).
-- Pin tên model LLM ở W1; không đổi embedding model sau khi tạo bảng pgvector (384 dim).
+- Không đổi embedding model mà không dựng lại index (384 dim, fingerprint kho văn bản).
