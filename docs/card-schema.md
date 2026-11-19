@@ -2,7 +2,7 @@
 
 **Trạng thái:** CHỐT (hợp đồng giữa M1 backend và M2/M3/M4 frontend; không chờ góp ý, sửa khi code đổi)   **Nguồn:** `src/models/cards.py` (hình dạng JSON), `src/services/cards.py` (card builder), `src/core/role_rules.py` (vai trò của route), `src/core/fsm.py` và `src/core/period_fsm.py` (luật), `docs/ui-flow.md` (khung "Trợ lý")   **Fixture:** `tests/fixtures/cards/*.json`   **Types frontend:** `frontend/src/cards/types.ts`
 
-Khi tài liệu này khác code thì **code thắng**. Quy trình v2 là ý kiến thành viên nhóm, đã xác nhận, chưa kiểm chứng với trường.
+Khi tài liệu này khác code thì **code thắng**. Quy trình v2 đã xác nhận với trường (phỏng vấn 18/11/2026).
 
 ## 1. Nguyên tắc
 
@@ -223,8 +223,8 @@ Thứ tự: `meta`, rồi các `status`, rồi (tùy) `card`, rồi đúng một
 
 ## 8. Việc chưa làm
 
-- Gợi ý người thay (`proposal`, `impact_notes`) đã có (S-02 đến S-04, `docs/timetable-ranking.md`); chưa có cảnh báo tiết trùng lịch kiểm tra (chưa có dữ liệu lịch kiểm tra).
-- Khối `checks` và `citation` của `pending_approval` chờ nguồn dữ liệu (kiểm tra quy chế/RAG, impact); builder đã nhận và vẽ khi được cấp.
+- Gợi ý người thay (`proposal`, `impact_notes`) đã có (S-02 đến S-04, `docs/timetable-ranking.md`), kể cả cảnh báo tiết trùng lịch kiểm tra (`exam_slots`, pack `substitute.warn_on_exam`). TKB thật chưa có lịch kiểm tra; dev và eval dùng seed tổng hợp.
+- Khối `checks` và `citation` của `pending_approval` đã có nguồn (số dư phép, giấy tờ, trích quy chế qua RAG; `with_evidence` trong `src/services/cards.py`), chỉ tính cho người duyệt khi đơn đang chờ duyệt.
 - Mốc "đã đọc" cho `unread` (cần lưu theo người dùng).
 - Trợ lý chỉ đọc và soạn nháp (`list_my_cases`, `get_case_status`, `list_my_substitute_periods`, `lookup_policy`, `draft_leave_request`, `check_leave_balance`, `count_working_days`, `suggest_substitutes`); không có tool ghi nên hiện không có `interrupt` thật (khung HITL giữ lại, test bằng tool giả). Mọi thao tác ghi qua nút trên thẻ.
 - Sự kiện `token`: chưa phát (xem mục 7).

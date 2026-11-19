@@ -4,7 +4,7 @@
 
 Backend và frontend dùng contract này làm chuẩn để làm song song. Khi code đã có, Swagger UI (`/docs`) là nguồn chính thức; file này chỉ chốt hình dạng ban đầu. Khi đổi API, sửa file này trong cùng PR.
 
-**Đã đồng bộ với code theo Quy trình v2** (nhánh `feature/case-fsm`): Xác thực, Ca nghỉ, Duyệt, Bố trí người thay, Ủy quyền và `audit` mô tả đúng những gì server đang làm, kèm ví dụ response thật ở cuối file. Quy trình v2 là ý kiến của thành viên nhóm, đã được xác nhận, **chưa kiểm chứng với trường**. Khi file này và code khác nhau thì theo code.
+**Đã đồng bộ với code theo Quy trình v2** (nhánh `feature/case-fsm`): Xác thực, Ca nghỉ, Duyệt, Bố trí người thay, Ủy quyền và `audit` mô tả đúng những gì server đang làm, kèm ví dụ response thật ở cuối file. Quy trình v2 đã xác nhận với trường (phỏng vấn 18/11/2026). Khi file này và code khác nhau thì theo code.
 
 ## Quy ước chung
 - Tiền tố `/api/v1`, JSON UTF-8, thời gian ISO 8601, ngày `YYYY-MM-DD`.

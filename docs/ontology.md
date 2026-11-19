@@ -1,10 +1,10 @@
 # Ontology — thực thể, trạng thái, quan hệ
 
-**Mã việc:** T-003   **Trạng thái:** DRAFT, chờ cả nhóm review   **Nguồn:** `docs/prd.md` (§2, §3, §7), `docs/architecture_diagram.md`
+**Mã việc:** T-003   **Trạng thái:** khớp code trên `develop` (cập nhật 19/11/2026)   **Nguồn:** `docs/prd.md` (§2, §3, §7), `docs/architecture_diagram.md`
 
 File này chốt tên thực thể và trạng thái để mọi người dùng chung một ngôn ngữ trước khi code. Khi đổi, sửa file này trong cùng PR với code.
 
-> **Quy trình v2.** Bản này theo "Quy trình v2": ý kiến của một thành viên nhóm, đã được xác nhận trong nhóm, **chưa kiểm chứng với trường**. Khác bản trước: duyệt MỘT bước (hiệu trưởng, hoặc thành viên BGH được ủy quyền theo cơ sở), không còn tổ trưởng duyệt cấp 1, không còn cấp 2, không còn ngưỡng số ngày, không còn vai trò giáo vụ; thêm cơ sở (`Campus`), ủy quyền (`Delegation`), và luồng sau duyệt cho người thay (hoàn thành, xin miễn, dạy bù). Các điểm chưa chốt ở §5. Khi tài liệu và code khác nhau thì theo code.
+> **Quy trình v2, đã xác nhận với trường (phỏng vấn 18/11/2026).** BGH duyệt; tổ trưởng sắp xếp người dạy thay, không duyệt; hiệu trưởng và BGH được ủy quyền chỉ điều phối dự phòng; không giới hạn số tiết dạy thay (định mức 19 tiết/tuần chỉ dùng thống kê); người dạy thay phải cùng cơ sở; người nhiều vai trò được xét theo mọi vai trò. Khác bản trước: duyệt MỘT bước (hiệu trưởng, hoặc thành viên BGH được ủy quyền theo cơ sở), không còn tổ trưởng duyệt cấp 1, không còn cấp 2, không còn ngưỡng số ngày, không còn vai trò giáo vụ; thêm cơ sở (`Campus`), ủy quyền (`Delegation`), và luồng sau duyệt cho người thay (hoàn thành, xin miễn, dạy bù). Các điểm chưa chốt ở §5. Khi tài liệu và code khác nhau thì theo code.
 
 ## 1. Thực thể
 
@@ -12,23 +12,23 @@ File này chốt tên thực thể và trạng thái để mọi người dùng 
 |---|---|---|---|
 | `Tenant` | Một trường (hoặc một doanh nghiệp ở pack config) | `id`, `name`, `pack_id` | Mọi bảng khác có `tenant_id` (XD-02 rút gọn) |
 | `Campus` | Cơ sở của trường | `id`, `tenant_id`, `name` | Đơn được định tuyến duyệt theo cơ sở của người tạo |
-| `User` | Tài khoản đăng nhập | `id`, `tenant_id`, `email`, `name`, `role`, `teacher_id?`, `department?`, `campus_id?` | `role` xem §3. `department` là tổ chuyên môn (chuỗi, ví dụ "Toán"); tổ trưởng thấy đơn và bố trí người thay cho người cùng `department`. `campus_id` là cơ sở làm việc (hiệu trưởng cấp trường thì để trống). `email` duy nhất toàn hệ thống vì đăng nhập chỉ nhận email và mật khẩu |
+| `User` | Tài khoản đăng nhập | `id`, `tenant_id`, `email`, `name`, `role`, `extra_roles[]?`, `teacher_id?`, `department?`, `campus_id?` | `role` xem §3; `extra_roles` là vai trò phụ (người nhiều vai trò, chọn vai trò khi đăng nhập, mọi kiểm tra quyền xét đủ các vai trò). `department` là tổ chuyên môn (chuỗi, ví dụ "Toán"); tổ trưởng thấy đơn và bố trí người thay cho người cùng `department`. `campus_id` là cơ sở làm việc (hiệu trưởng cấp trường thì để trống). `email` duy nhất toàn hệ thống vì đăng nhập chỉ nhận email và mật khẩu |
 | `Delegation` | Ủy quyền duyệt đơn | `id`, `tenant_id`, `principal_id`, `delegate_id`, `campus_id`, `valid_from`, `valid_to`, `revoked_at?` | Hiệu trưởng ủy cho một thành viên BGH (`delegate_id`) theo cơ sở, trong khoảng ngày. Hiệu lực khi chưa thu hồi và `valid_from` ≤ hôm nay ≤ `valid_to` (tính cả hai đầu, giờ Việt Nam). Thu hồi bằng đặt `revoked_at`, không xóa dòng |
-| `Teacher` | Giáo viên | `id`, `tenant_id`, `name`, `department`, `subjects[]`, `max_periods_week` | `department` là tổ chuyên môn |
+| `Teacher` | Giáo viên | `id`, `tenant_id`, `name`, `department`, `subjects[]` | `department` là tổ chuyên môn. Không có trần số tiết dạy thay (đã xác nhận 18/11) |
 | `Class` | Lớp học | `id`, `tenant_id`, `name`, `grade` | Ví dụ 8A |
 | `TimetableSlot` | Một tiết cố định hằng tuần trong thời khóa biểu của giáo viên | `id`, `tenant_id`, `teacher_id` (`User.id`), `class_id`, `subject`, `weekday` (1 = thứ Hai … 6 = thứ Bảy), `period`, `room?` | Dữ liệu thật do T-025 nạp; seed mẫu cho dev. Định dạng nạp ở `docs/api-contract.md` |
 | `CasePeriod` | Một tiết của ca cần được dạy thay hoặc dạy bù (bố trí theo từng tiết) | `id`, `tenant_id`, `case_id`, `date`, `slot_id?` (`TimetableSlot`), `class_id?`, `subject?`, `period?`, `status`, `makeup_date?`, `created_at` | Sinh khi duyệt: thời khóa biểu của người nghỉ × các ngày trong khoảng nghỉ khớp thứ. Người nghỉ không có thời khóa biểu thì có MỘT tiết đại diện cả ca (`slot_id`, `period`... trống). `status`: `open`, `assigned`, `exemption_requested`, `makeup`, `done`. Duy nhất theo (`case_id`, `date`, `slot_id`) |
-| `Exam` | Tiết hoặc tuần kiểm tra | `id`, `tenant_id`, `class_id`, `date`, `period?`, `kind` | Dùng cho cảnh báo gián đoạn |
-| `Holiday` | Ngày nghỉ lễ | `date`, `name` | Dùng khi đếm ngày làm việc |
+| `Exam` (bảng `exam_slots`) | Tiết có lịch kiểm tra của lớp | `id`, `tenant_id`, `class_id`, `date`, `period`, `subject?`, `kind` | Cảnh báo khi tiết cần dạy thay trùng kiểm tra (pack `substitute.warn_on_exam`), thẻ gắn nhãn "Có kiểm tra". TKB thật không có lịch kiểm tra; dev và eval dùng seed tổng hợp |
+| `Holiday` | Ngày nghỉ lễ | `date`, `name` | Không phải bảng DB: file CSV khai báo ở pack (`holidays.source`, `src/services/calendar.py`). Trừ khi đếm ngày làm việc và khi sinh tiết |
 | `LeaveType` | Loại nghỉ | `code`, `name`, `yearly_quota_days`, `needs_attachment` | Cấu hình trong pack |
 | `LeaveBalance` | Số dư phép | `teacher_id`, `leave_type`, `year`, `used_days`, `quota_days` | Tính bằng code, không do LLM |
 | `Case` | Một ca xin nghỉ, đối tượng trung tâm | `id`, `tenant_id`, `requester_id`, `campus_id?`, `leave_type`, `date_from`, `date_to`, `reason`, `urgent`, `state`, `version`, `created_at` | `state` xem §2. `campus_id` là cơ sở của người tạo lúc tạo đơn và quyết định ai duyệt được. `version` bắt đầu từ 1 và tăng 1 sau mỗi lần ghi thành công. `urgent` chỉ là cờ ưu tiên, không đổi luồng |
-| `PolicyChunk` | Đoạn văn bản chính sách đã nhúng | `id`, `doc_id`, `article`, `text`, `embedding[384]` | pgvector, embedding `multilingual-e5-small` |
+| `PolicyChunk` | Đoạn văn bản chính sách đã nhúng | `id`, `doc_id`, `article`, `text`, `embedding[384]` | Chroma trên đĩa, embedding cục bộ `multilingual-e5-small` (fastembed). Đoạn trích lấy nguyên văn từ kho `docs/policies` theo id |
 | `Citation` | Trích dẫn gắn vào câu trả lời | `chunk_id`, `quote`, `verified` | `verified=true` chỉ khi verifier khớp nguyên văn |
 | `SubstituteProposal` | Một lần bố trí người dạy thay cho MỘT TIẾT (giữ tên thực thể ban đầu) | `id`, `tenant_id`, `case_id`, `case_period_id?`, `teacher_id`, `rank`, `reason`, `violations[]`, `status`, `exemption_reason?`, `created_at` | `status`: `assigned` (đã bố trí), `exemption_requested` (người thay xin miễn, kèm `exemption_reason`), `done` (báo hoàn thành), `released` (được miễn: đã đổi người hoặc chuyển dạy bù). `teacher_id` là `User.id` của người được bố trí. Mỗi ca chỉ có một bản ghi đang hiệu lực (`assigned` hoặc `exemption_requested`). `reason` và `violations[]` để trống khi người điều phối bố trí tay (gợi ý tất định ở `src/core/ranking.py` hiện trên thẻ `period_plan`/`replan`) |
-| `Impact` | Hệ quả của ca nghỉ | `case_id`, `affected_slots[]`, `has_exam`, `missing_periods` | Do code tính |
+| `Impact` | Hệ quả của ca nghỉ | `case_id`, `affected_slots[]`, `has_exam`, `missing_periods` | Do code tính khi dựng thẻ (`impact_notes`, nhãn "Có kiểm tra", số tiết thiếu); không phải bảng DB. `GET /cases/{id}` vẫn trả `impact: null` |
 | `ApprovalStep` | Một quyết định duyệt | `id`, `case_id`, `level`, `approver_id`, `decision`, `note`, `decided_at` | `level` luôn là 1 (chỉ còn một bước, giữ cột cho tương thích). `decision`: `approve`, `reject`, `request_changes`. Khi duyệt theo ủy quyền, `approver_id` là BGH; hiệu trưởng ủy quyền nằm trong `AuditLog` (`acting_for`). Không có `tenant_id`: luôn truy cập qua `Case` đã lọc theo tenant |
-| `Notification` | Thông báo trong ứng dụng | `id`, `user_id`, `case_id`, `kind`, `priority`, `read_at` | Chỉ in-app, không email/Zalo. **Chưa làm** |
+| `Notification` | (Bỏ) | — | Không làm trung tâm thông báo: việc cần xử lý hiện thành luồng ở sidebar (`GET /threads`, đơn đột xuất nổi lên đầu). Không email/Zalo |
 | `AuditLog` | Nhật ký bất biến | `id`, `tenant_id`, `case_id?`, `actor_id`, `action`, `tool_result`, `pack_version`, `at` | Chỉ thêm, không sửa, không xóa; trigger DB chặn UPDATE, DELETE và TRUNCATE. `case_id` trống với thao tác ủy quyền (`delegation.create`, `delegation.revoke`) |
 | `Pack` | Cấu hình miền | `id`, `version`, `yaml` | Xem `docs/pack-schema.md` |
 
@@ -116,33 +116,29 @@ erDiagram
     CASE ||--o{ SUBSTITUTE_PROPOSAL : has
     CASE ||--|| IMPACT : has
     CASE ||--o{ AUDIT_LOG : records
-    CASE ||--o{ NOTIFICATION : triggers
+    CASE ||--o{ CASE_PERIOD : has
+    SCHOOL_CLASS ||--o{ EXAM_SLOT : has
     POLICY_CHUNK ||--o{ CITATION : cited_by
 ```
 
 ## 5. Việc chưa chốt (cần nhóm quyết)
-- **Giới hạn số lần xin miễn (PRD #10)**: code đang đếm theo **(ca, người thay)**, không theo tiết (một yêu cầu gồm nhiều tiết tính một lần), mặc định 1 lần, cấu hình ở `substitute.max_exemption_requests` (`null` = không giới hạn). Con số 1 và cách đếm này chờ phỏng vấn nhà trường.
+- **Giới hạn số lần xin miễn (PRD #10)**: đã xác nhận 18/11 là tối đa 1 lần mỗi người mỗi ca. Code đếm theo **(ca, người thay)**, không theo tiết (một yêu cầu gồm nhiều tiết tính một lần), cấu hình ở `substitute.max_exemption_requests` (`null` = không giới hạn).
 - **Ca có thời khóa biểu nhưng không tiết nào trong khoảng nghỉ**: hiện vẫn có một tiết đại diện để người điều phối xử lý; có thể nên cho hoàn thành ngay vì không có tiết nào cần thay.
-- **Trường có học thứ Bảy không?** Thời khóa biểu cho phép `weekday` 6, nên sinh tiết có thể có thứ Bảy, trong khi `working_days` hiển thị chỉ tính T2 đến T6. Cần hỏi nhà trường (T-007/T-008) để chốt một quy ước chung cho cả hai.
-- **Thứ Bảy và ngày lễ khi sinh tiết**: tính thứ Bảy (thời khóa biểu cho phép `weekday` 6), loại Chủ nhật; chưa trừ ngày lễ (chưa có bảng `Holiday`). Số ngày làm việc để hiển thị (`working_days`) vẫn chỉ tính T2 đến T6.
+- **Trường có học thứ Bảy không?** (vẫn chờ trường trả lời) Khi sinh tiết: tính thứ Bảy (thời khóa biểu cho phép `weekday` 6), loại Chủ nhật và ngày lễ của pack. Số ngày làm việc để hiển thị (`working_days`) chỉ tính T2 đến T6, trừ ngày lễ. Cần chốt một quy ước chung cho cả hai. Cũng chờ trường: giờ từng tiết, ngưỡng số ngày cần giấy khám.
 - Sửa ngày nghỉ hoặc thời khóa biểu sau khi duyệt không sinh lại tiết (chỉ sinh một lần khi duyệt).
 - **Hiệu trưởng cấp trường hay theo cơ sở?** Code đang giả định MỘT hiệu trưởng cấp trường duyệt mọi cơ sở (`principal` không gắn `campus_id`). Nếu mỗi cơ sở có hiệu trưởng riêng thì phải gắn `campus_id` cho `principal` và giới hạn phạm vi duyệt theo cơ sở; chưa làm.
-- **Quy trình v2 chưa kiểm chứng với trường.** Cần phỏng vấn để xác nhận: một bước duyệt, BGH duyệt theo ủy quyền, tổ trưởng không duyệt, người thay không được từ chối, và các tên vai trò. Code đọc từ cấu hình nên đổi vai trò không cần sửa code.
 - Ai duyệt khi hiệu trưởng vắng mà chưa ủy quyền cho cơ sở nào? Hiện đơn chờ đến khi có người duyệt hợp lệ.
 - **Department nên là thực thể** (quan hệ giáo viên–tổ, đổi tổ trưởng; hiệu trưởng hoặc BGH được ủy quyền phân giáo viên vào tổ và chỉ định tổ trưởng), thay vì chuỗi `users.department` như hiện tại. Chuỗi chỉ đủ khi tổ ít đổi; chuyển tổ và đổi tổ trưởng cần lịch sử và quyền riêng. Đề xuất: giữ chuỗi cho MVP, chuyển thành thực thể sau phỏng vấn (T-007/T-008).
-- **Gợi ý người thay**: lọc điều kiện cứng trước (có tiết trống, đúng chuyên môn), rồi mới xếp hạng cho người điều phối chọn. Tiêu chí xếp hạng sẽ bổ sung sau nên **chưa cố định trọng số trong schema**. Hệ thống chỉ gợi ý, không tự phân công; người điều phối quyết định (HITL).
+- **Gợi ý người thay**: đã làm (`src/core/ranking.py`, `docs/timetable-ranking.md`): lọc điều kiện cứng (trống tiết, đúng chuyên môn, cùng cơ sở, đúng vai trò), rồi xếp hạng tất định, xoay vòng trước (ai dạy thay ít hơn lên trước). Trọng số không nằm trong schema DB. Hệ thống chỉ gợi ý; người điều phối quyết định (HITL).
 - Cho phép nhiều bản ghi bố trí chờ cùng lúc (khi có xếp hạng đề xuất 2–3 người) hay chỉ một? Hiện chỉ một bản ghi đang hiệu lực mỗi ca.
 - Hủy ca đã duyệt (cần cả người tạo và người duyệt) chưa có luồng.
-- `Teacher.max_periods_week` và `max_periods_day`: lấy từ pack hay từ dữ liệu từng giáo viên? Đề xuất: giá trị mặc định ở pack, ghi đè theo giáo viên.
 - Có lưu `Attachment` (giấy tờ nghỉ) không? PRD chưa nêu; đề xuất bỏ khỏi MVP.
 - S-08 (điều chỉnh TKB) cần thêm thực thể (`Room`, số tiết theo môn). Chốt ở G0 theo Known Ambiguities #8.
 
 ## 6. Chưa làm trong code (đến thời điểm đồng bộ này)
-- **Thông báo in-app** (`Notification`, `GET /notifications`): chưa làm; chưa có nhắc việc hay ưu tiên cho đơn `urgent`.
-- `impact` (hệ quả thời khóa biểu, kiểm tra) và `citations` (RAG): `GET /cases/{id}` trả `impact: null` và `citations: []`.
-- Xếp hạng người dạy thay (S-02..S-04): người điều phối bố trí tay; `reason` và `violations[]` để trống. Chỗ nối thuật toán ở `src/services/substitutes.py`.
+- `GET /cases/{id}` vẫn trả `impact: null` và `citations: []`. Hệ quả (tiết thiếu, trùng kiểm tra) và bằng chứng duyệt (số dư phép, giấy tờ, trích quy chế) đã có nhưng chỉ nằm trên thẻ (`src/services/cards.py`), chưa đưa vào API ca.
+- Mốc "đã đọc" của luồng (`unread`) chưa lưu theo người dùng.
 - Hết đề xuất hoặc quá hạn (S-06), nhắc lại sau 24 giờ; đường quay về `submitted`.
 - Hủy ca sau khi duyệt xong.
-- Ngày lễ: số ngày làm việc (`working_days`, chỉ để hiển thị) mới trừ thứ Bảy và Chủ nhật, **chưa trừ ngày lễ** (chưa có bảng `Holiday`).
 - Lọc `department` và `campus` ở `GET /cases`; bảng `Tenant`, `Teacher` và khóa ngoại tenant.
 - Hiệu trưởng theo cơ sở (xem §5).
