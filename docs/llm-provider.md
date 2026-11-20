@@ -21,7 +21,7 @@ LANGCHAIN_TRACING_V2=false           # để false nếu không dùng LangSmith
   app in cảnh báo lúc khởi động.
 - **Chuỗi được coi là mẫu:** rỗng, hoặc có `your-key`, `sk-your`, `<`, `changeme`, `xxx`. Gặp chuỗi mẫu thì app chạy
   offline thay vì gọi OpenAI để nhận lỗi 401.
-- **Provider khác** (`LLM_PROVIDER=anthropic`/`google` trong `.env.example`): **chưa nối**, vì `get_llm` hiện chỉ tạo
+- **Provider khác** (Anthropic, Google SDK gốc): **chưa nối**, vì `get_llm` hiện chỉ tạo
   `ChatOpenAI`. Muốn dùng thì phải sửa `src/services/llm.py`. Provider có API **tương thích OpenAI** (proxy, model chạy
   local) thì dùng được ngay qua `OPENAI_BASE_URL`, xem mục 1b.
 
