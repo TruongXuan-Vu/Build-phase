@@ -58,7 +58,7 @@ export default function Layout() {
   if (!user) {
     // Màn đăng nhập tự vẽ logo trong khung giữa; các màn khác (404) giữ logo ở góc.
     return (
-      <div className="min-h-screen bg-background">
+      <div className="flex min-h-screen flex-col bg-background">
         <MockNote />
         {location.pathname !== '/login' && (
           <header className="px-6 py-4">
@@ -67,7 +67,7 @@ export default function Layout() {
             </a>
           </header>
         )}
-        <main>
+        <main className={location.pathname === '/login' ? 'flex flex-1 items-center justify-center py-8' : ''}>
           <Outlet />
         </main>
       </div>

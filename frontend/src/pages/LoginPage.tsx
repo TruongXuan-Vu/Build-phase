@@ -65,7 +65,7 @@ export default function LoginPage() {
   }
 
   return (
-    <section aria-labelledby="lg-h" className="mx-auto mt-16 w-full max-w-[25rem] px-4 sm:mt-24">
+    <section aria-labelledby="lg-h" className="mx-auto w-full max-w-[25rem] px-4">
       <a href="/" className="mb-4 inline-flex no-underline">
         <Brand />
       </a>
