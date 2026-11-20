@@ -69,6 +69,8 @@ export const CARD_KIND: Record<CardType, string> = {
   makeup_pending: 'Chờ dạy bù',
   delegation_draft: 'Ủy quyền duyệt',
   leave_draft: 'Bản nháp đơn',
+  handover_notes: 'Bàn giao bài dạy',
+  handover_draft: 'Bản nháp bàn giao',
 }
 
 export function cardKind(type: string): string {

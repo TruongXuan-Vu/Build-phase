@@ -141,3 +141,11 @@ def test_fairness_assign_suite_requires_a_reason_only_when_off_the_top_suggestio
         "fb-01": "ok", "fb-02": "reason_required", "fb-03": "reason_required", "fb-04": "ok", "fb-05": "ok",
         "fb-06": "ok", "fb-07": "reason_required", "fb-08": "ok", "fb-09": "forbidden",
     }  # fmt: skip
+
+
+def test_handover_suite_splits_synthetic_lesson_plans_by_period():
+    rows = run_eval.run_handover()
+    failed = [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed]
+    assert failed == []
+    assert len(rows) >= 12
+    assert {"rule_split", "ambiguous", "unassigned", "injection", "llm_validation"} <= set(_by_cat(rows))

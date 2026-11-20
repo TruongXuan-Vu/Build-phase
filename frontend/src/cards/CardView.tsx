@@ -9,6 +9,7 @@ import type { Card, CardAction, PeriodRow, PeriodRowsBlock } from './types.ts'
 const FOOTNOTE: Partial<Record<string, string>> = {
   period_plan: 'Bố trí sửa lại được; mỗi người thay thấy việc trong mục Trợ lý của mình.',
   leave_draft: 'Chưa lưu cho tới khi bạn bấm.',
+  handover_draft: 'Chưa lưu cho tới khi bạn bấm.',
 }
 
 function PlanEditor({

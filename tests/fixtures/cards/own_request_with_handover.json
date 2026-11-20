@@ -1,0 +1,448 @@
+{
+  "thread": {
+    "id": "case:case-1",
+    "case_id": "case-1",
+    "delegation_id": null,
+    "title": "Đơn xin nghỉ 23/11 – 24/11",
+    "subtitle": "Chờ bố trí",
+    "group": "waiting_others",
+    "unread": false,
+    "updated_at": "2026-11-18T01:35:00Z",
+    "urgent": false
+  },
+  "cards": [
+    {
+      "id": "case:case-1/own_request",
+      "type": "own_request",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Đơn xin nghỉ 23/11 – 24/11",
+      "subtitle": "Nghỉ phép năm · 2 ngày làm việc",
+      "badge": {
+        "label": "Chờ bố trí",
+        "tone": "info"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Cơ sở",
+              "value": "Cơ sở A"
+            },
+            {
+              "label": "Loại nghỉ",
+              "value": "Nghỉ phép năm"
+            },
+            {
+              "label": "Thời gian",
+              "value": "23/11/2026 – 24/11/2026 (2 ngày làm việc)"
+            },
+            {
+              "label": "Lý do",
+              "value": "Việc gia đình"
+            }
+          ]
+        },
+        {
+          "type": "period_rows",
+          "title": "Các tiết dạy thay",
+          "rows": [
+            {
+              "period_id": "p1",
+              "date": "2026-11-23",
+              "period": 1,
+              "class_name": "7A",
+              "subject": "Toán",
+              "status": {
+                "code": "open",
+                "label": "Chưa có người"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "check",
+                "label": "Kiểm tra"
+              },
+              "editable": false,
+              "done_disabled_reason": null
+            },
+            {
+              "period_id": "p2",
+              "date": "2026-11-23",
+              "period": 2,
+              "class_name": "7A",
+              "subject": "Toán",
+              "status": {
+                "code": "open",
+                "label": "Chưa có người"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "check",
+                "label": "Kiểm tra"
+              },
+              "editable": false,
+              "done_disabled_reason": null
+            },
+            {
+              "period_id": "p3",
+              "date": "2026-11-24",
+              "period": 3,
+              "class_name": "7B",
+              "subject": "Toán",
+              "status": {
+                "code": "open",
+                "label": "Chưa có người"
+              },
+              "current_teacher": null,
+              "proposal": null,
+              "makeup_date": null,
+              "exemption_reason": null,
+              "tag": {
+                "code": "check",
+                "label": "Kiểm tra"
+              },
+              "editable": false,
+              "done_disabled_reason": null
+            }
+          ]
+        },
+        {
+          "type": "timeline",
+          "title": "Diễn biến",
+          "events": [
+            {
+              "text": "Bạn đã tạo đơn",
+              "at": "2026-11-18T01:05:00Z",
+              "actor_id": "u-teacher"
+            },
+            {
+              "text": "Bạn đã gửi đơn chờ duyệt",
+              "at": "2026-11-18T01:06:00Z",
+              "actor_id": "u-teacher"
+            },
+            {
+              "text": "Trần Thị Bình đã duyệt đơn",
+              "at": "2026-11-18T01:35:00Z",
+              "actor_id": "u-principal"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "handover",
+          "label": "Bàn giao bài dạy",
+          "kind": "secondary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/handover/draft",
+          "headers": null,
+          "body_template": {
+            "text": "{{text}}"
+          },
+          "inputs": [
+            {
+              "name": "text",
+              "kind": "note",
+              "label": "Dán giáo án hoặc gõ đại khái bài dạy từng tiết (Trợ lý tách theo tiết, bạn kiểm tra rồi mới lưu)",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        },
+        {
+          "id": "cancel",
+          "label": "Hủy đơn",
+          "kind": "danger",
+          "method": "DELETE",
+          "path": "/api/v1/cases/case-1",
+          "headers": {
+            "If-Match": "3"
+          },
+          "body_template": null,
+          "inputs": [],
+          "confirm": {
+            "title": "Hủy đơn xin nghỉ?",
+            "consequence": "Đơn chuyển sang Đã hủy và không mở lại được.",
+            "irreversible": true
+          },
+          "disabled_reason": "Hủy ca đã duyệt cần cả người tạo và người duyệt (PRD §5), chưa hỗ trợ"
+        }
+      ],
+      "stamp": {
+        "text": "Trần Thị Bình đã duyệt đơn lúc 08:35 18/11",
+        "at": "2026-11-18T01:35:00Z",
+        "actor_id": "u-principal"
+      }
+    },
+    {
+      "id": "case:case-1/handover_notes",
+      "type": "handover_notes",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Ghi chú bàn giao bài dạy",
+      "subtitle": "Người dạy thay của từng tiết chỉ thấy ghi chú tiết của mình",
+      "badge": {
+        "label": "Đã ghi 2/3 tiết",
+        "tone": "info"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": "Tiết 1 ngày 23/11 lớp 7A · Toán",
+          "rows": [
+            {
+              "label": "Tên bài (ghi sổ đầu bài)",
+              "value": "Bài 5: Phương trình bậc nhất một ẩn"
+            },
+            {
+              "label": "Nội dung",
+              "value": "Ôn cách giải, làm ví dụ 1 đến 3 ở bảng"
+            },
+            {
+              "label": "Bài tập",
+              "value": "Bài 1, 2 trang 12"
+            },
+            {
+              "label": "Lưu ý",
+              "value": "Tiết sau kiểm tra 15 phút"
+            }
+          ]
+        },
+        {
+          "type": "facts",
+          "title": "Tiết 2 ngày 23/11 lớp 7A · Toán",
+          "rows": [
+            {
+              "label": "Tên bài (ghi sổ đầu bài)",
+              "value": "Bài 5 (tiếp): Luyện tập"
+            },
+            {
+              "label": "Nội dung",
+              "value": "Cho học sinh làm bài tập nhóm"
+            }
+          ]
+        },
+        {
+          "type": "facts",
+          "title": "Tiết 3 ngày 24/11 lớp 7B · Toán",
+          "rows": [
+            {
+              "label": "Ghi chú",
+              "value": "Chưa có"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "handover_edit_p1",
+          "label": "Sửa ghi chú tiết 1 ngày 23/11 lớp 7A",
+          "kind": "secondary",
+          "method": "PATCH",
+          "path": "/api/v1/cases/case-1/handover/p1",
+          "headers": null,
+          "body_template": {
+            "version": 1,
+            "lesson_title": "{{lesson_title}}",
+            "content": "{{content}}",
+            "homework": "{{homework}}",
+            "remarks": "{{remarks}}"
+          },
+          "inputs": [
+            {
+              "name": "lesson_title",
+              "kind": "note",
+              "label": "Tên bài (ghi sổ đầu bài)",
+              "required": true,
+              "default": "Bài 5: Phương trình bậc nhất một ẩn",
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "content",
+              "kind": "note",
+              "label": "Nội dung",
+              "required": false,
+              "default": "Ôn cách giải, làm ví dụ 1 đến 3 ở bảng",
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "homework",
+              "kind": "note",
+              "label": "Bài tập",
+              "required": false,
+              "default": "Bài 1, 2 trang 12",
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "remarks",
+              "kind": "note",
+              "label": "Lưu ý",
+              "required": false,
+              "default": "Tiết sau kiểm tra 15 phút",
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        },
+        {
+          "id": "handover_edit_p2",
+          "label": "Sửa ghi chú tiết 2 ngày 23/11 lớp 7A",
+          "kind": "secondary",
+          "method": "PATCH",
+          "path": "/api/v1/cases/case-1/handover/p2",
+          "headers": null,
+          "body_template": {
+            "version": 2,
+            "lesson_title": "{{lesson_title}}",
+            "content": "{{content}}",
+            "homework": "{{homework}}",
+            "remarks": "{{remarks}}"
+          },
+          "inputs": [
+            {
+              "name": "lesson_title",
+              "kind": "note",
+              "label": "Tên bài (ghi sổ đầu bài)",
+              "required": true,
+              "default": "Bài 5 (tiếp): Luyện tập",
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "content",
+              "kind": "note",
+              "label": "Nội dung",
+              "required": false,
+              "default": "Cho học sinh làm bài tập nhóm",
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "homework",
+              "kind": "note",
+              "label": "Bài tập",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "remarks",
+              "kind": "note",
+              "label": "Lưu ý",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        },
+        {
+          "id": "handover_edit_p3",
+          "label": "Nhập ghi chú tiết 3 ngày 24/11 lớp 7B",
+          "kind": "secondary",
+          "method": "PATCH",
+          "path": "/api/v1/cases/case-1/handover/p3",
+          "headers": null,
+          "body_template": {
+            "version": 0,
+            "lesson_title": "{{lesson_title}}",
+            "content": "{{content}}",
+            "homework": "{{homework}}",
+            "remarks": "{{remarks}}"
+          },
+          "inputs": [
+            {
+              "name": "lesson_title",
+              "kind": "note",
+              "label": "Tên bài (ghi sổ đầu bài)",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "content",
+              "kind": "note",
+              "label": "Nội dung",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "homework",
+              "kind": "note",
+              "label": "Bài tập",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "remarks",
+              "kind": "note",
+              "label": "Lưu ý",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        }
+      ],
+      "stamp": null
+    }
+  ]
+}

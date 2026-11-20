@@ -17,7 +17,7 @@ import type { ActionResult } from '../cards/ActionBar.tsx'
 import { BTN, CHIP } from '../cards/styles.ts'
 import CardView from '../cards/CardView.tsx'
 import { cardKind, timeLabel } from '../cards/format.ts'
-import type { FactsBlock, ThreadDetail, ThreadSummary } from '../cards/types.ts'
+import type { Card, FactsBlock, ThreadDetail, ThreadSummary } from '../cards/types.ts'
 import { useCloseSidebar, useSidebarSlot } from '../components/SidebarSlot.ts'
 import { ApiError, api } from '../lib/api.ts'
 
@@ -519,6 +519,14 @@ export default function AssistantPage() {
 
   const onCardDone = useCallback(
     (r: ActionResult) => {
+      const draft = r.data as Card | null
+      if (draft?.type === 'handover_draft') {
+        // Bản nháp bàn giao bài dạy (chưa lưu): hiện như một tin của Trợ lý ngay dưới luồng; nút Lưu của thẻ mới ghi.
+        const key = latest.current.current
+        const at = new Date().toISOString()
+        setConv(key, (c) => ({ ...c, messages: [...c.messages, { id: newId(), from: 'ai', text: '', at, cards: [draft] }] }))
+        return
+      }
       void loadThreads()
       if (r.action.id === 'create_draft') {
         const id = (r.data as { id?: string } | null)?.id
@@ -529,7 +537,7 @@ export default function AssistantPage() {
       setToast(`Đã lưu: ${r.action.label}`)
       void loadDetail(latest.current.current)
     },
-    [loadThreads, loadDetail, open],
+    [loadThreads, loadDetail, open, setConv],
   )
 
   const onResume = useCallback((v: 'approve' | 'reject') => void resume(v), [resume])

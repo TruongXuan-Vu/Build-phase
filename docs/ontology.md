@@ -18,6 +18,7 @@ File này chốt tên thực thể và trạng thái để mọi người dùng 
 | `Class` | Lớp học | `id`, `tenant_id`, `name`, `grade` | Ví dụ 8A |
 | `TimetableSlot` | Một tiết cố định hằng tuần trong thời khóa biểu của giáo viên | `id`, `tenant_id`, `teacher_id` (`User.id`), `class_id`, `subject`, `weekday` (1 = thứ Hai … 6 = thứ Bảy), `period`, `room?` | Dữ liệu thật do T-025 nạp; seed mẫu cho dev. Định dạng nạp ở `docs/api-contract.md` |
 | `CasePeriod` | Một tiết của ca cần được dạy thay hoặc dạy bù (bố trí theo từng tiết) | `id`, `tenant_id`, `case_id`, `date`, `slot_id?` (`TimetableSlot`), `class_id?`, `subject?`, `period?`, `status`, `makeup_date?`, `created_at` | Sinh khi duyệt: thời khóa biểu của người nghỉ × các ngày trong khoảng nghỉ khớp thứ. Người nghỉ không có thời khóa biểu thì có MỘT tiết đại diện cả ca (`slot_id`, `period`... trống). `status`: `open`, `assigned`, `exemption_requested`, `makeup`, `done`. Duy nhất theo (`case_id`, `date`, `slot_id`) |
+| `LessonHandover` (bảng `lesson_handovers`) | Ghi chú bàn giao bài dạy cho MỘT tiết của ca, từ giáo án / lời của người xin nghỉ (không phải chương trình hay SGK) | `id`, `tenant_id`, `case_id`, `case_period_id` (duy nhất), `lesson_title?` (tên bài, để ghi sổ đầu bài), `content?`, `homework?`, `remarks?` (lưu ý: kiểm tra, ôn tập), `source` (`llm` \| `offline` \| `manual`), `version`, `created_by`, `updated_by`, `created_at`, `updated_at` | Chỉ lưu khi người xin nghỉ bấm xác nhận (bản nháp của Trợ lý không nằm trong DB). `version` là khóa lạc quan của riêng ghi chú (1 khi tạo, +1 mỗi lần sửa; không đổi `Case.version`). Chỉ ghi/sửa khi tiết có số tiết thật, ngày ≥ hôm nay và chưa `done`. Lớp, môn, tiết, ngày luôn lấy từ `CasePeriod`. Nội dung KHÔNG vào `audit_log` hay log (audit `handover.save` chỉ có id tiết, version, nguồn). Xem: người xin nghỉ, người điều phối/duyệt của ca (mọi tiết), người thay hiện tại của tiết (chỉ tiết của mình) |
 | `Exam` (bảng `exam_slots`) | Tiết có lịch kiểm tra của lớp | `id`, `tenant_id`, `class_id`, `date`, `period`, `subject?`, `kind` | Cảnh báo khi tiết cần dạy thay trùng kiểm tra (pack `substitute.warn_on_exam`), thẻ gắn nhãn "Có kiểm tra". TKB thật không có lịch kiểm tra; dev và eval dùng seed tổng hợp |
 | `Holiday` | Ngày nghỉ lễ | `date`, `name` | Không phải bảng DB: file CSV khai báo ở pack (`holidays.source`, `src/services/calendar.py`). Trừ khi đếm ngày làm việc và khi sinh tiết |
 | `LeaveType` | Loại nghỉ | `code`, `name`, `yearly_quota_days`, `needs_attachment` | Cấu hình trong pack |
@@ -117,6 +118,7 @@ erDiagram
     CASE ||--|| IMPACT : has
     CASE ||--o{ AUDIT_LOG : records
     CASE ||--o{ CASE_PERIOD : has
+    CASE_PERIOD ||--o| LESSON_HANDOVER : has
     SCHOOL_CLASS ||--o{ EXAM_SLOT : has
     POLICY_CHUNK ||--o{ CITATION : cited_by
 ```

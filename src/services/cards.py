@@ -50,7 +50,17 @@ from src.core.labels import (
     fmt_time,
     period_status_label,
 )
-from src.db.models import ApprovalStep, AuditLog, Campus, Case, CasePeriod, Delegation, SubstituteProposal, User
+from src.db.models import (
+    ApprovalStep,
+    AuditLog,
+    Campus,
+    Case,
+    CasePeriod,
+    Delegation,
+    LessonHandover,
+    SubstituteProposal,
+    User,
+)
 from src.models.cards import (
     ActionConfirm,
     ActionInput,
@@ -79,8 +89,10 @@ from src.models.cards import (
 )
 from src.services import calendar, delegations, periods, substitutes, suggestions
 from src.services import cases as case_svc
+from src.services import handover as handover_svc
 from src.services.audit import list_audit
 from src.services.calendar import leave_working_days as working_days
+from src.services.handover import DraftNote
 
 API = "/api/v1"
 POST_APPROVAL_STATES = pf.POST_APPROVAL_STATES | {COMPLETED}
@@ -113,6 +125,8 @@ class Extras:
     citations: tuple[CitationBlock, ...] = ()
     impact: tuple[ImpactNote, ...] = ()  # hệ quả của phương án ở thẻ period_plan
     replan_impact: tuple[ImpactNote, ...] = ()  # hệ quả của việc đổi người ở thẻ replan
+    # {period_id: ghi chú bàn giao bài dạy} ĐÃ lọc theo quyền xem của người xem (handover.visible_notes)
+    handovers: Mapping[str, LessonHandover] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -346,6 +360,8 @@ def _audit_phrase(entry: AuditLog) -> str:
                 "replace": "đổi người thay",
                 "makeup": "chuyển sang dạy bù",
             }.get(detail.get("option"), "xử lý xin miễn")
+        case "handover.save":
+            return f"lưu ghi chú bàn giao {n} tiết" if n else "lưu ghi chú bàn giao"
         case "case.report_done":
             made_up = [e for e in entries if e.get("from") == "makeup"]
             if made_up and len(made_up) == n:
@@ -483,6 +499,103 @@ def _extras_blocks(inp: CaseCardInput, *, checks: bool = False, impact: bool = F
     return blocks
 
 
+# ---------- bàn giao bài dạy từ giáo án (hướng B) ----------
+
+HANDOVER_FIELD_LABELS = (
+    ("lesson_title", "Tên bài (ghi sổ đầu bài)"),
+    ("content", "Nội dung"),
+    ("homework", "Bài tập"),
+    ("remarks", "Lưu ý"),
+)
+
+
+def _note_block(p: CasePeriod, note: LessonHandover | DraftNote | None, *, title: str | None = None) -> FactsBlock:
+    """Ghi chú của một tiết dưới dạng khối `facts` (không cần khối mới): tiêu đề là tiết (lấy từ DB), mỗi dòng một trường."""
+    rows = [Fact(label=label, value=v) for name, label in HANDOVER_FIELD_LABELS if note and (v := getattr(note, name))]
+    return FactsBlock(
+        title=title or f"{_period_text(p)}{' · ' + p.subject if p.subject else ''}",
+        rows=rows or [Fact(label="Ghi chú", value="Chưa có")],
+    )
+
+
+def _lc(text: str) -> str:
+    """Hạ chữ đầu câu (giữ nguyên tên lớp "8A")."""
+    return text[:1].lower() + text[1:]
+
+
+def _handover_rows(inp: CaseCardInput) -> list[CasePeriod]:
+    return [p for p, _ in inp.periods if p.period is not None]
+
+
+def _handover_denial(inp: CaseCardInput) -> str | None:
+    """Vì sao người xem chưa bàn giao được (None = được). Cùng luật với endpoint: vai trò (route) + handover.write_denial."""
+    if (why := _route_denial(inp, rules.requester_roles(inp.cfg), rules.requester_denied(inp.cfg))) is not None:
+        return why
+    if (why := handover_svc.write_denial(inp.case, inp.viewer)) is not None:
+        return why
+    if not any(handover_svc.is_editable_period(p, inp.today) for p in _handover_rows(inp)):
+        return "Không còn tiết nào chưa diễn ra để bàn giao"
+    return None
+
+
+def _handover_notes_card(inp: CaseCardInput) -> Card | None:
+    """Thẻ "Ghi chú bàn giao" cho người xin nghỉ (có nút nhập/sửa từng tiết, dùng được khi không có LLM) và cho người điều
+    phối/duyệt (chỉ xem). Người thay thấy ghi chú ngay trên thẻ "Bạn được bố trí" của mình, không có thẻ này."""
+    c, v = inp.case, inp.viewer
+    rows = _handover_rows(inp)
+    notes = inp.extras.handovers
+    mine = v.id == c.requester_id
+    if not rows or c.state not in POST_APPROVAL_STATES or (not mine and not notes):
+        return None
+    editable = [p for p in rows if handover_svc.is_editable_period(p, inp.today)]
+    if mine and not editable and not notes:
+        return None
+    blocks: list[Block] = [_note_block(p, notes.get(p.id)) for p in rows if mine or p.id in notes]
+    actions: list[CardAction] = []
+    if mine:
+        role_err = _handover_denial(inp)
+        for p in editable:
+            cur = notes.get(p.id)
+            actions.append(
+                _action(
+                    inp,
+                    f"handover_edit_{p.id}",
+                    f"{'Sửa' if cur else 'Nhập'} ghi chú {_lc(_period_text(p))}",
+                    "secondary",
+                    method="PATCH",
+                    path=f"/cases/{c.id}/handover/{p.id}",
+                    body={"version": cur.version if cur else 0, **{n: "{{" + n + "}}" for n, _ in HANDOVER_FIELD_LABELS}},
+                    inputs=[
+                        ActionInput(
+                            name=n, kind="note", label=label, required=n == "lesson_title", default=getattr(cur, n, None)
+                        )
+                        for n, label in HANDOVER_FIELD_LABELS
+                    ],
+                    disabled_reason=role_err,
+                )
+            )
+    done = sum(1 for p in rows if p.id in notes)
+    badge = (
+        Badge(label=f"Đã ghi {done}/{len(rows)} tiết", tone="success" if done == len(rows) else "info")
+        if done
+        else Badge(label="Chưa bàn giao", tone="neutral")
+    )
+    return Card(
+        id=f"{case_thread_id(c.id)}/handover_notes",
+        type="handover_notes",
+        thread_id=case_thread_id(c.id),
+        case_id=c.id,
+        version=c.version,
+        title="Ghi chú bàn giao bài dạy",
+        subtitle="Người dạy thay của từng tiết chỉ thấy ghi chú tiết của mình"
+        if mine
+        else f"Của {_name(inp, c.requester_id)}, theo từng tiết",
+        badge=badge,
+        blocks=blocks,
+        actions=actions,
+    )
+
+
 # ---------- thẻ 1: own_request ----------
 
 
@@ -543,6 +656,26 @@ def _own_request(inp: CaseCardInput) -> Card:
                 body={"version": c.version, "reason": "{{reason}}"},
                 inputs=[ActionInput(name="reason", kind="note", label="Lý do", required=True, default=c.reason)],
                 disabled_reason="Đơn đang chờ duyệt nên chưa sửa được; người duyệt có thể yêu cầu sửa",
+            )
+        )
+    if c.state in POST_APPROVAL_STATES and _handover_rows(inp):
+        actions.append(
+            _action(
+                inp,
+                "handover",
+                "Bàn giao bài dạy",
+                "secondary",
+                path=f"/cases/{c.id}/handover/draft",
+                body={"text": "{{text}}"},
+                inputs=[
+                    ActionInput(
+                        name="text",
+                        kind="note",
+                        label="Dán giáo án hoặc gõ đại khái bài dạy từng tiết (Trợ lý tách theo tiết, bạn kiểm tra rồi mới lưu)",
+                        required=True,
+                    )
+                ],
+                disabled_reason=_handover_denial(inp),
             )
         )
     if c.state not in TERMINAL_STATES:
@@ -1010,6 +1143,9 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
             )
         )
     mine_ids = {p.id for p, _ in mine}
+    for p, _ in mine:  # ghi chú bàn giao của người nghỉ (chỉ tiết của chính người thay; service đã lọc quyền xem)
+        if (note := inp.extras.handovers.get(p.id)) is not None:
+            blocks.append(_note_block(p, note, title=f"Bài dạy {_lc(_period_text(p))}, người nghỉ dặn"))
 
     def assigned_me(entry: AuditLog) -> bool:
         return any(
@@ -1119,7 +1255,7 @@ def build_case_cards(inp: CaseCardInput) -> list[Card]:
     """Các thẻ của ca dành cho người xem. Danh sách rỗng nghĩa là người này không có việc gì với ca."""
     c, v, cfg = inp.case, inp.viewer, inp.cfg
     if v.id == c.requester_id:
-        return [_own_request(inp)]
+        return [x for x in (_own_request(inp), _handover_notes_card(inp)) if x is not None]
     if not was_submitted(inp.audit):  # nháp hoặc đơn hủy khi chưa gửi: chỉ người tạo thấy
         return []
     cards: list[Card] = []
@@ -1135,6 +1271,8 @@ def build_case_cards(inp: CaseCardInput) -> list[Card]:
                 cards.append(_replan(inp))
             if pf.MAKEUP in statuses:
                 cards.append(_makeup_pending(inp))
+            if (notes_card := _handover_notes_card(inp)) is not None:
+                cards.append(notes_card)
     mine = [(p, prop) for p, prop in inp.periods if prop is not None and prop.teacher_id == v.id]
     if mine:
         cards.append(_assigned_to_me(inp, mine))
@@ -1560,9 +1698,19 @@ class _Loader:
         extras = dataclasses.replace(inp.extras, checks=tuple(checks), citations=tuple(cites))
         return dataclasses.replace(inp, extras=extras)
 
+    def with_handovers(self, inp: CaseCardInput) -> CaseCardInput:
+        """Ghi chú bàn giao bài dạy mà người xem được thấy (người nghỉ, điều phối: mọi tiết; người thay: tiết của mình)."""
+        if inp.case.state not in POST_APPROVAL_STATES:
+            return inp
+        notes = handover_svc.visible_notes(self.session, self.user, inp.case, self.cfg)
+        if not notes:
+            return inp
+        extras = dataclasses.replace(inp.extras, handovers={n.case_period_id: n for n in notes})
+        return dataclasses.replace(inp, extras=extras)
+
     def enrich(self, inp: CaseCardInput) -> CaseCardInput:
-        """Dữ liệu phụ khi mở một ca: gợi ý người thay (người điều phối) và bằng chứng (người duyệt)."""
-        return self.with_evidence(self.with_suggestions(inp))
+        """Dữ liệu phụ khi mở một ca: gợi ý người thay (người điều phối), bằng chứng (người duyệt), ghi chú bàn giao."""
+        return self.with_handovers(self.with_evidence(self.with_suggestions(inp)))
 
     def delegation_input(self, d: Delegation) -> DelegationCardInput:
         return DelegationCardInput(
@@ -1743,4 +1891,92 @@ def leave_draft_card(user: CurrentUser, cfg: ApprovalConfig, draft: Mapping[str,
         badge=Badge(label="Bản nháp", tone="neutral"),
         blocks=blocks,
         actions=[action],
+    )
+
+
+# ---------- thẻ 9: handover_draft (bản nháp ghi chú bàn giao, chưa lưu) ----------
+
+
+def handover_draft_card(draft: handover_svc.Draft, user: CurrentUser, cfg: ApprovalConfig) -> Card:
+    """Thẻ bản nháp do Trợ lý tách từ giáo án. KHÔNG có trong DB: là kết quả của POST /cases/{id}/handover/draft.
+
+    Nút "Lưu ghi chú bàn giao" gọi POST /cases/{id}/handover với đúng nội dung đang hiển thị (nhúng trong `body_template`
+    kèm `version` của từng ghi chú); bấm mới ghi. Lớp, môn, tiết, ngày trong tiêu đề từng khối lấy từ DB."""
+    c = draft.case
+    blocks: list[Block] = [_note_block(n.period, n) for n in draft.notes]
+    if draft.warning:
+        blocks.append(ImpactNotesBlock(items=[ImpactNote(text=draft.warning, tone="warning")]))
+    if draft.unassigned:
+        blocks.append(
+            ImpactNotesBlock(
+                title="Chưa gán tiết (không lưu; nhập vào tiết đúng ở thẻ Ghi chú bàn giao nếu cần)",
+                items=[ImpactNote(text=u[:600], tone="warning") for u in draft.unassigned],
+            )
+        )
+    if not draft.notes:
+        blocks.insert(
+            0,
+            ImpactNotesBlock(
+                items=[ImpactNote(text="Chưa tách được ghi chú nào theo tiết. Bạn nhập tay từng tiết ở thẻ Ghi chú bàn giao.", tone="warning")]
+            ),
+        )
+    body = {
+        "source": draft.source,
+        "notes": [
+            {
+                "period_id": n.period.id,
+                "lesson_title": n.lesson_title,
+                "content": n.content,
+                "homework": n.homework,
+                "remarks": n.remarks,
+                "version": n.version,
+            }
+            for n in draft.notes
+        ],
+    }
+    replaced = sum(1 for n in draft.notes if n.version)
+    consequence = "Ghi chú được lưu theo từng tiết; người dạy thay của tiết đó sẽ thấy."
+    if replaced:
+        consequence += f" {replaced} tiết đã có ghi chú sẽ được thay bằng nội dung này."
+    if draft.notes:
+        action = _plain_action(
+            f"/cases/{c.id}/handover",
+            "confirm_handover",
+            "Lưu ghi chú bàn giao",
+            body,
+            ActionConfirm(title="Lưu ghi chú bàn giao?", consequence=consequence, irreversible=False),
+            rules.role_denial(user.role, rules.requester_roles(cfg), rules.requester_denied(cfg)),
+        )
+        actions = [action]
+    else:
+        actions = []
+    who = "Trợ lý" if draft.source == "llm" else "Hệ thống"
+    return Card(
+        id=f"case:{c.id}/handover_draft",
+        type="handover_draft",
+        thread_id=case_thread_id(c.id),
+        case_id=c.id,
+        version=c.version,
+        title="Bản nháp bàn giao bài dạy",
+        subtitle=f"{who} tách từ giáo án của bạn, chưa lưu. Kiểm tra từng tiết rồi bấm Lưu."
+        if draft.notes
+        else "Chưa lưu gì.",
+        badge=Badge(label="Bản nháp", tone="neutral"),
+        blocks=blocks,
+        actions=actions,
+    )
+
+
+def _plain_action(
+    path: str, action_id: str, label: str, body: dict[str, Any], confirm: ActionConfirm | None, disabled: str | None
+) -> CardAction:
+    return CardAction(
+        id=action_id,
+        label=label,
+        kind="primary",
+        method="POST",
+        path=f"{API}{path}",
+        body_template=body,
+        confirm=confirm,
+        disabled_reason=disabled,
     )

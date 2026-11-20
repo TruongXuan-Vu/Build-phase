@@ -23,7 +23,11 @@ CARD_TYPES = {
     "makeup_pending",
     "delegation_draft",
     "leave_draft",
+    "handover_notes",
+    "handover_draft",
 }
+# thẻ chỉ khóa theo vai trò: người nghỉ luôn đủ vai trò, nên nút của handover_notes không có trạng thái khóa
+NEVER_LOCKED = {"handover_notes"}
 
 
 def render(name: str) -> str:
@@ -56,7 +60,7 @@ def test_every_card_type_has_a_clickable_and_a_locked_state():
                 (locked if a.disabled_reason else enabled).add(card.type)
     assert types == CARD_TYPES
     assert enabled == CARD_TYPES, f"loại thẻ thiếu nút bấm được: {CARD_TYPES - enabled}"
-    assert locked == CARD_TYPES, f"loại thẻ thiếu nút khóa: {CARD_TYPES - locked}"
+    assert locked == CARD_TYPES - NEVER_LOCKED, f"loại thẻ thiếu nút khóa: {CARD_TYPES - NEVER_LOCKED - locked}"
 
 
 def test_cards_never_show_technical_codes_or_tool_names():

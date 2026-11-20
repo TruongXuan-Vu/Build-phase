@@ -20,10 +20,11 @@ from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user, require_config_roles
 from src.core.versioning import parse_if_match
 from src.db.base import get_session
-from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, SubstituteProposal
+from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, LessonHandover, SubstituteProposal
 from src.models.cards import Card
 from src.services import cards as card_svc
 from src.services import cases as svc
+from src.services import handover as handover_svc
 from src.services import substitutes
 
 router = APIRouter(prefix="/cases", tags=["cases"])
@@ -538,3 +539,137 @@ def schedule_makeup(
     )
     session.commit()
     return _detail(session, case, user, config)
+
+
+# ---------- bàn giao bài dạy từ giáo án (docs/api-contract.md mục "Bàn giao bài dạy") ----------
+
+
+class HandoverDraftBody(BaseModel):
+    text: str = Field(min_length=1, max_length=handover_svc.MAX_TEXT)
+
+
+class HandoverNoteBody(BaseModel):
+    """Một ghi chú để lưu. `version`: 0 = tiết chưa có ghi chú; khác 0 = version hiện tại của ghi chú (lệch thì 409)."""
+
+    period_id: str = Field(min_length=1, max_length=64)
+    lesson_title: str | None = Field(default=None, max_length=handover_svc.FIELD_LIMITS["lesson_title"])
+    content: str | None = Field(default=None, max_length=handover_svc.FIELD_LIMITS["content"])
+    homework: str | None = Field(default=None, max_length=handover_svc.FIELD_LIMITS["homework"])
+    remarks: str | None = Field(default=None, max_length=handover_svc.FIELD_LIMITS["remarks"])
+    version: int = Field(default=0, ge=0)
+
+
+class HandoverSaveBody(BaseModel):
+    notes: list[HandoverNoteBody] = Field(min_length=1, max_length=100)
+    source: str = "manual"  # llm | offline | manual: nút xác nhận của bản nháp gửi lại đúng nguồn của bản nháp
+
+
+class HandoverPatchBody(BaseModel):
+    version: int = Field(default=0, ge=0)
+    lesson_title: str | None = Field(default=None, max_length=handover_svc.FIELD_LIMITS["lesson_title"])
+    content: str | None = Field(default=None, max_length=handover_svc.FIELD_LIMITS["content"])
+    homework: str | None = Field(default=None, max_length=handover_svc.FIELD_LIMITS["homework"])
+    remarks: str | None = Field(default=None, max_length=handover_svc.FIELD_LIMITS["remarks"])
+
+
+class HandoverOut(BaseModel):
+    """Ghi chú bàn giao của một tiết. Lớp, môn, tiết, ngày lấy từ `case_periods`."""
+
+    id: str
+    case_id: str
+    period_id: str
+    date: date
+    period: int | None
+    class_id: str | None
+    subject: str | None
+    lesson_title: str | None
+    content: str | None
+    homework: str | None
+    remarks: str | None
+    source: str
+    version: int
+    updated_by: str
+    updated_at: datetime
+
+
+def _handover_out(session: Session, notes: list[LessonHandover]) -> list[HandoverOut]:
+    by_id = {p.id: p for p in session.query(CasePeriod).filter(CasePeriod.id.in_([n.case_period_id for n in notes]))}
+    return [
+        HandoverOut(
+            id=n.id,
+            case_id=n.case_id,
+            period_id=n.case_period_id,
+            date=by_id[n.case_period_id].date,
+            period=by_id[n.case_period_id].period,
+            class_id=by_id[n.case_period_id].class_id,
+            subject=by_id[n.case_period_id].subject,
+            lesson_title=n.lesson_title,
+            content=n.content,
+            homework=n.homework,
+            remarks=n.remarks,
+            source=n.source,
+            version=n.version,
+            updated_by=n.updated_by,
+            updated_at=n.updated_at,
+        )
+        for n in notes
+    ]
+
+
+@router.get("/{case_id}/handover", response_model=list[HandoverOut])
+def list_handover(
+    case_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> list[HandoverOut]:
+    """Ghi chú bàn giao bài dạy của ca như người gọi được thấy: người xin nghỉ và người điều phối/duyệt thấy mọi tiết,
+    người thay chỉ thấy tiết của mình. Không xem được ca thì 404."""
+    case = svc.get_case(session, user, case_id, config)
+    return _handover_out(session, handover_svc.visible_notes(session, user, case, config))
+
+
+@router.post("/{case_id}/handover/draft", response_model=Card)
+def draft_handover(
+    case_id: str,
+    body: HandoverDraftBody,
+    user: CurrentUser = Depends(REQUESTER),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> Card:
+    """Tách giáo án dán vào thành BẢN NHÁP ghi chú theo tiết (thẻ `handover_draft`). KHÔNG ghi gì. Có LLM thì LLM tách;
+    không có hoặc lỗi thì tách bằng luật; không tách được thì trả thẻ không có nút lưu để nhập tay. Chỉ người xin nghỉ."""
+    draft = handover_svc.draft_from_text(session, user, case_id, body.text, config)
+    return card_svc.handover_draft_card(draft, user, config)
+
+
+@router.post("/{case_id}/handover", response_model=list[HandoverOut])
+def save_handover(
+    case_id: str,
+    body: HandoverSaveBody,
+    user: CurrentUser = Depends(REQUESTER),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> list[HandoverOut]:
+    """Lưu các ghi chú đã xác nhận (nút của bản nháp). Mỗi ghi chú mang `version`; một mục sai thì không lưu mục nào.
+    Chỉ người xin nghỉ, chỉ tiết chưa diễn ra. Ghi audit `handover.save` (không chứa nội dung)."""
+    items = [handover_svc.NoteInput(**n.model_dump()) for n in body.notes]
+    saved = handover_svc.save_notes(session, user, case_id, items, config, source=body.source)
+    session.commit()
+    return _handover_out(session, saved)
+
+
+@router.patch("/{case_id}/handover/{period_id}", response_model=list[HandoverOut])
+def patch_handover(
+    case_id: str,
+    period_id: str,
+    body: HandoverPatchBody,
+    user: CurrentUser = Depends(REQUESTER),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> list[HandoverOut]:
+    """Nhập tay hoặc sửa ghi chú của MỘT tiết (nút "Nhập/Sửa ghi chú" trên thẻ; dùng được khi không có LLM)."""
+    item = handover_svc.NoteInput(period_id=period_id, **body.model_dump())
+    saved = handover_svc.save_notes(session, user, case_id, [item], config, source="manual")
+    session.commit()
+    return _handover_out(session, saved)

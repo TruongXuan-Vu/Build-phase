@@ -23,6 +23,8 @@ CardType = Literal[
     "makeup_pending",  # tiết chờ dạy bù (người điều phối xác nhận)
     "delegation_draft",  # bản nháp / hiện trạng ủy quyền duyệt
     "leave_draft",  # bản nháp đơn do Trợ lý soạn từ lời người dùng, CHƯA lưu (chỉ có trong /chat/stream)
+    "handover_notes",  # ghi chú bàn giao bài dạy theo tiết đã lưu (người nghỉ sửa được; người điều phối xem)
+    "handover_draft",  # bản nháp ghi chú bàn giao Trợ lý tách từ giáo án, CHƯA lưu (chỉ là kết quả của POST .../handover/draft)
 ]
 Tone = Literal["neutral", "info", "success", "warning", "danger"]
 ActionKind = Literal["primary", "secondary", "danger"]

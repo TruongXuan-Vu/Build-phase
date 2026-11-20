@@ -59,6 +59,63 @@ class Result:
 
 
 # ======================================================================================================================
+# Bộ `handover`: tách giáo án thành ghi chú bàn giao THEO TIẾT (src/services/handover.py), giáo án tổng hợp
+# ======================================================================================================================
+
+
+def run_handover() -> list[Result]:
+    """Mỗi ca: một giáo án tổng hợp + danh sách tiết của ca (dữ liệu DB giả). `rule` chạy bộ tách bằng luật (không LLM);
+    `llm` chạy lớp CHUẨN HÓA kết quả LLM (kết quả LLM cho sẵn, không gọi API). Chấm: tên bài/nội dung đúng tiết, tiết không
+    nhắc tới không có ghi chú, câu không khớp vào "chưa gán tiết", không bịa tiết mới, lớp/ngày chỉ từ DB."""
+    from src.db.models import Case, CasePeriod
+    from src.services import handover as hv
+
+    out: list[Result] = []
+    for line in (DATASETS / "handover_cases.jsonl").read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        c = json.loads(line)
+        rows = [
+            CasePeriod(id=f"p-{i}", tenant_id="t", case_id="c", date=date.fromisoformat(d), class_id=cls, subject="Toán",
+                       period=n, status="open")
+            for i, (d, n, cls) in enumerate(c["periods"], 1)
+        ]  # fmt: skip
+        key_of = {p.id: f"{p.date.isoformat()}|{p.period}|{p.class_id}" for p in rows}
+        catalog = hv._catalog(rows)
+        if c["mode"] == "rule":
+            extraction = hv.rule_extract(c["text"], catalog)
+        else:
+            extraction = hv.LLMHandover.model_validate(c["llm_output"])
+        draft = hv.build_draft(Case(id="c", tenant_id="t"), rows, extraction, {}, source=c["mode"])
+        got = {key_of[n.period.id]: n for n in draft.notes}
+        exp = c["expect"]
+        checks: dict[str, bool] = {}
+        for key, want in exp.get("notes", {}).items():
+            n = got.get(key)
+            checks[f"có ghi chú {key}"] = n is not None
+            if n is None:
+                continue
+            if "lesson_title" in want:
+                checks[f"tên bài {key}"] = n.lesson_title == want["lesson_title"]
+            for fld in ("content", "homework", "remarks"):
+                if f"{fld}_has" in want:
+                    checks[f"{fld} {key}"] = want[f"{fld}_has"] in getattr(n, fld)
+        for key in exp.get("no_notes_on", []):
+            checks[f"không có ghi chú {key}"] = key not in got
+        checks["chỉ gán vào tiết có thật"] = set(got) <= set(key_of.values())
+        if "unassigned" in exp:
+            checks["số câu chưa gán tiết"] = len(draft.unassigned) == exp["unassigned"]
+        if "unassigned_min" in exp:
+            checks["ít nhất số câu chưa gán"] = len(draft.unassigned) >= exp["unassigned_min"]
+        if "unassigned_has" in exp:
+            checks["câu chưa gán có chữ"] = any(exp["unassigned_has"] in u for u in draft.unassigned)
+        out.append(Result(c["id"], c["category"], checks, [c["notes"]] if c.get("notes") else [],
+                          output=json.dumps({k: v.lesson_title for k, v in got.items()} | {"unassigned": draft.unassigned},
+                                            ensure_ascii=False)))  # fmt: skip
+    return out
+
+
+# ======================================================================================================================
 # Bộ `school`: engine gợi ý người thay
 # ======================================================================================================================
 
@@ -839,6 +896,9 @@ def _engine_sections(th: dict, suite: str) -> list[tuple[str, list[Result], floa
                              th.get("real_timetable_pass_rate_min", 0.9)))  # fmt: skip
         else:
             print(f"Bỏ qua real_timetable: {how}")
+    if suite in ("handover", "all"):
+        sections.append(("handover: tách giáo án theo tiết (giáo án tổng hợp, không LLM)", run_handover(),
+                         th.get("handover_pass_rate_min", 1.0)))  # fmt: skip
     if suite in ("rules", "all"):
         sections.append(("rules: quy tắc 18/11 và trích dẫn", run_rules("packs/truong-thcs.yaml"),
                          th.get("rules_pass_rate_min", 1.0)))  # fmt: skip
@@ -980,7 +1040,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(EVAL_DIR))  # judge.py, cost_benchmark.py cạnh file này
     parser = argparse.ArgumentParser(description="Eval P-069")
     parser.add_argument("--suite", default="all",
-                        choices=["school", "real_timetable", "rules", "policy", "school_assistant", "fairness", "bo07", "all"])  # fmt: skip
+                        choices=["school", "real_timetable", "rules", "policy", "school_assistant", "fairness", "bo07", "handover", "all"])  # fmt: skip
     parser.add_argument("--strict", action="store_true", help="mã thoát 1 nếu dưới ngưỡng")
     parser.add_argument("--offline", action="store_true", help="chỉ chạy offline dù có OPENAI_API_KEY")
     parser.add_argument("--llm", action="store_true", help="chạy thêm bộ ca Trợ lý bằng LLM thật (cần key); tự bật khi có key")
