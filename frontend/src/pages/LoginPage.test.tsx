@@ -29,7 +29,7 @@ describe('Màn Đăng nhập (S0)', () => {
     renderApp('/login')
     await fillAndSubmit('teacher@demo.vn', 'mat-khau')
 
-    expect(await screen.findByTestId('current-user')).toHaveTextContent('Giáo viên Mẫuteacher · Tổ Toán')
+    expect(await screen.findByTestId('current-user')).toHaveTextContent('Giáo viên MẫuGiáo viên · Tổ Toán')
     expect(await screen.findByRole('heading', { level: 1, name: 'Trợ lý' })).toBeInTheDocument()
 
     const [loginCall, meCall] = fetchMock.mock.calls

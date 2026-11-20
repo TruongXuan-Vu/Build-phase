@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
-import { fullDate, periodWhat, periodWhen, timeLabel } from './format.ts'
+import { TONE_BADGE, fullDate, periodWhat, periodWhen, timeLabel } from './format.ts'
 import type { Block, PeriodRow } from './types.ts'
 
 function Section({ title, children }: { title: string | null; children: ReactNode }) {
   return (
     <div className="border-t border-border px-4 py-3">
-      {title && <p className="mb-2 text-xs font-medium text-muted-foreground">{title}</p>}
+      {title && <p className="m-0 mb-2 text-xs font-medium text-muted-foreground">{title}</p>}
       {children}
     </div>
   )
@@ -43,11 +43,15 @@ export function PeriodRowView({ row, children }: { row: PeriodRow; children?: Re
       </span>
       <span className="flex flex-wrap items-center gap-1 @xl:justify-end @xl:self-start">
         {row.tag && (
-          <span className={`rounded px-1.5 text-xs leading-5 ${row.tag.code === 'makeup' ? 'bg-muted' : 'bg-waiting/40'}`}>
+          <span
+            className={`rounded border px-1.5 text-xs leading-5 ${row.tag.code === 'makeup' ? TONE_BADGE.neutral : TONE_BADGE.warning}`}
+          >
             {row.tag.label}
           </span>
         )}
-        <span className="rounded bg-secondary px-1.5 text-xs leading-5">{row.status.label}</span>
+        <span className={`rounded border px-1.5 text-xs leading-5 ${TONE_BADGE.neutral}`}>
+          {row.status.label}
+        </span>
       </span>
     </li>
   )
@@ -58,11 +62,11 @@ export function BlockView({ block }: { block: Block }) {
     case 'facts':
       return (
         <Section title={block.title}>
-          <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,10rem)_1fr]">
+          <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-3 @md:grid-cols-2">
             {block.rows.map((r) => (
-              <div key={r.label} className="contents">
-                <dt className="text-muted-foreground">{r.label}</dt>
-                <dd className="m-0 mb-1 sm:mb-0">{r.value}</dd>
+              <div key={r.label}>
+                <dt className="text-xs text-muted-foreground">{r.label}</dt>
+                <dd className="m-0 font-medium">{r.value}</dd>
               </div>
             ))}
           </dl>
@@ -91,8 +95,8 @@ export function BlockView({ block }: { block: Block }) {
               <li key={i} className="flex gap-2">
                 <span
                   aria-label={k.level === 'warn' ? 'Cần lưu ý' : 'Đạt'}
-                  className={`mt-0.5 inline-flex h-4 w-4 flex-none items-center justify-center rounded-full text-[10px] font-bold ${
-                    k.level === 'warn' ? 'bg-waiting text-foreground' : 'bg-foreground text-primary-foreground'
+                  className={`mt-0.5 inline-flex h-4 w-4 flex-none items-center justify-center rounded-full border text-[10px] font-bold ${
+                    k.level === 'warn' ? 'border-waiting bg-waiting/15 text-warn' : 'border-success bg-success/10 text-success'
                   }`}
                 >
                   {k.level === 'warn' ? '!' : '✓'}

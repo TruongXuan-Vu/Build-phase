@@ -29,12 +29,12 @@ export default function RolePickerPage() {
   }
 
   return (
-    <section aria-labelledby="rl-h" className="mx-auto mt-16 w-full max-w-sm px-4">
-      <h1 id="rl-h" className="m-0 text-2xl font-semibold">
+    <section aria-labelledby="rl-h" className="mx-auto mt-12 w-full max-w-[25rem] px-4 sm:mt-20">
+      <h1 id="rl-h" className="m-0 text-xl font-semibold">
         Chào {user.name}
       </h1>
       <p className="mt-1 text-muted-foreground">
-        Tài khoản của bạn có {roles.length} vai trò. Chọn vai trò cho phiên này; có thể đổi ở góc dưới thanh bên.
+        Chọn vai trò cho phiên này. Có thể đổi ở góc dưới thanh bên.
       </p>
       {error && (
         <p role="alert" className="mt-3 text-destructive-text">

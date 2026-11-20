@@ -115,10 +115,8 @@ export default function AuditPage() {
         <header className="flex flex-col gap-3 border-b border-border px-4 py-4 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="m-0 text-base font-semibold leading-6">Nhật ký thay đổi</h1>
-              <p className="m-0 text-xs text-muted-foreground">
-                Mọi thay đổi của ca và ủy quyền, ai làm, lúc nào. Chỉ ghi thêm, không sửa hay xóa được.
-              </p>
+              <h1 className="m-0 text-xl font-semibold leading-7">Nhật ký thay đổi</h1>
+              <p className="m-0 text-sm text-muted-foreground">Ai làm gì, lúc nào. Chỉ ghi thêm, không sửa hay xóa được.</p>
             </div>
             <button type="button" className={BTN.secondary} onClick={exportCsv} disabled={!rows?.length}>
               Xuất CSV
@@ -159,7 +157,7 @@ export default function AuditPage() {
             )}
           </div>
         </header>
-        <div className="flex-1 overflow-x-auto px-4 py-4 sm:px-6">
+        <div className="flex-1 px-4 py-4 sm:px-6">
           {error && (
             <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3">
               <span className="min-w-0 flex-1 text-destructive-text">{error}</span>
@@ -200,14 +198,15 @@ export default function AuditPage() {
                   </li>
                 ))}
               </ul>
-              <table className="hidden w-full border-collapse text-left md:table">
+              <div className="hidden overflow-hidden rounded-lg border border-border bg-card shadow-xs md:block">
+              <table className="w-full border-collapse text-left">
                 <caption className="sr-only">Nhật ký thay đổi, mới nhất trước</caption>
                 <thead>
-                  <tr className="text-xs text-muted-foreground">
-                    <th scope="col" className="py-2 pr-3 font-medium">Thời điểm</th>
-                    <th scope="col" className="py-2 pr-3 font-medium">Người thực hiện</th>
-                    <th scope="col" className="py-2 pr-3 font-medium">Hành động</th>
-                    <th scope="col" className="py-2 font-medium">Ca</th>
+                  <tr className="bg-muted text-xs text-muted-foreground">
+                    <th scope="col" className="px-3 py-2.5 font-medium">Thời điểm</th>
+                    <th scope="col" className="px-3 py-2.5 font-medium">Người thực hiện</th>
+                    <th scope="col" className="px-3 py-2.5 font-medium">Hành động</th>
+                    <th scope="col" className="px-3 py-2.5 font-medium">Ca</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -217,16 +216,16 @@ export default function AuditPage() {
                       onClick={() => select(r)}
                       className={`cursor-pointer border-t border-border transition-colors hover:bg-muted ${selected?.id === r.id ? 'bg-secondary' : ''}`}
                     >
-                      <td className="py-2 pr-3 whitespace-nowrap text-muted-foreground">{dateTimeLabel(r.at)}</td>
-                      <td className="py-2 pr-3">
+                      <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground">{dateTimeLabel(r.at)}</td>
+                      <td className="px-3 py-2.5">
                         <span className="inline-flex items-center gap-2">
-                          <span aria-hidden="true" className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold">
+                          <span aria-hidden="true" className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-secondary text-[10px] font-semibold">
                             {initials(r.actor_name ?? '?')}
                           </span>
                           {r.actor_name ?? 'Hệ thống'}
                         </span>
                       </td>
-                      <td className="py-2 pr-3">
+                      <td className="px-3 py-2.5">
                         {/* Nút thật để đến được bằng Tab và mở chi tiết bằng Enter/Space; cả hàng vẫn bấm chuột được. */}
                         <button
                           type="button"
@@ -240,8 +239,8 @@ export default function AuditPage() {
                           {r.action_label}
                         </button>
                       </td>
-                      <td className="py-2">
-                        {r.case_id ? <span className="rounded bg-muted px-1.5 font-mono text-xs">{r.case_id.slice(0, 8)}</span> : '—'}
+                      <td className="px-3 py-2.5">
+                        {r.case_id ? <span className="rounded border border-border bg-muted px-1.5 font-mono text-xs">{r.case_id.slice(0, 8)}</span> : '—'}
                         {r.requester_name && r.requester_name !== r.actor_name && (
                           <span className="ml-2 text-xs text-muted-foreground">{r.requester_name}</span>
                         )}
@@ -250,6 +249,7 @@ export default function AuditPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </>
           )}
           {next !== null && (
@@ -263,7 +263,7 @@ export default function AuditPage() {
         {selected ? (
           <>
             <p className="m-0 text-xs text-muted-foreground">{dateTimeLabel(selected.at)}</p>
-            <h2 id="ev-h" className="m-0 mt-1 text-[15px] font-semibold">
+            <h2 id="ev-h" className="m-0 mt-1 text-base font-semibold">
               {selected.action_label}
             </h2>
             {selected.case_id && (

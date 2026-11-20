@@ -16,7 +16,7 @@ import { applyEvent, llmDownAfter, chipsFor, EMPTY, newId, type ChatMessage, typ
 import type { ActionResult } from '../cards/ActionBar.tsx'
 import { BTN, CHIP } from '../cards/styles.ts'
 import CardView from '../cards/CardView.tsx'
-import { cardKind, timeLabel } from '../cards/format.ts'
+import { cardKind, timeLabel, todayLabel, TONE_BADGE } from '../cards/format.ts'
 import type { FactsBlock, ThreadDetail, ThreadSummary } from '../cards/types.ts'
 import { useCloseSidebar, useSidebarSlot } from '../components/SidebarSlot.ts'
 import { ApiError, api } from '../lib/api.ts'
@@ -91,7 +91,7 @@ function ThreadList({
 }) {
   return (
     <>
-      <button type="button" onClick={onNew} className={`${BTN.secondary} justify-start gap-2`}>
+      <button type="button" onClick={onNew} className={`${BTN.primary} gap-2`}>
         <span aria-hidden="true">+</span> Cuộc trò chuyện mới
       </button>
       <nav aria-label="Các cuộc trò chuyện" className="flex flex-col gap-3">
@@ -115,7 +115,7 @@ function ThreadList({
           if (rows.length === 0) return null
           return (
             <div key={g} className="flex flex-col gap-0.5">
-              <h2 className="m-0 mb-1 px-2.5 text-xs font-medium text-muted-foreground">
+              <h2 className="m-0 mb-1 px-2.5 font-sans text-[11px] leading-4 font-medium text-muted-foreground">
                 {GROUP_TITLE[g]} ({rows.length})
               </h2>
               {rows.map((t) => (
@@ -124,8 +124,8 @@ function ThreadList({
                   type="button"
                   aria-current={t.id === current ? 'page' : undefined}
                   onClick={() => onPick(t.id)}
-                  className={`flex min-h-11 w-full items-start gap-2.5 rounded-md border-0 px-2.5 py-2 text-left transition-colors hover:bg-accent ${
-                    t.id === current ? 'bg-secondary' : 'bg-transparent'
+                  className={`flex min-h-11 w-full items-start gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors hover:bg-accent ${
+                    t.id === current ? 'border-border bg-secondary' : 'border-transparent bg-transparent'
                   }`}
                 >
                   <span
@@ -135,7 +135,7 @@ function ThreadList({
                   <span className="min-w-0 flex-1">
                     <span className={`line-clamp-2 leading-5 ${t.unread && t.id !== current ? 'font-semibold' : 'font-medium'}`}>
                       {t.urgent && (
-                        <span className="mr-1.5 rounded bg-waiting/40 px-1 text-xs font-medium leading-5">Đột xuất</span>
+                        <span className={`mr-1.5 rounded border px-1 text-xs font-medium leading-5 ${TONE_BADGE.warning}`}>Đột xuất</span>
                       )}
                       {t.title}
                     </span>
@@ -159,7 +159,7 @@ function NeedList({ threads, onPick }: { threads: ThreadSummary[] | null; onPick
   if (need.length === 0)
     return (
       <p className="m-0 rounded-lg border border-border bg-card px-4 py-3 text-muted-foreground">
-        Hiện không có việc nào cần bạn xử lý. Bạn có thể hỏi quy chế, xem đơn của mình hoặc nhờ soạn đơn xin nghỉ.
+        Không có việc nào cần bạn xử lý lúc này.
       </p>
     )
   return (
@@ -171,18 +171,18 @@ function NeedList({ threads, onPick }: { threads: ThreadSummary[] | null; onPick
             <button
               type="button"
               onClick={() => onPick(t.id)}
-              className="flex min-h-11 w-full items-start justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent"
+              className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent"
             >
               <span className="min-w-0">
                 <span className="block font-medium">
-                  {t.urgent && <span className="mr-1.5 rounded bg-waiting/40 px-1 text-xs leading-5">Đột xuất</span>}
+                  {t.urgent && <span className={`mr-1.5 rounded border px-1.5 text-xs leading-5 ${TONE_BADGE.danger}`}>Đột xuất</span>}
                   {t.title}
                 </span>
                 <span className="block text-sm text-muted-foreground">{t.subtitle}</span>
               </span>
-              <span aria-hidden="true" className="mt-0.5 flex-none text-muted-foreground">
-                ›
-              </span>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="flex-none text-muted-foreground">
+                <path d="M6 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </button>
           </li>
         ))}
@@ -191,24 +191,38 @@ function NeedList({ threads, onPick }: { threads: ThreadSummary[] | null; onPick
   )
 }
 
-function Panel({ detail, canAudit }: { detail: ThreadDetail | null; canAudit: boolean }) {
-  if (!detail) {
-    return (
-      <>
-        <h2 id="pn-h" className="m-0 text-xs font-medium text-muted-foreground">
-          Trợ lý làm được
-        </h2>
-        <ul className="m-0 mt-2 list-disc pl-5 text-sm">
-          <li>Soạn nháp đơn xin nghỉ từ lời bạn nói; bạn bấm "Tạo đơn nháp" để lưu.</li>
-          <li>Xem đơn của bạn và các tiết bạn được bố trí dạy thay.</li>
-          <li>Tra quy chế nghỉ và dạy thay, có mã trích dẫn.</li>
-        </ul>
-        <p className="mt-3 text-sm text-muted-foreground">
-          Trợ lý không tự duyệt, bố trí hay gửi gì. Việc cần bạn hiện thành luồng ở thanh bên, có nút trên thẻ.
-        </p>
-      </>
-    )
-  }
+/** Số việc theo luồng, đếm từ danh sách luồng sẵn có (không cần API riêng). */
+function Overview({ threads, canAudit }: { threads: ThreadSummary[] | null; canAudit: boolean }) {
+  const count = (g: string) => (threads ?? []).filter((t) => t.group === g).length
+  const rows = [
+    { label: 'Cần bạn xử lý', n: count('need_action') },
+    { label: 'Đang chờ người khác', n: count('waiting_others') },
+    { label: 'Đã xong', n: count('done') },
+  ]
+  return (
+    <>
+      <h2 id="pn-h" className="sr-only">
+        Tổng quan
+      </h2>
+      <dl className="m-0 flex flex-col">
+        {rows.map((r) => (
+          <div key={r.label} className="border-b border-border py-3 first:pt-0">
+            <dt className="text-xs text-muted-foreground">{r.label}</dt>
+            <dd className="m-0 text-[15px] font-semibold">{threads === null ? '…' : `${r.n} việc`}</dd>
+          </div>
+        ))}
+      </dl>
+      {canAudit && (
+        <Link to="/audit" className={`${BTN.secondary} mt-5 w-full no-underline`}>
+          Mở nhật ký thay đổi
+        </Link>
+      )}
+    </>
+  )
+}
+
+function Panel({ detail, canAudit, threads }: { detail: ThreadDetail | null; canAudit: boolean; threads: ThreadSummary[] | null }) {
+  if (!detail) return <Overview threads={threads} canAudit={canAudit} />
   const first = detail.cards[0]
   const facts = detail.cards.flatMap((c) => c.blocks).find((b): b is FactsBlock => b.type === 'facts')
   const rules = detail.cards.map((c) => RULES[c.type]).find(Boolean)
@@ -226,7 +240,7 @@ function Panel({ detail, canAudit }: { detail: ThreadDetail | null; canAudit: bo
           {facts.rows.map((f) => (
             <div key={f.label}>
               <dt className="text-xs text-muted-foreground">{f.label}</dt>
-              <dd className="m-0">{f.value}</dd>
+              <dd className="m-0 font-medium">{f.value}</dd>
             </div>
           ))}
         </dl>
@@ -266,7 +280,7 @@ const Message = memo(function Message({ m, onDone, onReload, onResume, onRetry }
   if (m.from === 'me')
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-lg bg-secondary px-3 py-2 whitespace-pre-wrap sm:max-w-[80%]">{m.text}</div>
+        <div className="max-w-[85%] rounded-lg bg-primary px-3.5 py-2 whitespace-pre-wrap text-primary-foreground sm:max-w-[80%]">{m.text}</div>
       </div>
     )
   if (m.from === 'sys')
@@ -281,7 +295,7 @@ const Message = memo(function Message({ m, onDone, onReload, onResume, onRetry }
     <div className="flex animate-in gap-3 sm:gap-3">
       <span
         aria-hidden="true"
-        className="hidden h-7 w-7 flex-none items-center sm:inline-flex justify-center rounded-full bg-foreground text-xs font-semibold text-primary-foreground"
+        className="hidden h-7 w-7 flex-none items-center sm:inline-flex justify-center rounded-md bg-foreground text-xs font-semibold text-primary-foreground"
       >
         TL
       </span>
@@ -541,7 +555,9 @@ export default function AssistantPage() {
 
   const header = detail
     ? { title: detail.thread.title, sub: detail.thread.subtitle }
-    : { title: 'Trợ lý', sub: 'Hỏi quy chế, xem việc của bạn, hoặc soạn đơn xin nghỉ' }
+    : user?.role === 'principal'
+      ? { title: 'Tóm tắt sáng nay', sub: `${todayLabel()} · Cập nhật lúc ${timeLabel(hello)}` }
+      : { title: 'Trợ lý', sub: 'Hỏi quy chế, xem việc của bạn, soạn đơn xin nghỉ' }
 
   const threadMessage = useMemo<ChatMessage | null>(
     () => (detail ? { id: 'thread', from: 'ai', text: '', at: detail.thread.updated_at, cards: detail.cards } : null),
@@ -552,12 +568,12 @@ export default function AssistantPage() {
       id: 'hello',
       from: 'ai',
       at: hello,
-      text: `Chào ${user?.name ?? 'bạn'}. Bạn có thể hỏi quy chế, xem đơn của mình, hoặc nhờ soạn nháp đơn xin nghỉ. Trợ lý chỉ đọc và soạn nháp: duyệt, bố trí và ủy quyền chỉ được ghi khi bạn bấm nút trên thẻ.`,
+      text: `Chào ${user?.name ?? 'bạn'}. Trợ lý chỉ đọc và soạn nháp; duyệt, bố trí và ủy quyền chỉ được ghi khi bạn bấm nút trên thẻ.`,
     }),
     [hello, user?.name],
   )
 
-  const panel = <Panel detail={detail} canAudit={canAudit} />
+  const panel = <Panel detail={detail} canAudit={canAudit} threads={threads} />
 
   return (
     <div className="flex min-h-0 flex-1 flex-col md:h-dvh md:flex-none xl:flex-row">
@@ -578,11 +594,11 @@ export default function AssistantPage() {
       <section aria-label="Cuộc trò chuyện với trợ lý" className="flex min-w-0 flex-1 flex-col md:min-h-0">
         <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3.5 sm:px-6">
           <div className="min-w-0">
-            <h1 className="m-0 text-base font-semibold leading-6">{header.title}</h1>
+            <h1 className="m-0 text-xl font-semibold leading-7">{header.title}</h1>
             <p className="m-0 text-sm text-muted-foreground">{header.sub}</p>
           </div>
           {detail?.thread.case_id && (
-            <span className="flex-none rounded bg-muted px-1.5 font-mono text-xs">{detail.thread.case_id.slice(0, 8)}</span>
+            <span className="flex-none rounded border border-border bg-muted px-1.5 font-mono text-xs">{detail.thread.case_id.slice(0, 8)}</span>
           )}
         </header>
         {llmDown && (
@@ -656,7 +672,7 @@ export default function AssistantPage() {
               </button>
             ))}
           </div>
-          <form onSubmit={submit} className="flex items-end gap-2">
+          <form onSubmit={submit} className="relative">
             <label htmlFor="ask" className="sr-only">
               Nhắn trợ lý
             </label>
@@ -675,15 +691,19 @@ export default function AssistantPage() {
                 }
               }}
               placeholder="Nhắn trợ lý…"
-              className="min-h-11 flex-1 resize-none rounded-md border border-input bg-card px-3 py-2.5 leading-5"
+              className="block min-h-12 w-full resize-none rounded-lg border border-input bg-card py-3 pr-14 pl-3.5 leading-5"
             />
-            <button type="submit" aria-label="Gửi" disabled={conv.busy || !draft.trim()} className={BTN.primary}>
-              Gửi
+            <button
+              type="submit"
+              aria-label="Gửi"
+              disabled={conv.busy || !draft.trim()}
+              className="absolute right-2 bottom-2 inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-40"
+            >
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />
+              </svg>
             </button>
           </form>
-          <p className="m-0 mt-2 hidden text-xs text-muted-foreground md:block">
-            Trợ lý chỉ đọc và soạn nháp. Duyệt, bố trí và ủy quyền chỉ được ghi khi bạn bấm nút trên thẻ.
-          </p>
         </div>
       </section>
       {wide && (
