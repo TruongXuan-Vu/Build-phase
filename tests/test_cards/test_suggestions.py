@@ -115,6 +115,7 @@ async def test_requester_and_substitute_do_not_get_proposals_or_compute_them(wor
     original = suggestions.build_world
     monkeypatch.setattr(suggestions, "build_world", lambda *a, **k: calls.append(1) or original(*a, **k))
     case = await sc.partly_assigned(world)
+    calls.clear()  # bố trí lệch gợi ý tự tính gợi ý để kiểm lý do: chỉ đếm từ lúc xem thẻ
     for who in ("u-teacher", "u-teacher2"):
         await client.get(f"{C}/{case['id']}/cards", headers=auth(who))
     assert calls == []  # người không điều phối: không tốn truy vấn gợi ý

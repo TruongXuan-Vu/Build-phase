@@ -6,8 +6,9 @@ tool ghi, gửi tin hay gọi dịch vụ ngoài: mọi thao tác ghi đi qua n�
 """
 
 from src.agents.tools.domain import TOOLS, DomainTool, ToolResult
+from src.agents.tools.fairness import FAIRNESS_TOOLS
 
-TOOL_REGISTRY: dict[str, DomainTool] = dict(TOOLS)
+TOOL_REGISTRY: dict[str, DomainTool] = {**TOOLS, **FAIRNESS_TOOLS}  # FAIRNESS_TOOLS: giải trình công bằng dạy thay (chỉ đọc)
 
 # Tool phải qua người duyệt trước khi chạy (interrupt). Rỗng: agent không có tool có tác dụng phụ.
 RISKY_TOOL_NAMES: frozenset[str] = frozenset()

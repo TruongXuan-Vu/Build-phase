@@ -128,6 +128,30 @@ def pack_snippets(pack: Pack) -> list[PolicySnippet]:
                 f"{caps_text}.",
             )
         )
+        from src.core.ranking import CRITERIA_LABELS, KNOWN_CRITERIA
+
+        steps = [CRITERIA_LABELS[c] for c in sub.soft_preferences if c in KNOWN_CRITERIA]
+        std = sub.workload_standard
+        out.append(
+            PolicySnippet(
+                "PACK-SUBSTITUTE-RANKING",
+                src,
+                "Thứ tự chọn người dạy thay và định mức",
+                (
+                    "Sau khi lọc điều kiện cứng, hệ thống gợi ý người dạy thay theo thứ tự ưu tiên: "
+                    + "; ".join(f"{i}) {t}" for i, t in enumerate(steps, 1))
+                    if sub.rank_candidates and steps
+                    else "Hệ thống chỉ lọc điều kiện cứng, chưa xếp hạng người dạy thay"
+                )
+                + ". Người điều phối chọn người khác với gợi ý đứng đầu phải ghi lý do, lưu trong nhật ký."
+                + (
+                    f" Định mức {std.periods_per_week} tiết mỗi tuần, {std.periods_per_year} tiết mỗi năm học chỉ để "
+                    "thống kê, không dùng để loại người dạy thay."
+                    if std
+                    else ""
+                ),
+            )
+        )
         limit = sub.max_exemption_requests
         out.append(
             PolicySnippet(

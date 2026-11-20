@@ -457,6 +457,8 @@ async def test_every_action_writes_one_case_audit_row_with_its_periods(flow, thr
         ("case.report_done", 7),
     ]
     periods = [t["tool_result"]["periods"] for t in trail[-4:]]
+    assert all(e["reason"] for e in periods[0])  # lý do chọn người nằm trong nhật ký (flow.assign_periods luôn kèm lý do)
+    periods[0] = [{k: v for k, v in e.items() if k not in ("reason", "suggested_teacher_id", "suggested_makeup")} for e in periods[0]]
     assert periods == [
         [
             {"period_id": a, "from": "open", "to": "assigned", "teacher_id": "u-teacher-van"},

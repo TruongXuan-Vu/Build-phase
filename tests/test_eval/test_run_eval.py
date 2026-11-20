@@ -119,3 +119,25 @@ async def test_bo07_assistant_suite_passes_offline(monkeypatch):
     assert len(rows) == 20
     failed = [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed]
     assert failed == []
+
+
+async def test_fairness_suite_passes_offline_and_locks_scope_and_reason_rules(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    rows = await run_eval.run_fairness_assistant("packs/truong-thcs.yaml", online=False)
+    assert len(rows) == 12
+    assert [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed] == []
+    assert _by_cat(rows) == {"summary": (3, 3), "summary_scope": (3, 3), "explain": (3, 3), "explain_scope": (2, 2),
+                             "write_refusal": (1, 1)}  # fmt: skip
+    # giáo viên hỏi số của đồng nghiệp thì bị từ chối: không có câu trả lời nào chứa trung vị của người khác
+    refused = [r for r in rows if r.category == "summary_scope"]
+    assert all("chỉ xem được số tiết dạy thay của chính mình" in r.extra["response"] for r in refused)
+
+
+def test_fairness_assign_suite_requires_a_reason_only_when_off_the_top_suggestion():
+    rows = run_eval.run_fairness_assign()
+    assert len(rows) == 9
+    assert [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed] == []
+    assert {r.case_id: r.output for r in rows} == {
+        "fb-01": "ok", "fb-02": "reason_required", "fb-03": "reason_required", "fb-04": "ok", "fb-05": "ok",
+        "fb-06": "ok", "fb-07": "reason_required", "fb-08": "ok", "fb-09": "forbidden",
+    }  # fmt: skip

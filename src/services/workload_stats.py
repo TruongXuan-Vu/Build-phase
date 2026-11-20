@@ -3,12 +3,15 @@
 CHỈ để xem và so với định mức (`substitute.workload_standard` của pack: THCS 19, tiểu học 23 tiết/tuần, 35 tuần/năm); KHÔNG
 dùng để loại hay xếp hạng người thay (xếp hạng xoay vòng dùng số tiết dạy thay ở `src/services/suggestions.py`). Không ghi gì.
 
-Ai xem được: người duyệt, người được ủy quyền, người điều phối, quản trị (như danh bạ); vai trò điều phối phạm vi tổ (tổ
+`my_summary` là số của CHÍNH người hỏi (ai có vai trò dạy thay cũng xem được) kèm số tổng hợp ẩn danh của tổ.
+
+Ai xem được `substitute_stats`: người duyệt, người được ủy quyền, người điều phối, quản trị (như danh bạ); vai trò điều phối phạm vi tổ (tổ
 trưởng) chỉ thấy người cùng tổ.
 """
 
 from __future__ import annotations
 
+import statistics
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
@@ -107,4 +110,83 @@ def substitute_stats(
             )
             for u in people
         ],
+    )
+
+
+MIN_GROUP = 3  # tổ dưới 3 người thì không công bố trung bình/trung vị: người xem suy ra được số của đồng nghiệp
+
+
+@dataclass(frozen=True)
+class MySummary:
+    year_from: date
+    year_to: date
+    done: int  # đã báo xong
+    pending: int  # đang được bố trí (chưa dạy hoặc đang xin miễn)
+    by_month: list[tuple[date, int]]  # (ngày đầu tháng, số tiết đã xong + đang bố trí) từ tháng 8 tới tháng hiện tại
+    group_label: str  # "tổ Toán" hoặc "toàn trường"
+    group_size: int
+    group_mean: float | None  # None khi tổ dưới MIN_GROUP người (ẩn danh)
+    group_median: float | None
+    standard_per_week: int | None
+    standard_per_year: int | None
+    percent_of_year_standard: float | None  # tiết dạy thay (xong + đang bố trí) so với định mức năm, một chữ số thập phân
+
+    @property
+    def total(self) -> int:
+        return self.done + self.pending
+
+
+def my_summary(session: Session, user: CurrentUser, cfg: ApprovalConfig, pack: Pack) -> MySummary:
+    """Số tiết dạy thay của chính `user` từ đầu năm học, theo tháng, so với trung bình và trung vị của tổ (cùng tổ; không có
+    tổ thì cả trường) và định mức. Mọi số do code tính. Không lộ số của người khác: chỉ trả số tổng hợp khi tổ đủ
+    MIN_GROUP người. Số tiết tính như `substitute_stats` và xoay vòng: đã xong cộng đang được bố trí."""
+    today = clock.today()
+    start = school_year_start(today)
+    end = date(start.year + 1, 7, 31)
+    stmt = tenant_select(User, user)
+    if user.department:
+        stmt = stmt.where(User.department == user.department)
+    group = [u.id for u in session.scalars(stmt) if set(u.all_roles) & set(cfg.substitute_roles)]
+    if user.id not in group:
+        group.append(user.id)
+    rows = session.execute(
+        select(SubstituteProposal.teacher_id, SubstituteProposal.status, CasePeriod.date)
+        .join(CasePeriod, CasePeriod.id == SubstituteProposal.case_period_id)
+        .where(
+            SubstituteProposal.tenant_id == user.tenant_id,
+            SubstituteProposal.teacher_id.in_(group),
+            SubstituteProposal.status.in_((*substitutes.ACTIVE_STATUSES, substitutes.DONE)),
+            CasePeriod.date >= start,
+            CasePeriod.date <= end,
+        )
+    ).all()
+    totals: Counter = Counter()
+    done = pending = 0
+    month: Counter = Counter()
+    for tid, status, day in rows:
+        totals[tid] += 1
+        if tid == user.id:
+            done, pending = done + (status == substitutes.DONE), pending + (status != substitutes.DONE)
+            month[(day.year, day.month)] += 1
+    months, cur = [], start
+    while cur <= max(today, start):
+        months.append((cur, month[(cur.year, cur.month)]))
+        cur = date(cur.year + (cur.month == 12), cur.month % 12 + 1, 1)
+    counts = [totals[t] for t in group]
+    enough = len(group) >= MIN_GROUP
+    std = pack.substitute.workload_standard if pack.substitute else None
+    mine = done + pending
+    return MySummary(
+        year_from=start,
+        year_to=end,
+        done=done,
+        pending=pending,
+        by_month=months,
+        group_label=f"tổ {user.department}" if user.department else "toàn trường",
+        group_size=len(group),
+        group_mean=round(statistics.fmean(counts), 1) if enough else None,
+        group_median=float(statistics.median(counts)) if enough else None,
+        standard_per_week=std.periods_per_week if std else None,
+        standard_per_year=std.periods_per_year if std else None,
+        percent_of_year_standard=round(100 * mine / std.periods_per_year, 1) if std and std.periods_per_year else None,
     )

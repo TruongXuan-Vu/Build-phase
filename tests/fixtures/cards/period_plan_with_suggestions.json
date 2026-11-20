@@ -237,7 +237,8 @@
           "headers": null,
           "body_template": {
             "version": 3,
-            "teacher_id": "{{teacher_id}}"
+            "teacher_id": "{{teacher_id}}",
+            "note": "{{note}}"
           },
           "inputs": [
             {
@@ -253,6 +254,17 @@
                 "teacher",
                 "dept_head"
               ]
+            },
+            {
+              "name": "note",
+              "kind": "note",
+              "label": "Lý do chọn người này (bắt buộc nếu khác gợi ý đứng đầu)",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
             }
           ],
           "confirm": null,

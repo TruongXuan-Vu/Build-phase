@@ -641,9 +641,9 @@ def test_case_state_follows_the_periods_through_a_full_cycle(session):
     svc.submit(session, TEACHER, c.id, 1)
     svc.decide(session, PRINCIPAL, c.id, action="approve", version=2)
     p1, p2 = periods.list_periods(session, c)
-    svc.assign_substitute(session, HEAD, c.id, version=3, assignments=[svc.Assignment(p1.id, "u-teacher-van")])
+    svc.assign_substitute(session, HEAD, c.id, version=3, assignments=[svc.Assignment(p1.id, "u-teacher-van", note="Phù hợp theo thực tế")])
     assert c.state == "awaiting_substitute"
-    svc.assign_substitute(session, HEAD, c.id, version=4, assignments=[svc.Assignment(p2.id, "u-teacher2")])
+    svc.assign_substitute(session, HEAD, c.id, version=4, assignments=[svc.Assignment(p2.id, "u-teacher2", note="Phù hợp theo thực tế")])
     assert c.state == "substitute_assigned"
     svc.request_exemption(session, TEACHER2, c.id, reason="Họp", version=5)
     assert c.state == "exemption_requested"

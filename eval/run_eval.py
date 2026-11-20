@@ -277,6 +277,122 @@ def _school_engine():
     return engine
 
 
+# ======================================================================================================================
+# Bộ `fairness` (hướng A): giải trình công bằng dạy thay. Chọn lệch gợi ý phải có lý do; Trợ lý trả lời "tôi đã dạy thay bao
+# nhiêu tiết", "vì sao tôi bị phân công", và từ chối số của đồng nghiệp. Chạy offline, tất định.
+# ======================================================================================================================
+
+FAIRNESS_NOTE = "Đã dạy lớp 6A năm ngoái nên quen lớp"  # lý do người điều phối ghi khi chọn lệch (ca fa-07, fa-09)
+FAIRNESS_OTHERS = ("u-teacher2", "u-teacher-van", "u-dept-head")  # ứng viên "người khác", hợp lệ ở p-cho-1 và p-cho-3
+
+
+def _eval_user(session, user_id: str):
+    from src.core.auth import CurrentUser
+    from src.db.models import User
+
+    u = session.get(User, user_id)
+    return CurrentUser(id=u.id, tenant_id=u.tenant_id, email=u.email, name=u.name, role=u.role, teacher_id=u.teacher_id,
+                       department=u.department, campus_id=u.campus_id)  # fmt: skip
+
+
+def _top_suggestion(session, period_id: str) -> str | None:
+    """Người đứng đầu gợi ý của tiết `period_id` thuộc ca-toan-cho (cùng engine với thẻ phương án và nút bố trí); None khi
+    engine đề xuất dạy bù (p-cho-1: không giáo viên Toán nào trống tiết 1)."""
+    from src.core.approval_config import from_pack
+    from src.db.models import Case, CasePeriod
+    from src.services import suggestions
+
+    pack = load_pack("packs/truong-thcs.yaml")
+    case = session.get(Case, "ca-toan-cho")
+    open_rows = [session.get(CasePeriod, pid) for pid in ("p-cho-1", "p-cho-3")]
+    plan = suggestions.suggest_for_periods(session, case, open_rows, from_pack(pack.model_dump()), pack)
+    teacher = plan.suggestions[period_id].teacher
+    return teacher.id if teacher else None
+
+
+def _fairness_engine():
+    """DB của `school_assistant`, cộng MỘT lần bố trí qua service (nên có nhật ký): tổ trưởng Toán giao 7A tiết 3 ngày 23/11
+    cho GV Văn, KHÁC người đứng đầu gợi ý (tổ trưởng Văn), kèm lý do `FAIRNESS_NOTE`."""
+    from sqlalchemy.orm import Session
+
+    from src.services import cases as svc
+
+    engine = _school_engine()
+    with Session(engine) as s:
+        top = _top_suggestion(s, "p-cho-3")
+        assert top not in (None, "u-teacher-van"), "nhãn giả định: p-cho-3 có người đứng đầu gợi ý, không phải GV Văn"
+        svc.assign_substitute(s, _eval_user(s, "u-dept-head"), "ca-toan-cho", version=3,
+                              assignments=[svc.Assignment("p-cho-3", "u-teacher-van", None, FAIRNESS_NOTE)])  # fmt: skip
+        s.commit()
+    return engine
+
+
+async def run_fairness_assistant(pack_path: str, *, online: bool) -> list[Result]:
+    from src.core import clock
+
+    real = clock.today
+    clock.today = lambda: SCHOOL_TODAY  # type: ignore[assignment]
+    try:
+        return await run_assistant(pack_path, "fairness_assistant_cases.jsonl", _fairness_engine(), online=online)
+    finally:
+        clock.today = real  # type: ignore[assignment]
+
+
+def run_fairness_assign() -> list[Result]:
+    """Mỗi ca là một lần bố trí qua service trên DB mới. Nhãn `pick`: top (người đứng đầu gợi ý), other (người khác),
+    makeup (dạy bù, không có người). `period_id` mặc định p-cho-3 (có người đứng đầu gợi ý); p-cho-1 là tiết engine đề xuất
+    dạy bù. `teacher` (tùy chọn) chỉ định người thay cụ thể thay cho `pick`. Nhãn `expect`: ok | reason_required (400) | forbidden (403)."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from src.core import clock
+    from src.core.errors import Forbidden, ValidationFailed
+    from src.db.models import AuditLog, SubstituteProposal
+    from src.services import cases as svc
+
+    real = clock.today
+    clock.today = lambda: SCHOOL_TODAY  # type: ignore[assignment]
+    out: list[Result] = []
+    try:
+        rows = [json.loads(x) for x in (DATASETS / "fairness_assign_cases.jsonl").read_text(encoding="utf-8").splitlines()
+                if x.strip()]  # fmt: skip
+        for case in rows:
+            engine = _school_engine()
+            with Session(engine) as s:
+                pid = case.get("period_id", "p-cho-3")
+                top = _top_suggestion(s, pid)
+                other = next(u for u in FAIRNESS_OTHERS if u != top)
+                teacher = case.get("teacher") or {"top": top, "other": other, "makeup": None}[case["pick"]]
+                item = svc.Assignment(pid, teacher, date(2026, 11, 30) if teacher is None else None, case.get("note"))
+                try:
+                    svc.assign_substitute(s, _eval_user(s, case["actor"]), "ca-toan-cho", version=3, assignments=[item])
+                    s.commit()
+                    got = "ok"
+                except ValidationFailed as exc:
+                    got = "reason_required" if "lý do" in str(exc) else "invalid"
+                except Forbidden:
+                    got = "forbidden"
+                checks = {f"kết quả {case['expect']}": got == case["expect"]}
+                if got == "ok" and "saved_reason" in case:
+                    prop = s.scalars(select(SubstituteProposal).where(SubstituteProposal.case_period_id == pid)).one()
+                    entry = s.scalars(select(AuditLog).where(AuditLog.action == "case.assign")).one()
+                    item_log = entry.tool_result["periods"][0]
+                    checks["lý do lưu ở proposal"] = prop.reason == case["saved_reason"]
+                    checks["lý do lưu ở nhật ký"] = item_log.get("reason") == case["saved_reason"]
+                    checks["nhật ký ghi gợi ý đứng đầu khi chọn lệch"] = (
+                        (item_log.get("suggested_teacher_id") == top or item_log.get("suggested_makeup") is True)
+                        == (case["pick"] == "other")
+                    )
+                if got != "ok":
+                    checks["không ghi gì"] = (
+                        s.scalars(select(SubstituteProposal).where(SubstituteProposal.case_period_id == pid)).first() is None
+                    )
+            out.append(Result(case["id"], case["category"], checks, [f"nhận: {got}"], got))
+    finally:
+        clock.today = real  # type: ignore[assignment]
+    return out
+
+
 async def run_school_assistant(pack_path: str, *, online: bool) -> list[Result]:
     from src.core import clock
 
@@ -700,6 +816,9 @@ async def _assistant_sections(th: dict, suite: str, *, online: bool) -> list[tup
     if suite in ("school_assistant", "all"):
         rows = await run_school_assistant("packs/truong-thcs.yaml", online=online)
         out.append(("school_assistant: Trợ lý dưới pack Trường", rows, th.get("school_assistant_pass_rate_min", 0.9)))
+    if suite in ("fairness", "all"):
+        rows = await run_fairness_assistant("packs/truong-thcs.yaml", online=online)
+        out.append(("fairness: Trợ lý giải trình công bằng dạy thay", rows, th.get("fairness_pass_rate_min", 1.0)))
     if suite in ("bo07", "all"):
         rows = await run_bo07("packs/bo07.yaml", online=online)
         out.append(("bo07: Trợ lý dưới pack doanh nghiệp", rows, th.get("bo07_pass_rate_min", 0.9)))
@@ -723,6 +842,9 @@ def _engine_sections(th: dict, suite: str) -> list[tuple[str, list[Result], floa
     if suite in ("rules", "all"):
         sections.append(("rules: quy tắc 18/11 và trích dẫn", run_rules("packs/truong-thcs.yaml"),
                          th.get("rules_pass_rate_min", 1.0)))  # fmt: skip
+    if suite in ("fairness", "all"):
+        sections.append(("fairness_assign: chọn lệch gợi ý phải có lý do", run_fairness_assign(),
+                         th.get("fairness_pass_rate_min", 1.0)))  # fmt: skip
     if suite in ("policy", "all"):
         for use_index in (False, True):
             rows, how = run_policy("packs/truong-thcs.yaml", use_index=use_index)
@@ -858,7 +980,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(EVAL_DIR))  # judge.py, cost_benchmark.py cạnh file này
     parser = argparse.ArgumentParser(description="Eval P-069")
     parser.add_argument("--suite", default="all",
-                        choices=["school", "real_timetable", "rules", "policy", "school_assistant", "bo07", "all"])  # fmt: skip
+                        choices=["school", "real_timetable", "rules", "policy", "school_assistant", "fairness", "bo07", "all"])  # fmt: skip
     parser.add_argument("--strict", action="store_true", help="mã thoát 1 nếu dưới ngưỡng")
     parser.add_argument("--offline", action="store_true", help="chỉ chạy offline dù có OPENAI_API_KEY")
     parser.add_argument("--llm", action="store_true", help="chạy thêm bộ ca Trợ lý bằng LLM thật (cần key); tự bật khi có key")
