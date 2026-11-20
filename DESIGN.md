@@ -3,17 +3,17 @@ name: Trợ lý điều phối vắng mặt & dạy thay
 description: Giao diện Operate đơn sắc cho trường THCS: giấy trắng, mực đen, một sắc vàng cho "đang chờ" và một sắc xanh cho "đang làm".
 colors:
   background: "oklch(0.99 0 0)"
-  foreground: "oklch(0 0 0)"
+  foreground: "oklch(0.21 0.03 265)"
   card: "oklch(1 0 0)"
-  primary: "oklch(0 0 0)"
-  primary-hover: "oklch(0.22 0 0)"
+  primary: "oklch(0.21 0.03 265)"
+  primary-hover: "oklch(0.31 0.03 265)"
   primary-foreground: "oklch(1 0 0)"
   secondary: "oklch(0.94 0 0)"
   muted: "oklch(0.97 0 0)"
   muted-foreground: "oklch(0.44 0 0)"
   accent: "oklch(0.94 0 0)"
   border: "oklch(0.92 0 0)"
-  ring: "oklch(0 0 0)"
+  ring: "oklch(0.21 0.03 265)"
   sidebar: "oklch(0.98 0 0)"
   waiting: "oklch(0.81 0.17 75.35)"
   active: "oklch(0.55 0.22 264.53)"
@@ -22,32 +22,32 @@ colors:
   success: "oklch(0.55 0.14 150)"
 typography:
   title:
-    fontFamily: "Geist, system-ui, sans-serif"
+    fontFamily: "Plus Jakarta Sans, DM Sans, system-ui, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 600
     lineHeight: 1.33
   headline:
-    fontFamily: "Geist, system-ui, sans-serif"
+    fontFamily: "Plus Jakarta Sans, DM Sans, system-ui, sans-serif"
     fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.5
   card-title:
-    fontFamily: "Geist, system-ui, sans-serif"
+    fontFamily: "Plus Jakarta Sans, DM Sans, system-ui, sans-serif"
     fontSize: "15px"
     fontWeight: 600
     lineHeight: 1.6
   body:
-    fontFamily: "Geist, system-ui, sans-serif"
+    fontFamily: "DM Sans, system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: "20px"
   label:
-    fontFamily: "Geist, system-ui, sans-serif"
+    fontFamily: "DM Sans, system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 500
     lineHeight: "16px"
   mono:
-    fontFamily: "Geist Mono, ui-monospace, monospace"
+    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
     fontSize: "12px"
     fontWeight: 400
 rounded:
@@ -125,7 +125,7 @@ Cấu trúc nhất quán, không bất ngờ: thanh bên các luồng (cần là
 **Key Characteristics:**
 - Đơn sắc đen-trắng-xám, hai màu tín hiệu (vàng chờ, xanh làm), thêm đỏ chỉ cho hành động không hoàn tác và lỗi.
 - Phẳng ở trạng thái nghỉ: chỉ viền mảnh và một bóng nhẹ cho thẻ và nút phụ; không bóng đổ lớn, không gradient, không kính mờ.
-- Một họ chữ (Geist), cỡ nhỏ và dày đặc thông tin (14px thân, 12px nhãn), số dạng tabular.
+- Hai họ chữ (DM Sans thân, Plus Jakarta Sans tiêu đề), cỡ nhỏ và dày đặc thông tin (14px thân, 12px nhãn), số dạng tabular.
 - Tiếng Việt có dấu, giọng trung tính xưng "bạn"; mã trạng thái và tên công cụ không bao giờ hiện ra.
 - Chuyển động ngắn (0,3s, một lần khi thẻ hiện ra), tắt hẳn khi `prefers-reduced-motion`.
 
@@ -134,7 +134,7 @@ Cấu trúc nhất quán, không bất ngờ: thanh bên các luồng (cần là
 Bảng màu gần như không có sắc độ: xám trung tính đến từ trắng tới đen, cộng hai màu tín hiệu và hai màu cảnh báo. Mọi giá trị khai báo OKLCH trong `@theme` của `frontend/src/index.css` (nguồn chuẩn); frontmatter ở trên lặp đúng giá trị đó.
 
 ### Primary
-- **Mực đen** (oklch(0 0 0)): nút chính, chữ nội dung, huy hiệu "TL" của Trợ lý, nút lọc đang chọn, toast. Nút chính hover chuyển sang **Mực nhạt** (oklch(0.22 0 0)).
+- **Mực xanh đen** (oklch(0.21 0.03 265), gần #111827): nút chính, chữ nội dung, huy hiệu "TL" của Trợ lý, nút lọc đang chọn, toast. Nút chính hover chuyển sang **Mực nhạt** (oklch(0.31 0.03 265)).
 
 ### Secondary (tín hiệu trạng thái)
 - **Vàng chờ** (oklch(0.81 0.17 75.35)): việc đang chờ ai đó; chấm huy hiệu `warning`, chip "Đột xuất" (ở 40% độ đặc), thẻ "Kiểm tra" trên dòng tiết, băng báo "Người khác đã xử lý trước bạn" (viền, nền 10%), biểu tượng lưu ý. Không dùng làm màu chữ.
@@ -157,8 +157,8 @@ Bảng màu gần như không có sắc độ: xám trung tính đến từ tr�
 
 ## Typography
 
-**Display/Body Font:** Geist (dự phòng `system-ui, sans-serif`), nạp từ Google Fonts, trọng lượng 400/500/600/700.
-**Label/Mono Font:** Geist Mono, chỉ cho mã ca rút gọn 8 ký tự và mã trích dẫn `[PACK-…]`.
+**Body Font:** DM Sans (dự phòng `system-ui, sans-serif`); **Display Font** cho tiêu đề (h1–h3): Plus Jakarta Sans. Nạp từ Google Fonts.
+**Mono Font:** IBM Plex Mono, chỉ cho mã ca rút gọn 8 ký tự và mã trích dẫn `[PACK-…]`.
 
 **Character:** Một họ chữ hình học trung tính, đọc nhanh ở cỡ nhỏ; phân cấp bằng trọng lượng (500 và 600) và màu chữ phụ, không bằng cỡ chữ lớn. Số dạng tabular để cột ngày, tiết thẳng hàng.
 

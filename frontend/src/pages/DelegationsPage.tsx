@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { useAuth } from '../auth/useAuth.ts'
 import { BTN, FIELD as FIELD_BASE } from '../cards/styles.ts'
 import { fullDate } from '../cards/format.ts'
+import { SidebarThreads } from '../components/ThreadList.tsx'
 import { ApiError, api } from '../lib/api.ts'
 import type { Campus, Delegation, DirectoryUser } from '../types/api.ts'
 
@@ -110,11 +111,13 @@ export default function DelegationsPage() {
   }
 
   return (
+    <>
+    <SidebarThreads />
     <section className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
-      <h1 className="m-0 text-base font-semibold leading-6">Ủy quyền duyệt</h1>
+      <h1 className="m-0 text-xl font-semibold leading-7">Ủy quyền duyệt</h1>
       <p className="m-0 text-sm text-muted-foreground">
         {canManage
-          ? 'Ủy quyền cho thành viên BGH duyệt đơn và điều phối dạy thay của một cơ sở trong khoảng ngày. Hết ngày tự hết hiệu lực; bạn vẫn duyệt trực tiếp được.'
+          ? 'Cho thành viên BGH duyệt đơn và điều phối dạy thay của một cơ sở trong khoảng ngày. Hết ngày tự hết hiệu lực.'
           : 'Các ủy quyền bạn được nhận. Chỉ hiệu trưởng tạo, gia hạn hoặc thu hồi.'}
       </p>
       {error && (
@@ -255,5 +258,6 @@ export default function DelegationsPage() {
         </form>
       )}
     </section>
+    </>
   )
 }

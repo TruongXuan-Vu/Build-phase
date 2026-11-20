@@ -41,6 +41,15 @@ export function dateTimeLabel(iso: string): string {
   return `${hm} ${d}`
 }
 
+const WEEKDAY_LONG = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
+
+/** "Thứ Tư, 18/11/2026" (giờ Việt Nam). */
+export function todayLabel(now: Date = new Date()): string {
+  const [d, m, y] = now.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: VN }).split(/\D+/)
+  const wd = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))).getUTCDay()
+  return `${WEEKDAY_LONG[wd]}, ${d}/${m}/${y}`
+}
+
 /** Nhãn tiếng Việt của trạng thái ca (khớp `CASE_STATE_LABELS` của backend). Mã lạ thì không có nhãn, không in mã ra. */
 const CASE_STATE: Record<string, string> = {
   draft: 'Nháp',
@@ -84,6 +93,15 @@ export const TONE_DOT: Record<Tone, string> = {
   success: 'bg-success',
   warning: 'bg-waiting',
   danger: 'bg-destructive',
+}
+
+/** Lớp Tailwind cho huy hiệu trạng thái dạng viên thuốc (nền nhạt, viền, chữ đậm). Chữ nhãn luôn hiện, màu chỉ để nhấn. */
+export const TONE_BADGE: Record<Tone, string> = {
+  neutral: 'border-border bg-muted text-muted-foreground',
+  info: 'border-active/30 bg-active/10 text-active',
+  success: 'border-success/30 bg-success/10 text-success',
+  warning: 'border-waiting bg-waiting/15 text-warn',
+  danger: 'border-destructive/40 bg-destructive/10 text-destructive-text',
 }
 
 export function initials(name: string): string {

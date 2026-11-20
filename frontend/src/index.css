@@ -2,13 +2,14 @@
 
 /* Token theo mockup "P-069 Điều phối dạy thay": nền trung tính đen trắng, một màu chờ (vàng) và một màu đang làm (xanh). */
 @theme {
-  --font-sans: 'Geist', system-ui, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   --color-background: oklch(0.99 0 0);
-  --color-foreground: oklch(0 0 0);
+  --color-foreground: oklch(0.21 0.03 265);
   --color-card: oklch(1 0 0);
-  --color-primary: oklch(0 0 0);
-  --color-primary-hover: oklch(0.22 0 0);
+  --color-primary: oklch(0.21 0.03 265);
+  --color-primary-hover: oklch(0.31 0.03 265);
   --color-primary-foreground: oklch(1 0 0);
   --color-secondary: oklch(0.94 0 0);
   --color-muted: oklch(0.97 0 0);
@@ -17,7 +18,7 @@
   --color-border: oklch(0.92 0 0);
   /* Viền của điều khiển (ô nhập, chọn): phải đạt 3:1 trên nền trắng (WCAG 1.4.11); --color-border chỉ để chia vùng. */
   --color-input: oklch(0.62 0 0);
-  --color-ring: oklch(0 0 0);
+  --color-ring: oklch(0.21 0.03 265);
   --color-sidebar: oklch(0.98 0 0);
   --color-waiting: oklch(0.81 0.17 75.35);
   --color-active: oklch(0.55 0.22 264.53);
@@ -55,6 +56,7 @@ body {
 h1,
 h2,
 h3 {
+  font-family: var(--font-display);
   text-wrap: balance;
 }
 

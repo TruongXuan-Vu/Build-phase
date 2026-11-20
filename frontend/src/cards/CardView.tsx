@@ -3,7 +3,7 @@ import ActionBar, { type ActionResult } from './ActionBar.tsx'
 import { BTN, FIELD } from './styles.ts'
 import { BlockView, PeriodRowView } from './Blocks.tsx'
 import { applyPlanEdits, choiceFromAssignments, rowCandidates, type RowChoice } from './fill.ts'
-import { TONE_DOT, cardKind, periodWhat, periodWhen } from './format.ts'
+import { TONE_BADGE, cardKind, periodWhat, periodWhen } from './format.ts'
 import type { Card, CardAction, PeriodRow, PeriodRowsBlock } from './types.ts'
 
 const FOOTNOTE: Partial<Record<string, string>> = {
@@ -165,11 +165,12 @@ export default function CardView({
       <header className="flex items-start justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
           {showKind && <p className="m-0 text-xs leading-5 font-medium text-muted-foreground">{kind}</p>}
-          <h3 className="m-0 text-[15px] font-semibold leading-6">{card.title}</h3>
+          <h3 className="m-0 text-base font-semibold leading-6">{card.title}</h3>
           {card.subtitle && <p className="m-0 text-sm text-muted-foreground">{card.subtitle}</p>}
         </div>
-        <span className="inline-flex flex-none items-center gap-1.5 self-start rounded-full border border-border px-2 text-xs leading-5">
-          <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${TONE_DOT[card.badge.tone] ?? TONE_DOT.neutral}`} />
+        <span
+          className={`inline-flex flex-none items-center self-start rounded-md border px-2 text-xs leading-5 font-medium ${TONE_BADGE[card.badge.tone] ?? TONE_BADGE.neutral}`}
+        >
           {card.badge.label}
         </span>
       </header>
