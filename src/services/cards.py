@@ -688,6 +688,9 @@ def _delegated_principal(inp: CaseCardInput) -> str | None:
 
 # ---------- thẻ 3: period_plan ----------
 
+# Chọn người khác gợi ý đứng đầu thì server bắt buộc có lý do (400 nếu thiếu); nút không thể biết trước nên để required=False
+OFF_TOP_NOTE_LABEL = "Lý do chọn người này (bắt buộc nếu khác gợi ý đứng đầu)"
+
 
 def _plan_assignments(
     inp: CaseCardInput, open_rows: list[tuple[CasePeriod, SubstituteProposal | None]]
@@ -757,7 +760,7 @@ def _period_plan(inp: CaseCardInput) -> Card:
                 "Chọn một người thay cho các tiết còn trống",
                 "secondary" if planned else "primary",  # chưa có đề xuất thì đây là đường bố trí chính
                 path=f"{path}/assignment",
-                body={"version": c.version, "teacher_id": "{{teacher_id}}"},
+                body={"version": c.version, "teacher_id": "{{teacher_id}}", "note": "{{note}}"},
                 inputs=[
                     ActionInput(
                         name="teacher_id",
@@ -766,7 +769,8 @@ def _period_plan(inp: CaseCardInput) -> Card:
                         required=True,
                         campus_id=_picker_campus(inp),
                         substitute_roles=list(inp.cfg.substitute_roles),
-                    )
+                    ),
+                    ActionInput(name="note", kind="note", label=OFF_TOP_NOTE_LABEL, required=False),
                 ],
                 disabled_reason=assign_err,
             ),
@@ -850,6 +854,7 @@ def _replan(inp: CaseCardInput) -> Card:
             body={
                 "option": "replace",
                 "teacher_id": "{{teacher_id}}",
+                "note": "{{note}}",
                 "period_ids": "{{period_ids}}",
                 "version": c.version,
             },
@@ -863,6 +868,7 @@ def _replan(inp: CaseCardInput) -> Card:
                     campus_id=_picker_campus(inp),
                     substitute_roles=list(inp.cfg.substitute_roles),
                 ),
+                ActionInput(name="note", kind="note", label=OFF_TOP_NOTE_LABEL, required=False),
                 selection("replace"),
             ],
             confirm=ActionConfirm(

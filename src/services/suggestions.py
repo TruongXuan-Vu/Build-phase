@@ -208,6 +208,64 @@ def to_proposal(s: ranking.Suggestion, note: str | None) -> Proposal:
     )
 
 
+def _limits(rule) -> ranking.Limits:
+    hc = rule.hard_constraints
+    return ranking.Limits(
+        max_per_day=hc.max_periods_per_day,
+        max_per_week=hc.max_periods_per_week,
+        require_same_subject=hc.require_same_subject,
+        no_timetable_conflict=hc.no_timetable_conflict,
+        makeup_without_same_subject=rule.no_same_subject == "makeup",
+    )
+
+
+@dataclass(frozen=True)
+class Replay:
+    """Tính lại việc xếp hạng cho MỘT tiết đã có người, như lúc chưa tính phân công này (để giải trình, không ghi gì)."""
+
+    ranked: tuple[ranking.Choice, ...]  # mọi người đủ điều kiện, theo thứ tự tiêu chí của pack
+    excluded: dict[str, int]  # lý do loại -> số người (ẩn danh)
+    criteria: tuple[str, ...]  # tiêu chí đang dùng, theo thứ tự ưu tiên
+    ranked_by_pack: bool  # False: pack tắt xếp hạng, ranked chỉ theo id
+
+
+def replay_for_period(
+    session: Session, case: Case, period: CasePeriod, chosen_id: str, counted: bool, cfg: ApprovalConfig, pack: Pack | None
+) -> Replay | None:
+    """Gọi lại ĐÚNG engine `ranking.suggest` cho tiết `period` với dữ liệu hiện tại, trừ phần phân công đang xét
+    (`counted`: bản ghi của `chosen_id` đang được đếm là đang hiệu lực hoặc đã xong). Pack không có khối `substitute`
+    hoặc tiết đại diện cả ca (không có số tiết) thì None."""
+    if pack is None or pack.substitute is None or period.period is None:
+        return None
+    rule = pack.substitute
+    world = build_world(session, case, [period], cfg, exclude={})
+    if counted:  # bỏ chính phân công này khỏi tải của người được chọn
+        d, wk, ym = period.date, ranking.iso_week(period.date), (period.date.year, period.date.month)
+        for counter, key in (
+            (world.year_substitutes, chosen_id),
+            (world.month_substitutes, (chosen_id, ym)),
+            (world.day_load, (chosen_id, d)),
+            (world.week_load, (chosen_id, wk)),
+        ):
+            if counter.get(key, 0) > 0:  # type: ignore[union-attr]
+                counter[key] -= 1  # type: ignore[index,operator]
+        world.busy = world.busy - {(chosen_id, d, period.period)}
+    if rule.warn_on_exam:
+        world.exams = exam_slots(session, case.tenant_id, [period.date])
+    limits = _limits(rule)
+    [result] = ranking.suggest(
+        [_need(period)],
+        world,
+        limits,
+        top_n=max(len(world.teachers), 1),
+        soft_preferences=rule.soft_preferences,
+        rank_candidates=rule.rank_candidates,
+    )
+    ranked = (*([result.best] if result.best else []), *result.fallbacks)
+    criteria = ranking.criteria_in_effect(rule.soft_preferences) if rule.rank_candidates else ()
+    return Replay(ranked, dict(result.excluded), criteria, rule.rank_candidates)
+
+
 def suggest_for_periods(
     session: Session, case: Case, targets: list[CasePeriod], cfg: ApprovalConfig, pack: Pack | None
 ) -> Plan:
@@ -224,14 +282,7 @@ def suggest_for_periods(
     world = build_world(session, case, targets, cfg, exclude=ever)
     if rule.warn_on_exam:
         world.exams = exam_slots(session, case.tenant_id, [p.date for p in targets])
-    hc = rule.hard_constraints
-    limits = ranking.Limits(
-        max_per_day=hc.max_periods_per_day,
-        max_per_week=hc.max_periods_per_week,
-        require_same_subject=hc.require_same_subject,
-        no_timetable_conflict=hc.no_timetable_conflict,
-        makeup_without_same_subject=rule is not None and rule.no_same_subject == "makeup",
-    )
+    limits = _limits(rule)
     results = ranking.suggest(
         [_need(p) for p in targets],
         world,

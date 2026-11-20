@@ -34,6 +34,14 @@ from datetime import date, timedelta
 from src.core.labels import fmt_day_month
 
 KNOWN_CRITERIA = ("rotation", "same_subject", "balance_workload", "same_department", "class_continuity", "knows_class")
+CRITERIA_LABELS = {
+    "rotation": "xoay vòng (ít tiết dạy thay nhất từ đầu năm học)",
+    "same_subject": "cùng môn",
+    "balance_workload": "ít tiết dạy thay trong tháng",
+    "same_department": "cùng tổ với người xin nghỉ",
+    "class_continuity": "liền tiết cùng lớp",
+    "knows_class": "đã dạy lớp này",
+}
 RANKING_NOTE = "Thứ tự gợi ý theo tiêu chí tạm của pack (chờ trường xác nhận), không phải điểm số"
 UNRANKED_NOTE = "Chưa xếp hạng: chỉ lọc điều kiện cứng, thứ tự các ứng viên chỉ để dễ đọc"
 

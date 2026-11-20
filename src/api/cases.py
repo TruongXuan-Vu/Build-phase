@@ -80,6 +80,7 @@ class AssignBody(BaseModel):
     version: int = Field(ge=1)
     teacher_id: str | None = Field(default=None, min_length=1, max_length=64)
     assignments: list[AssignmentItem] | None = Field(default=None, max_length=500)
+    note: str | None = Field(default=None, max_length=2000)  # lý do chọn lệch gợi ý (dạng cũ `teacher_id`)
 
 
 class PeriodsBody(BaseModel):
@@ -449,7 +450,8 @@ def assign_substitute(
         ]
     )
     case = svc.assign_substitute(
-        session, user, case_id, version=body.version, teacher_id=body.teacher_id, assignments=items, config=config
+        session, user, case_id, version=body.version, teacher_id=body.teacher_id, assignments=items,
+        note=body.note, config=config,
     )
     session.commit()
     return _detail(session, case, user, config)

@@ -175,6 +175,9 @@ def new_case(client, auth):
     return _create
 
 
+OFF_TOP_NOTE = "Người này phù hợp hơn theo thực tế của tổ"  # chọn lệch gợi ý đứng đầu thì bắt buộc có lý do
+
+
 class Flow:
     """Gói các lời gọi API để test đọc như kịch bản. Mọi hàm nhận `case` (dict có id, version) và trả JSON mới."""
 
@@ -203,12 +206,18 @@ class Flow:
     async def decide(self, case, who, action="approve", note=None, expect=200, version=None):
         return await self._post(case, "/decision", who, {"action": action, "note": note}, expect, version)
 
-    async def assign(self, case, teacher="u-teacher2", who="u-head", expect=200, version=None):
-        return await self._post(case, "/assignment", who, {"teacher_id": teacher}, expect, version)
+    async def assign(self, case, teacher="u-teacher2", who="u-head", expect=200, version=None, note=OFF_TOP_NOTE):
+        """`note` mặc định là một lý do chọn lệch để test không phụ thuộc người đứng đầu gợi ý; `note=None` để thử thiếu lý do."""
+        return await self._post(case, "/assignment", who, {"teacher_id": teacher, "note": note}, expect, version)
 
     async def assign_periods(self, case, assignments, who="u-head", expect=200, version=None):
-        """Bố trí theo tiết: assignments = [{period_id, teacher_id} | {period_id, makeup_date?, note?}]."""
-        return await self._post(case, "/assignment", who, {"assignments": assignments}, expect, version)
+        """Bố trí theo tiết: assignments = [{period_id, teacher_id} | {period_id, makeup_date?, note?}].
+
+        Mục có người thay mà chưa có `note` được thêm lý do mặc định (xem `assign`); đưa `note: None` để giữ thiếu lý do."""
+        items = [
+            {"note": OFF_TOP_NOTE, **a} if a.get("teacher_id") and "note" not in a else a for a in assignments
+        ]
+        return await self._post(case, "/assignment", who, {"assignments": items}, expect, version)
 
     async def done(self, case, who, expect=200, version=None, period_ids=None, makeup_date=None):
         body = {} if period_ids is None else {"period_ids": period_ids}
@@ -223,6 +232,8 @@ class Flow:
     async def resolve(
         self, case, who, option, teacher=None, note=None, expect=200, version=None, period_ids=None, makeup_date=None
     ):
+        if option == "replace" and note is None:
+            note = OFF_TOP_NOTE
         body = {"option": option, "teacher_id": teacher, "note": note, "makeup_date": makeup_date}
         if period_ids is not None:
             body["period_ids"] = period_ids

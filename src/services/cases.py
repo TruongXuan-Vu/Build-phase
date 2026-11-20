@@ -39,6 +39,7 @@ from src.core.fsm import (
     Transition,
     apply_action,
 )
+from src.core.labels import fmt_date
 from src.core.versioning import check_version
 from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, SubstituteProposal, User
 from src.services import delegations, periods, substitutes
@@ -486,6 +487,38 @@ def _validate_teacher(
         raise ValidationFailed("Phải chọn một giáo viên khác với người hiện được bố trí", fields=[field])
 
 
+def _off_top_picks(
+    session: Session, case: Case, cfg: ApprovalConfig, steps: list[_Step], all_periods: list[CasePeriod]
+) -> dict[str, str | None]:
+    """{period_id: id người đứng đầu gợi ý} cho các tiết người điều phối chọn NGƯỜI KHÁC với gợi ý đứng đầu; giá trị None
+    khi hệ thống đề xuất DẠY BÙ (không ai đủ điều kiện) mà người điều phối vẫn chọn một người.
+
+    Gợi ý tính lại bằng đúng engine của thẻ phương án (src/services/suggestions.py) cho cùng nhóm tiết (cùng trạng thái
+    cũ). Tiết chưa gợi ý được (vd tiết đại diện không có thời khóa biểu) hoặc pack không có khối `substitute` thì không bị
+    coi là chọn lệch."""
+    chosen = [st for st in steps if st.teacher_id]
+    if not chosen:
+        return {}
+    from src.packs import get_pack
+    from src.services import suggestions
+
+    pack = get_pack()
+    if pack.substitute is None:
+        return {}
+    targets = [p for p in all_periods if p.status == chosen[0].transition.from_status]
+    plan = suggestions.suggest_for_periods(session, case, targets, cfg, pack)
+    out: dict[str, str | None] = {}
+    for st in chosen:
+        top = plan.suggestions.get(st.period.id)
+        if top is None:
+            continue
+        if top.teacher is not None and top.teacher.id != st.teacher_id:
+            out[st.period.id] = top.teacher.id
+        elif top.teacher is None and top.makeup_date is not None:
+            out[st.period.id] = None  # hệ thống đề xuất dạy bù, người điều phối chọn người thay
+    return out
+
+
 def exemptions_used(session: Session, case: Case, user_id: str) -> int:
     """Số lần `user_id` đã xin miễn trong ca (mỗi yêu cầu xin miễn tính MỘT lần dù gồm nhiều tiết). Đếm từ audit
     (`case.request_exemption` ghi đúng một dòng mỗi yêu cầu, không sửa không xóa), nên `keep` không làm lượt được hoàn."""
@@ -660,6 +693,22 @@ def _period_action(
                 fields=["assignments"] if action is Action.ASSIGN else ["teacher_id"],
             )
 
+    for st in steps:
+        st.note = (st.note or "").strip() or None  # khoảng trắng coi như thiếu lý do
+    off_top: dict[str, str | None] = {}
+    if action in (Action.ASSIGN, Action.RESOLVE_EXEMPTION):
+        off_top = _off_top_picks(session, case, cfg, steps, all_periods)
+        missing = [st for st in steps if st.period.id in off_top and not st.note]
+        if missing:
+            names = ", ".join(
+                (f"tiết {st.period.period} " if st.period.period is not None else "") + f"ngày {fmt_date(st.period.date)}"
+                for st in missing[:5]
+            )
+            raise ValidationFailed(
+                f"Bạn chọn người khác với gợi ý đứng đầu cho {names}: hãy ghi lý do chọn lệch để lưu vào nhật ký",
+                fields=["assignments"] if assignments is not None else ["note"],
+            )
+
     from_state = case.state
     new_status = {p.id: p.status for p in all_periods}
     for st in steps:
@@ -673,7 +722,7 @@ def _period_action(
         p, t = st.period, st.transition
         teacher = holder(p)
         if t.to_status == pf.ASSIGNED and st.teacher_id:  # bố trí mới hoặc đổi người
-            proposal, released = substitutes.create_proposal(session, case, p, teacher_id=st.teacher_id)
+            proposal, released = substitutes.create_proposal(session, case, p, teacher_id=st.teacher_id, reason=st.note)
             proposals.append(proposal)
             released_all += released
             periods.set_status(session, p, t.from_status, t.to_status)
@@ -705,6 +754,13 @@ def _period_action(
         entry: dict[str, Any] = {"period_id": p.id, "from": t.from_status, "to": t.to_status}
         if teacher:
             entry["teacher_id"] = teacher
+        if st.teacher_id and st.note:
+            entry["reason"] = st.note  # lý do người điều phối ghi khi chọn người (bắt buộc nếu lệch gợi ý)
+        if p.id in off_top:  # gợi ý đứng đầu lúc bố trí (hoặc đề xuất dạy bù), để giải trình về sau
+            if off_top[p.id]:
+                entry["suggested_teacher_id"] = off_top[p.id]
+            else:
+                entry["suggested_makeup"] = True
         if p.makeup_date and (p.status == pf.MAKEUP or t.from_status == pf.MAKEUP):
             entry["makeup_date"] = p.makeup_date.isoformat()
         entries.append(entry)
@@ -754,16 +810,21 @@ def assign_substitute(
     version: int,
     teacher_id: str | None = None,
     assignments: list[Assignment] | None = None,
+    note: str | None = None,
     config: ApprovalConfig | None = None,
 ) -> Case:
     """Bố trí theo từng tiết (`assignments`: mỗi tiết một người thay hoặc xếp dạy bù; bố trí một phần được) hoặc dạng
-    cũ (`teacher_id`: một người cho mọi tiết đang open). Tiết phải đang open."""
+    cũ (`teacher_id`: một người cho mọi tiết đang open). Tiết phải đang open.
+
+    Chọn NGƯỜI KHÁC người đứng đầu gợi ý (hoặc chọn người thay khi hệ thống đề xuất dạy bù) thì bắt buộc có lý do: `note` của mục (dạng mới) hoặc `note` chung (dạng cũ);
+    thiếu thì 400. Lý do lưu ở `SubstituteProposal.reason` và nhật ký."""
     if assignments is not None and teacher_id:
         raise ValidationFailed("Chỉ dùng một trong teacher_id hoặc assignments", fields=["teacher_id", "assignments"])
     if assignments is None and not teacher_id:
         raise ValidationFailed("Thiếu teacher_id (hoặc assignments)", fields=["teacher_id"])
     return _period_action(
-        session, user, case_id, version, Action.ASSIGN, config, teacher_id=teacher_id, assignments=assignments
+        session, user, case_id, version, Action.ASSIGN, config, teacher_id=teacher_id, assignments=assignments,
+        note=(note or "").strip() or None,
     )
 
 

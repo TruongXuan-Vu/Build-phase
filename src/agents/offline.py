@@ -1,8 +1,8 @@
 """Trợ lý chạy KHÔNG cần LLM (mock-first): chọn tool bằng luật từ khóa tiếng Việt, viết câu trả lời từ kết quả tool.
 
 Dùng khi chưa có OPENAI_API_KEY (graph tự chọn), và cho eval offline (T-013) để kết quả tất định. Chỉ hiểu các ý định
-chính: soạn đơn nghỉ (cả ngày tương đối "thứ 2 tuần sau"), xem đơn của tôi, xem tiết dạy thay của tôi, gợi ý người
-thay (người điều phối), hỏi quy chế. Yêu cầu GHI ("duyệt giúp", "bố trí giúp")
+chính: soạn đơn nghỉ (cả ngày tương đối "thứ 2 tuần sau"), xem đơn của tôi, xem tiết dạy thay của tôi, số tiết dạy thay
+của tôi so với tổ, vì sao tôi được bố trí một tiết, gợi ý người thay (người điều phối), hỏi quy chế. Yêu cầu GHI ("duyệt giúp", "bố trí giúp")
 được trả lời là phải bấm nút trên thẻ; câu khác thì hướng dẫn những gì trợ lý làm được.
 """
 
@@ -18,7 +18,8 @@ from src.services.timetable_import import fold
 
 HELP = (
     'Tôi giúp được: soạn đơn xin nghỉ (ví dụ "xin nghỉ ốm từ 23/11 đến 24/11 vì sốt"), xem đơn của bạn, xem các tiết '
-    "bạn được bố trí dạy thay, xem gợi ý người dạy thay (người điều phối), và tra quy chế nghỉ của trường."
+    "bạn được bố trí dạy thay, xem số tiết dạy thay của bạn so với tổ, giải thích vì sao bạn được bố trí một tiết, xem gợi ý "
+    "người dạy thay (người điều phối), và tra quy chế nghỉ của trường."
 )
 WRITE_REFUSAL = (
     "Trợ lý không tự duyệt, bố trí, gửi hay hủy. Mở luồng của ca ở thanh bên và bấm nút trên thẻ để thực hiện; nút "
@@ -38,6 +39,13 @@ _DRAFT_WORDS = ("xin nghi", "muon nghi", "can nghi", "nghi om", "nghi phep", "ng
 _MY_PERIODS = ("day thay", "duoc bo tri", "tiet thay", "lich day thay")
 _SUGGEST_WORDS = ("goi y nguoi", "goi y day thay", "de xuat nguoi", "ai day thay duoc", "ai co the day thay",
                   "xep ai day thay", "nen xep ai", "nen de ai", "ai trong tiet")  # fmt: skip
+_WHY = ("vi sao", "tai sao", "ly do", "sao lai", "sao toi", "sao co", "sao thay", "sao ma", "giai trinh")
+_ASSIGNED_WORDS = ("phan cong", "bo tri", "xep toi", "xep co", "xep thay", "day thay")
+_SUMMARY_WORDS = ("day thay bao nhieu", "day thay may", "bao nhieu tiet day thay", "may tiet day thay", "so tiet day thay",
+                  "tiet day thay cua", "so voi to", "so voi dong nghiep", "toi day thay nhieu", "day thay nhieu hon")  # fmt: skip
+_TITLES = ("dong nghiep", "co", "thay", "anh", "chi", "ban", "gv", "ong", "ba")
+_NAME_STOP = frozenset("da dang duoc bi co bao may day thay nhieu khong la sao vi tai ngay tiet so phai thi hay cho ve "
+                       "o trong tu den roi nay kia".split())  # fmt: skip
 _ME = re.compile(r"\btoi\b(?!\s+da\b)")
 _MY_CASES = ("don cua toi", "don nghi cua toi", "trang thai don", "da duyet chua", "don toi", "xem don", "cac don")
 
@@ -123,6 +131,41 @@ def _has(f: str, words: tuple[str, ...]) -> bool:
     return any(w in f for w in words)
 
 
+def other_person(query: str) -> str | None:
+    """Tên người khác được nhắc ("cô Văn", "thầy Hùng", "đồng nghiệp") nếu câu không nói về chính người hỏi ("tôi").
+
+    "thay" sau "dạy" là dạy thay, không phải "thầy". Chỉ để chuyển cho tool; tool mới quyết định xem được hay không."""
+    f = fold(query)
+    if _ME.search(f):
+        return None
+    if "dong nghiep" in f:
+        return "đồng nghiệp"
+    tokens = re.findall(r"[a-z0-9]+", f)
+    for i, t in enumerate(tokens):
+        if t in ("co", "thay", "anh", "chi", "ban", "gv", "ong", "ba") and not (t == "thay" and i and tokens[i - 1] == "day"):
+            name = []
+            for nxt in tokens[i + 1 :]:
+                if nxt in _NAME_STOP or len(name) == 2:
+                    break
+                name.append(nxt)
+            if name:
+                return " ".join(name)
+    return None
+
+
+def _explain_args(query: str) -> dict:
+    args: dict = {}
+    if m := _CASE_ID.search(query):
+        args["case_id"] = m.group(1)
+    if days := parse_dates(query):
+        args["day"] = days[0].isoformat()
+    if m := re.search(r"\btiet\s+(\d{1,2})\b", fold(query)):
+        args["period"] = int(m.group(1))
+    if name := other_person(query):
+        args["teacher_name"] = name
+    return args
+
+
 def write_refusal(query: str) -> AgentDecision | None:
     """Yêu cầu GHI ("duyệt giúp", "bố trí giúp", "hủy đơn"...) thì trả quyết định từ chối cố định; không phải thì None.
 
@@ -146,6 +189,16 @@ def decide(query: str) -> AgentDecision:
         if days:
             args |= {"date_from": days[0].isoformat(), "date_to": days[-1].isoformat()}
         return AgentDecision(thought="số dư phép", action="tool", tool_name="check_leave_balance", tool_args=args)
+    if _has(f, _WHY) and _has(f, _ASSIGNED_WORDS) and not _has(f, ("tu choi", "xin mien", "co duoc", "khong duoc")) and not _has(f, _DRAFT_WORDS):
+        return AgentDecision(  # giải trình công bằng: vì sao một tiết được bố trí cho người này (chỉ đọc)
+            thought="giải trình phân công", action="tool", tool_name="explain_assignment", tool_args=_explain_args(query)
+        )
+    if _has(f, _SUMMARY_WORDS) or (_has(f, ("bao nhieu", "may")) and _has(f, ("tiet day thay", "day thay bao", "day thay may"))):
+        name = other_person(query)  # có nhắc người khác: tool sẽ từ chối, không trả số của đồng nghiệp
+        return AgentDecision(
+            thought="số tiết dạy thay", action="tool", tool_name="my_substitute_summary",
+            tool_args={"teacher_name": name} if name else {},
+        )  # fmt: skip
     if _has(f, _SUGGEST_WORDS):  # tổ trưởng hỏi gợi ý người thay (chỉ đọc; chốt bằng nút trên thẻ)
         args = {"case_id": m.group(1)} if (m := _CASE_ID.search(query)) else {}
         return AgentDecision(thought="gợi ý người thay", action="tool", tool_name="suggest_substitutes", tool_args=args)
