@@ -420,12 +420,17 @@ def build_real_cases(data: dict) -> list[dict]:
     return cases
 
 
+def _rel(path: Path) -> str:
+    """Đường dẫn tương đối so với gốc repo; nằm ngoài repo (vd. tmp của test) thì giữ nguyên."""
+    return path.relative_to(EVAL_DIR.parent).as_posix() if path.is_relative_to(EVAL_DIR.parent) else path.as_posix()
+
+
 def run_real_timetable(pack_path: str) -> tuple[list[Result], str]:
     """Trả (kết quả, ghi chú). Không có file TKB thật thì trả rỗng (máy khác, CI)."""
     from src.services.timetable_import import Aliases, fold
 
     if not REAL_TIMETABLE.is_file():
-        return [], f"không có {REAL_TIMETABLE.relative_to(EVAL_DIR.parent).as_posix()} (TKB thật chỉ có trên máy nhóm)"
+        return [], f"không có {_rel(REAL_TIMETABLE)} (TKB thật chỉ có trên máy nhóm)"
     data = json.loads(REAL_TIMETABLE.read_text(encoding="utf-8"))
     cases = build_real_cases(data)
     REAL_CASES.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
@@ -473,7 +478,7 @@ def run_real_timetable(pack_path: str) -> tuple[list[Result], str]:
     co = sum(c["category"] == "co_teaching" for c in cases)
     none = sum(not c["free_same_subject"] for c in cases)
     note = (f"{len(data['slots'])} tiết, {len(teachers)} mã GV, {len(data['classes'])} lớp; {len(cases)} ca sinh tự động "
-            f"({co} tiết đồng dạy, {none} ca không ai cùng môn trống); nhãn ở {REAL_CASES.relative_to(EVAL_DIR.parent).as_posix()}")  # fmt: skip
+            f"({co} tiết đồng dạy, {none} ca không ai cùng môn trống); nhãn ở {_rel(REAL_CASES)}")  # fmt: skip
     return out, note
 
 
