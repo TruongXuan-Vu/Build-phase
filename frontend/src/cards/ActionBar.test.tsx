@@ -77,3 +77,30 @@ describe('định dạng hiển thị', () => {
     expect(caseStateLabel('khong_co')).toBeUndefined()
   })
 })
+
+describe('ActionBar: nút soạn bản nháp bàn giao', () => {
+  it('trả về thẻ handover_draft thì báo cha và MỞ KHÓA nút (chưa ghi gì)', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ type: 'handover_draft', id: 'case:c1/handover_draft' }), { status: 200 })),
+    )
+    const onDone = vi.fn()
+    const action: CardAction = {
+      ...approve(''),
+      id: 'handover',
+      label: 'Bàn giao bài dạy',
+      kind: 'secondary',
+      path: '/api/v1/cases/c1/handover/draft',
+      body_template: { text: '{{text}}' },
+      inputs: [{ name: 'text', kind: 'note', label: 'Giáo án', required: true, default: null, options: null, min: null }],
+      confirm: null,
+    }
+    render(<ActionBar actions={[action]} onDone={onDone} onReload={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Bàn giao bài dạy' }))
+    await user.type(screen.getByLabelText(/Giáo án/), 'Tiết 1: Bài 5')
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }))
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('button', { name: 'Bàn giao bài dạy' })).toBeEnabled()
+  })
+})

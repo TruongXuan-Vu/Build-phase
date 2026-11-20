@@ -401,6 +401,65 @@ def draft_leave_request(ctx: ToolContext, args: DraftArgs) -> ToolResult:
     return ToolResult(text, citations=cites, draft=draft, ok=not problems)
 
 
+class HandoverArgs(_Args):
+    period: int | None = Field(default=None, ge=1, le=15, description="số tiết trong ngày")
+    class_name: str | None = Field(default=None, max_length=32, description='tên lớp, vd "8A"')
+    day: date | None = Field(default=None, description="ngày dạy (YYYY-MM-DD); trống = các tiết từ hôm nay trở đi")
+
+
+def get_handover_note(ctx: ToolContext, args: HandoverArgs) -> ToolResult:
+    """Ghi chú bàn giao bài dạy (tên bài, nội dung, bài tập, lưu ý) của tiết người hỏi được xem. CHỈ ĐỌC: nội dung do người
+    xin nghỉ xác nhận, lấy nguyên văn từ DB (không do LLM viết lại); phạm vi xem như thẻ: người nghỉ, người điều phối của
+    ca, người thay đúng tiết."""
+    from src.core import period_fsm as pf
+    from src.services import handover as handover_svc
+
+    today = clock.today()
+    cls = (args.class_name or "").strip().lower().replace(" ", "")
+    lines: list[str] = []
+    refs: list[str] = []
+    searched = 0
+    with ctx.read_only_session() as s:
+        for case in case_svc.list_cases(s, ctx.user, config=ctx.cfg):
+            if case.state not in pf.POST_APPROVAL_STATES:
+                continue
+            notes = {n.case_period_id: n for n in handover_svc.visible_notes(s, ctx.user, case, ctx.cfg)}
+            sees_all = case.requester_id == ctx.user.id or handover_svc.is_observer(s, ctx.user, case, ctx.cfg)
+            for p, prop in case_svc.period_views(s, case):
+                if not sees_all and (prop is None or prop.teacher_id != ctx.user.id):
+                    continue  # người thay chỉ biết tiết của mình, không lộ tiết khác của ca
+                if p.period is None or (args.period and p.period != args.period):
+                    continue
+                if cls and (p.class_id or "").lower().replace(" ", "") != cls:
+                    continue
+                if (args.day and p.date != args.day) or (not args.day and p.date < today):
+                    continue
+                searched += 1
+                note = notes.get(p.id)
+                where = f"{fmt_date(p.date)} tiết {p.period} lớp {p.class_id}" + (f" môn {p.subject}" if p.subject else "")
+                if note is None:
+                    lines.append(f"{where}: người nghỉ chưa để lại ghi chú bàn giao")
+                    continue
+                parts = [
+                    f"{label}: {getattr(note, name)}"
+                    for name, label in (
+                        ("lesson_title", "Tên bài"),
+                        ("content", "Nội dung"),
+                        ("homework", "Bài tập"),
+                        ("remarks", "Lưu ý"),
+                    )
+                    if getattr(note, name)
+                ]
+                lines.append(f"{where}: " + "; ".join(parts))
+                refs.append(f"case:{case.id}")
+    if not searched:
+        return ToolResult("Không thấy tiết nào khớp trong các ca bạn được xem.", ok=False)
+    return ToolResult(
+        "Ghi chú bàn giao bài dạy (do người xin nghỉ viết, chưa qua chỉnh sửa):\n- " + "\n- ".join(lines[: MAX_CASES * 2]),
+        card_refs=list(dict.fromkeys(refs))[:MAX_CASES],
+    )
+
+
 TOOLS: dict[str, DomainTool] = {
     t.name: t
     for t in (
@@ -411,6 +470,13 @@ TOOLS: dict[str, DomainTool] = {
             "Các tiết người hỏi đang được bố trí dạy thay",
             NoArgs,
             list_my_substitute_periods,
+        ),
+        DomainTool(
+            "get_handover_note",
+            "Xem ghi chú bàn giao bài dạy (tên bài, nội dung, bài tập, lưu ý) của một tiết theo số tiết, lớp, ngày; chỉ "
+            "đọc, chỉ tiết người hỏi được xem",
+            HandoverArgs,
+            get_handover_note,
         ),
         DomainTool(
             "suggest_substitutes",

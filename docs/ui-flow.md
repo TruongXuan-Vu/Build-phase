@@ -53,7 +53,7 @@ Toàn bộ nghiệp vụ nằm trong MỘT khung, không có dashboard nhiều m
 
 ### 1.2 Thẻ có kiểu
 
-Tám loại thẻ, tên kỹ thuật trong ngoặc (`type` ở `docs/card-schema.md`):
+Mười loại thẻ, tên kỹ thuật trong ngoặc (`type` ở `docs/card-schema.md`):
 
 | Thẻ | Người thấy | Nội dung | Nút (sinh từ dữ liệu, xem 1.3) |
 |---|---|---|---|
@@ -64,6 +64,8 @@ Tám loại thẻ, tên kỹ thuật trong ngoặc (`type` ở `docs/card-schema
 | Lập lại phương án (`replan`) | Người điều phối | Mở khi có xin miễn: chỉ các tiết bị xin miễn; ba dòng Hiện tại / Đề xuất / Dự phòng; số lượt xin miễn người đó đã dùng | Giữ người hiện tại, Đổi sang (người đề xuất), Chuyển dạy bù |
 | Bạn được bố trí (`assigned_to_me`) | Người thay | Các tiết được giao (ngày, tiết, lớp, môn); số tiết dạy thay đang có; số lượt xin miễn còn lại | Báo xong (theo tiết, chỉ khi tới ngày dạy), Xin miễn (kèm lý do; ẩn khi hết lượt) |
 | Chờ dạy bù (`makeup_pending`) | Người điều phối | Các tiết dạy bù; ô ngày dạy bù | Chọn ngày dạy bù, Xác nhận đã dạy bù (cần ngày dạy bù) |
+| Ghi chú bàn giao bài dạy (`handover_notes`) | Người xin nghỉ (có nút); người điều phối/duyệt chỉ xem | Mỗi tiết của đơn một khối: tên bài (để người thay ghi sổ đầu bài), nội dung, bài tập, lưu ý, lấy từ giáo án người nghỉ xác nhận. Người thay thấy ghi chú tiết của mình ngay trong thẻ "Bạn được bố trí" | Nhập / Sửa ghi chú từng tiết (nhập tay, không cần LLM). Nút "Bàn giao bài dạy" (dán giáo án) nằm ở thẻ "Đơn của bạn" |
+| Bản nháp bàn giao (`handover_draft`) | Người xin nghỉ | Kết quả của nút "Bàn giao bài dạy": Trợ lý tách giáo án theo từng tiết (lớp, môn, tiết, ngày lấy từ hệ thống), mục "Chưa gán tiết" cho câu không khớp tiết nào. Chỉ hiện trong hội thoại, chưa lưu | Lưu ghi chú bàn giao |
 | Bản nháp ủy quyền (`delegation_draft`) | Hiệu trưởng; BGH chỉ xem | Người nhận, cơ sở, hiệu lực, **cũ → mới** khi gia hạn; trạng thái "Bản nháp" cho tới khi bấm | Xác nhận gia hạn / Xác nhận ủy quyền, Sửa ngày, Thu hồi |
 
 Thẻ lấy nội dung từ **dữ liệu hệ thống** (ca, tiết, ủy quyền), không do LLM viết. LLM chỉ viết lời dẫn và đề xuất (ví dụ ai nên thay, vì sao).

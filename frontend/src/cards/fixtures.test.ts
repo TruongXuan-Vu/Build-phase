@@ -41,13 +41,27 @@ describe('fixture thẻ dùng chung với backend', () => {
     }
   })
 
+  it('thẻ bàn giao bài dạy: nháp nhúng sẵn ghi chú kèm version, nút sửa từng tiết có version của ghi chú', () => {
+    expect(fixturesOfType('handover_notes').length).toBeGreaterThan(0)
+    const draft = loadCardFixture('handover_draft_ready').cards[0]
+    const save = draft.actions.find((a) => a.id === 'confirm_handover')!
+    const notes = save.body_template!.notes as { period_id: string; version: number }[]
+    expect(notes.length).toBeGreaterThan(0)
+    expect(notes.every((n) => typeof n.period_id === 'string' && typeof n.version === 'number')).toBe(true)
+    expect(loadCardFixture('handover_draft_locked').cards[0].actions[0].disabled_reason).not.toBeNull()
+    const own = loadCardFixture('own_request_with_handover').cards.find((c) => c.type === 'handover_notes')!
+    expect(own.actions.every((a) => a.method === 'PATCH' && typeof a.body_template?.version === 'number')).toBe(true)
+  })
+
   it('nút có đủ method, path đầy đủ và version trong body hoặc header', () => {
     for (const card of allCards()) {
       for (const a of card.actions) {
         expect(a.path, a.id).toMatch(/^\/api\/v1\//)
         const hasVersion = a.body_template?.version !== undefined || a.headers?.['If-Match'] !== undefined
-        // tạo mới (ủy quyền, đơn nháp từ Trợ lý) không có phiên bản để so
-        if (card.type !== 'delegation_draft' && card.type !== 'leave_draft') expect(hasVersion, `${card.type}/${a.id}`).toBe(true)
+        // tạo mới (ủy quyền, đơn nháp từ Trợ lý), nút soạn bản nháp bàn giao (không ghi) và nút lưu bàn giao (mỗi ghi chú mang
+        // version riêng trong body.notes) không có phiên bản của ca để so
+        const noCaseVersion = ['delegation_draft', 'leave_draft', 'handover_draft'].includes(card.type) || a.id === 'handover'
+        if (!noCaseVersion) expect(hasVersion, `${card.type}/${a.id}`).toBe(true)
       }
     }
   })

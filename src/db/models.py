@@ -226,6 +226,32 @@ class CasePeriod(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class LessonHandover(Base):
+    """Ghi chú bàn giao bài dạy cho MỘT tiết của ca (từ giáo án / lời người nghỉ, docs/ontology.md).
+
+    Mỗi tiết tối đa một ghi chú (`case_period_id` duy nhất). Nội dung do người xin nghỉ xác nhận (bản nháp của Trợ lý
+    CHƯA lưu); `version` là khóa lạc quan của riêng ghi chú (1 từ lúc tạo, tăng 1 mỗi lần sửa). Nội dung giáo án KHÔNG
+    được ghi vào audit_log hay log ứng dụng. `source`: llm | offline | manual (cách tạo bản nháp gần nhất).
+    """
+
+    __tablename__ = "lesson_handovers"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    case_id: Mapped[str] = mapped_column(String(64), ForeignKey("cases.id"), index=True)
+    case_period_id: Mapped[str] = mapped_column(String(64), ForeignKey("case_periods.id"), unique=True)
+    lesson_title: Mapped[str | None] = mapped_column(String(300))  # tên bài, để người thay ghi sổ đầu bài
+    content: Mapped[str | None] = mapped_column(Text)
+    homework: Mapped[str | None] = mapped_column(Text)
+    remarks: Mapped[str | None] = mapped_column(Text)  # lưu ý: kiểm tra, ôn tập...
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_by: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
+    updated_by: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class SubstituteProposal(Base):
     """Một lần bố trí người dạy thay cho một tiết của ca (ontology §1).
 

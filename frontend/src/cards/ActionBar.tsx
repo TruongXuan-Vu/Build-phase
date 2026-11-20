@@ -88,7 +88,9 @@ export default function ActionBar({
     setPhase({ k: 'saving', id: a.id })
     try {
       const data = await api.cardAction(a, fillBody(a, valuesOf(a)))
-      setPhase({ k: 'done', id: a.id })
+      // Nút chỉ soạn bản nháp (trả về một thẻ handover_draft, chưa ghi gì) thì mở khóa ngay: thẻ này không đổi sau đó.
+      const isDraft = (data as { type?: string } | null)?.type === 'handover_draft'
+      setPhase(isDraft ? { k: 'idle' } : { k: 'done', id: a.id })
       onDone({ action: a, data })
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.code === 'version_conflict') {

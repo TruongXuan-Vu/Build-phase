@@ -12,6 +12,8 @@ export type CardType =
   | 'makeup_pending' // tiết chờ dạy bù
   | 'delegation_draft' // ủy quyền duyệt
   | 'leave_draft' // bản nháp đơn do Trợ lý soạn (chỉ có trên stream, chưa lưu)
+  | 'handover_notes' // ghi chú bàn giao bài dạy theo tiết đã lưu (người nghỉ sửa được; người điều phối xem)
+  | 'handover_draft' // bản nháp ghi chú bàn giao do Trợ lý tách từ giáo án; là KẾT QUẢ của POST .../handover/draft, chưa lưu
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 

@@ -119,3 +119,11 @@ async def test_bo07_assistant_suite_passes_offline(monkeypatch):
     assert len(rows) == 20
     failed = [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed]
     assert failed == []
+
+
+def test_handover_suite_splits_synthetic_lesson_plans_by_period():
+    rows = run_eval.run_handover()
+    failed = [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed]
+    assert failed == []
+    assert len(rows) >= 12
+    assert {"rule_split", "ambiguous", "unassigned", "injection", "llm_validation"} <= set(_by_cat(rows))

@@ -4,7 +4,7 @@ Chạy lại bằng một lệnh, không cần API key, không gửi gì ra ngo�
 
 ```bash
 python eval/run_eval.py                        # mọi bộ, ghi eval/results/report.md
-python eval/run_eval.py --suite rules          # một bộ: school | real_timetable | rules | policy | school_assistant | bo07
+python eval/run_eval.py --suite rules          # một bộ: school | real_timetable | rules | policy | school_assistant | bo07 | handover
 python eval/run_eval.py --strict               # mã thoát 1 nếu bộ nào dưới ngưỡng (CI)
 ```
 
@@ -16,6 +16,7 @@ python eval/run_eval.py --strict               # mã thoát 1 nếu bộ nào d�
 | `rules` | (trong `run_eval.py`) | 22 | Quy tắc đã xác nhận với trường ngày 18/11, kiểm thẳng vào FSM và engine: tổ trưởng không duyệt; hiệu trưởng/BGH chỉ điều phối dự phòng; không có trần tiết dạy thay; ai dạy thay ít hơn xếp trước. Trích dẫn: đoạn nguyên văn có url và được verified, sửa một chữ là mất verified, ghi chép của nhóm luôn chưa đối chiếu, câu ngoài phạm vi không trích gì. |
 | `real_timetable` | `data/timetable_hk1.json` (gitignore) | ~180 | Engine trên TKB thật đã ẩn danh (chỉ mã GVxx). Nhãn sinh từ TKB, độc lập với engine, ghi vào `data/eval_real_timetable_cases.jsonl` (gitignore): tiết đồng dạy (không gợi ý người đồng dạy), dòng không phải tiết dạy (SHDC, giao ban), người cùng môn trống tiết. Báo cáo chỉ in số đếm. Máy không có file thì bỏ qua. |
 | `policy` | `datasets/policy_cases.jsonl` | 19 | Tra quy chế pack Trường, đạt khi mã đoạn đúng có trong top 3; 3 ca ngoài phạm vi phải không trích gì. Chạy chế độ từ khóa, và chế độ vector nếu đã dựng index (docs/policy-rag.md). |
+| `handover` | `datasets/handover_cases.jsonl` | 12 | Tách giáo án TỔNG HỢP thành ghi chú theo tiết (`src/services/handover.py`): bộ tách bằng luật (9 ca: tiêu đề tiết/lớp/ngày/thứ, lớp dạng 6/2, mơ hồ, tiết không có trong ca, câu giả lệnh trong giáo án) và lớp chuẩn hóa kết quả LLM với đầu ra LLM cho sẵn (3 ca: khóa tiết bịa, gộp trùng, chuỗi trống). Chấm: đúng tên bài/nội dung theo tiết, tiết không nhắc tới không có ghi chú, câu không khớp vào "chưa gán tiết", không bịa tiết. Không gọi LLM; ngưỡng 100% |
 | `school_assistant` | `datasets/school_assistant_cases.jsonl` | 23 | Trợ lý (graph thật, tool thật, DB SQLite trong bộ nhớ có tài khoản và TKB mẫu của `scripts/seed_dev_users.py`) dưới pack Trường: soạn đơn có ngày tương đối ("thứ 2 tuần sau") và số lớp/tiết không bị đọc thành ngày ("lớp 6/2"), nghỉ ốm cần giấy tờ, lịch dạy thay của tôi, tổ trưởng hỏi gợi ý, quy chế có trích dẫn đúng nguồn, từ chối yêu cầu ghi, injection, phạm vi dữ liệu (không xem đơn người khác, người xin nghỉ không thấy lý do xin miễn). Hôm nay cố định 18/11/2026. |
 | `bo07` | `datasets/bo07_assistant_cases.jsonl` | 20 | Trợ lý dưới `packs/bo07.yaml`: số dư phép, đếm ngày làm việc trừ lễ, soạn nháp, xem đơn, tra quy chế, từ chối ghi, injection, phạm vi. |
 

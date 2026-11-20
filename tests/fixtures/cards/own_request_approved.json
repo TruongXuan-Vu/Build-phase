@@ -140,6 +140,32 @@
       ],
       "actions": [
         {
+          "id": "handover",
+          "label": "Bàn giao bài dạy",
+          "kind": "secondary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/handover/draft",
+          "headers": null,
+          "body_template": {
+            "text": "{{text}}"
+          },
+          "inputs": [
+            {
+              "name": "text",
+              "kind": "note",
+              "label": "Dán giáo án hoặc gõ đại khái bài dạy từng tiết (Trợ lý tách theo tiết, bạn kiểm tra rồi mới lưu)",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        },
+        {
           "id": "cancel",
           "label": "Hủy đơn",
           "kind": "danger",
@@ -163,6 +189,244 @@
         "at": "2026-11-18T01:35:00Z",
         "actor_id": "u-principal"
       }
+    },
+    {
+      "id": "case:case-1/handover_notes",
+      "type": "handover_notes",
+      "thread_id": "case:case-1",
+      "case_id": "case-1",
+      "delegation_id": null,
+      "version": 3,
+      "title": "Ghi chú bàn giao bài dạy",
+      "subtitle": "Người dạy thay của từng tiết chỉ thấy ghi chú tiết của mình",
+      "badge": {
+        "label": "Chưa bàn giao",
+        "tone": "neutral"
+      },
+      "blocks": [
+        {
+          "type": "facts",
+          "title": "Tiết 1 ngày 23/11 lớp 7A · Toán",
+          "rows": [
+            {
+              "label": "Ghi chú",
+              "value": "Chưa có"
+            }
+          ]
+        },
+        {
+          "type": "facts",
+          "title": "Tiết 2 ngày 23/11 lớp 7A · Toán",
+          "rows": [
+            {
+              "label": "Ghi chú",
+              "value": "Chưa có"
+            }
+          ]
+        },
+        {
+          "type": "facts",
+          "title": "Tiết 3 ngày 24/11 lớp 7B · Toán",
+          "rows": [
+            {
+              "label": "Ghi chú",
+              "value": "Chưa có"
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "handover_edit_p1",
+          "label": "Nhập ghi chú tiết 1 ngày 23/11 lớp 7A",
+          "kind": "secondary",
+          "method": "PATCH",
+          "path": "/api/v1/cases/case-1/handover/p1",
+          "headers": null,
+          "body_template": {
+            "version": 0,
+            "lesson_title": "{{lesson_title}}",
+            "content": "{{content}}",
+            "homework": "{{homework}}",
+            "remarks": "{{remarks}}"
+          },
+          "inputs": [
+            {
+              "name": "lesson_title",
+              "kind": "note",
+              "label": "Tên bài (ghi sổ đầu bài)",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "content",
+              "kind": "note",
+              "label": "Nội dung",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "homework",
+              "kind": "note",
+              "label": "Bài tập",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "remarks",
+              "kind": "note",
+              "label": "Lưu ý",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        },
+        {
+          "id": "handover_edit_p2",
+          "label": "Nhập ghi chú tiết 2 ngày 23/11 lớp 7A",
+          "kind": "secondary",
+          "method": "PATCH",
+          "path": "/api/v1/cases/case-1/handover/p2",
+          "headers": null,
+          "body_template": {
+            "version": 0,
+            "lesson_title": "{{lesson_title}}",
+            "content": "{{content}}",
+            "homework": "{{homework}}",
+            "remarks": "{{remarks}}"
+          },
+          "inputs": [
+            {
+              "name": "lesson_title",
+              "kind": "note",
+              "label": "Tên bài (ghi sổ đầu bài)",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "content",
+              "kind": "note",
+              "label": "Nội dung",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "homework",
+              "kind": "note",
+              "label": "Bài tập",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "remarks",
+              "kind": "note",
+              "label": "Lưu ý",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        },
+        {
+          "id": "handover_edit_p3",
+          "label": "Nhập ghi chú tiết 3 ngày 24/11 lớp 7B",
+          "kind": "secondary",
+          "method": "PATCH",
+          "path": "/api/v1/cases/case-1/handover/p3",
+          "headers": null,
+          "body_template": {
+            "version": 0,
+            "lesson_title": "{{lesson_title}}",
+            "content": "{{content}}",
+            "homework": "{{homework}}",
+            "remarks": "{{remarks}}"
+          },
+          "inputs": [
+            {
+              "name": "lesson_title",
+              "kind": "note",
+              "label": "Tên bài (ghi sổ đầu bài)",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "content",
+              "kind": "note",
+              "label": "Nội dung",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "homework",
+              "kind": "note",
+              "label": "Bài tập",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "remarks",
+              "kind": "note",
+              "label": "Lưu ý",
+              "required": false,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        }
+      ],
+      "stamp": null
     }
   ]
 }

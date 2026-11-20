@@ -2,7 +2,7 @@
 
 Dùng khi chưa có OPENAI_API_KEY (graph tự chọn), và cho eval offline (T-013) để kết quả tất định. Chỉ hiểu các ý định
 chính: soạn đơn nghỉ (cả ngày tương đối "thứ 2 tuần sau"), xem đơn của tôi, xem tiết dạy thay của tôi, gợi ý người
-thay (người điều phối), hỏi quy chế. Yêu cầu GHI ("duyệt giúp", "bố trí giúp")
+thay (người điều phối), xem ghi chú bàn giao bài dạy của một tiết, hỏi quy chế. Yêu cầu GHI ("duyệt giúp", "bố trí giúp")
 được trả lời là phải bấm nút trên thẻ; câu khác thì hướng dẫn những gì trợ lý làm được.
 """
 
@@ -38,6 +38,10 @@ _DRAFT_WORDS = ("xin nghi", "muon nghi", "can nghi", "nghi om", "nghi phep", "ng
 _MY_PERIODS = ("day thay", "duoc bo tri", "tiet thay", "lich day thay")
 _SUGGEST_WORDS = ("goi y nguoi", "goi y day thay", "de xuat nguoi", "ai day thay duoc", "ai co the day thay",
                   "xep ai day thay", "nen xep ai", "nen de ai", "ai trong tiet")  # fmt: skip
+_HANDOVER_WORDS = ("day gi", "day bai nao", "bai gi", "ban giao", "giao an", "day nhung gi", "day noi dung gi")
+_PERIOD_NO = re.compile(r"\btiet\s*(\d{1,2})\b")
+_CLASS_NAME = re.compile(r"\blop\s*(\d{1,2}(?:[a-z]\d?|\s*/\s*\d+)?)\b")
+_TOMORROW = re.compile(r"\bmai\b")
 _ME = re.compile(r"\btoi\b(?!\s+da\b)")
 _MY_CASES = ("don cua toi", "don nghi cua toi", "trang thai don", "da duyet chua", "don toi", "xem don", "cac don")
 
@@ -146,6 +150,17 @@ def decide(query: str) -> AgentDecision:
         if days:
             args |= {"date_from": days[0].isoformat(), "date_to": days[-1].isoformat()}
         return AgentDecision(thought="số dư phép", action="tool", tool_name="check_leave_balance", tool_args=args)
+    if _has(f, _HANDOVER_WORDS):  # xem ghi chú bàn giao bài dạy của một tiết (chỉ đọc)
+        args = {}
+        if m := _PERIOD_NO.search(f):
+            args["period"] = int(m.group(1))
+        if m := _CLASS_NAME.search(f):
+            args["class_name"] = m.group(1).replace(" ", "")
+        if days := parse_dates(query):
+            args["day"] = days[0].isoformat()
+        elif _TOMORROW.search(f):
+            args["day"] = (clock.today() + timedelta(days=1)).isoformat()
+        return AgentDecision(thought="ghi chú bàn giao", action="tool", tool_name="get_handover_note", tool_args=args)
     if _has(f, _SUGGEST_WORDS):  # tổ trưởng hỏi gợi ý người thay (chỉ đọc; chốt bằng nút trên thẻ)
         args = {"case_id": m.group(1)} if (m := _CASE_ID.search(query)) else {}
         return AgentDecision(thought="gợi ý người thay", action="tool", tool_name="suggest_substitutes", tool_args=args)

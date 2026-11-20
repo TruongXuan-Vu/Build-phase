@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from src.core.approval_config import get_approval_config
 from src.core.auth import CurrentUser
-from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, Delegation, SubstituteProposal
+from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, Delegation, LessonHandover, SubstituteProposal
 from src.models.cards import (
     Alternative,
     CheckItem,
@@ -23,6 +23,7 @@ from src.models.cards import (
     ThreadSummary,
 )
 from src.services import cards as svc
+from src.services import handover as hv
 
 T0 = datetime(2026, 11, 18, 1, 5, tzinfo=UTC)  # 08:05 giờ Việt Nam
 CASE_ID = "case-1"
@@ -259,8 +260,74 @@ DRAFT_MISSING = {"leave_type": "annual", "date_from": None, "date_to": None, "re
                  "missing_fields": ["date_from", "date_to", "reason"], "problems": [], "warnings": []}  # fmt: skip
 
 
+def _note(n: int, title: str, content: str, homework: str = "", remarks: str = "", version: int = 1) -> LessonHandover:
+    return LessonHandover(
+        id=f"h{n}",
+        tenant_id="t1",
+        case_id=CASE_ID,
+        case_period_id=f"p{n}",
+        lesson_title=title,
+        content=content or None,
+        homework=homework or None,
+        remarks=remarks or None,
+        source="llm",
+        version=version,
+        created_by="u-teacher",
+        updated_by="u-teacher",
+        created_at=T0,
+        updated_at=T0,
+    )
+
+
+NOTES = {
+    "p1": _note(1, "Bài 5: Phương trình bậc nhất một ẩn", "Ôn cách giải, làm ví dụ 1 đến 3 ở bảng", "Bài 1, 2 trang 12", "Tiết sau kiểm tra 15 phút"),
+    "p2": _note(2, "Bài 5 (tiếp): Luyện tập", "Cho học sinh làm bài tập nhóm", version=2),
+}
+EXTRAS_HANDOVER = svc.Extras(handovers=NOTES)
+
+
+def _handover_draft_thread(viewer: str) -> ThreadDetail:
+    """Thẻ nháp bàn giao (kết quả của POST .../handover/draft, không có trong DB); bọc vào ThreadDetail để dùng chung fixture."""
+    c = case("awaiting_substitute")
+    draft = hv.Draft(
+        c,
+        [
+            hv.DraftNote(period(1, "open", slot=1), "Bài 5: Phương trình bậc nhất một ẩn", "Ôn cách giải, làm ví dụ 1 đến 3", "Bài 1, 2 trang 12", "Tiết sau kiểm tra 15 phút", version=0),
+            hv.DraftNote(period(2, "open", slot=2), "Bài 5 (tiếp): Luyện tập", "Cho học sinh làm bài tập nhóm", version=2),
+        ],
+        ["Nhờ thầy cô nhắc lớp mang máy tính cầm tay"],
+        source="llm",
+    )
+    card = svc.handover_draft_card(draft, user(viewer), get_approval_config())
+    summary = ThreadSummary(
+        id=card.thread_id, title="Trợ lý", subtitle=card.title, group="need_action", unread=False, updated_at=T0
+    )
+    return ThreadDetail(thread=summary, cards=[card])
+
+
 # tên fixture -> hàm dựng ThreadDetail
 SCENARIOS: dict[str, Callable[[], ThreadDetail]] = {
+    "own_request_with_handover": lambda: _case_thread(
+        make("awaiting_substitute", "u-teacher", _open_periods(), _approved_log(), extras=EXTRAS_HANDOVER)
+    ),
+    "own_request_handover_too_late": lambda: _case_thread(
+        make("awaiting_substitute", "u-teacher", _open_periods(), _approved_log(), today=date(2026, 11, 30), extras=EXTRAS_HANDOVER)
+    ),
+    "handover_notes_coordinator": lambda: _case_thread(
+        make("awaiting_substitute", "u-head", _open_periods(), _approved_log(), extras=EXTRAS_HANDOVER)
+    ),
+    "assigned_to_me_with_handover": lambda: _case_thread(
+        make(
+            "substitute_assigned",
+            "u-sub1",
+            [(period(1, "assigned", slot=1), proposal(1, "u-sub1")), (period(2, "assigned", slot=2), proposal(2, "u-sub1"))],
+            _assigned_log(),
+            exemptions_left=1,
+            extras=EXTRAS_HANDOVER,
+        )
+    ),
+    "handover_draft_ready": lambda: _handover_draft_thread("u-teacher"),
+    "handover_draft_locked": lambda: _handover_draft_thread("u-principal"),
     "own_request_draft": lambda: _case_thread(make("draft", "u-teacher", audit_log=[audit(1, "case.create", "u-teacher")])),
     "own_request_awaiting_approval": lambda: _case_thread(make("awaiting_approval", "u-teacher")),
     "own_request_approved": lambda: _case_thread(make("awaiting_substitute", "u-teacher", _open_periods(), _approved_log())),
