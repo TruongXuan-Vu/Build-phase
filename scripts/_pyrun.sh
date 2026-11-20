@@ -8,6 +8,18 @@
 # Exits 0 silently if no Python is found — hooks must never block the AI tool.
 set -u
 
+# Prefer the project's virtualenv: it has python-dotenv (so submit_log.py can
+# read .env). A global uv-managed Python is externally managed (PEP 668) and
+# can't get extra packages, so without this the hook silently skips submission.
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)"
+
+if [ -n "$REPO_ROOT" ]; then
+  for VENV_PY in "$REPO_ROOT/.venv/Scripts/python.exe" "$REPO_ROOT/.venv/bin/python"; do
+    # Quoted exec: repo paths may contain spaces.
+    [ -x "$VENV_PY" ] && exec "$VENV_PY" "$@"
+  done
+fi
+
 if command -v python3 >/dev/null 2>&1; then
   PY=python3
 elif command -v python >/dev/null 2>&1; then

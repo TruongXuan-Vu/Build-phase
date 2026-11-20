@@ -1,0 +1,2 @@
+# Shell script phải giữ LF kể cả khi core.autocrlf=true (Windows); CRLF làm bash báo lỗi "\r: command not found".
+*.sh text eol=lf
