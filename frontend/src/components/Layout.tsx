@@ -75,7 +75,7 @@ export default function Layout() {
   }
 
   const roles = rolesOf(user)
-  const pages = pagesFor(user.role)
+  const pages = pagesFor(user.role).filter((p) => p.key !== 'assistant') // Trợ lý: bấm logo hoặc một luồng
   async function changeRole(role: string) {
     setRoleError(null)
     try {
@@ -110,7 +110,7 @@ export default function Layout() {
           <Brand />
         </NavLink>
         <div ref={setSlot} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto" />
-        {pages.length > 1 && (
+        {pages.length > 0 && (
           <nav aria-label="Trang theo vai trò" className="flex flex-col gap-1">
             {pages.map((p) => (
               <NavLink key={p.key} to={p.path} end={p.path === '/'} className={({ isActive }) => NAV(isActive)}>

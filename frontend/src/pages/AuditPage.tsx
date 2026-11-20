@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { BTN, CHIP, FIELD as FIELD_BASE } from '../cards/styles.ts'
 import { caseStateLabel, dateTimeLabel, initials } from '../cards/format.ts'
 import { ApiError, api } from '../lib/api.ts'
+import { SidebarThreads } from '../components/ThreadList.tsx'
 import type { AuditFeedEntry, AuditFeedQuery } from '../types/api.ts'
 
 /** Lọc nhanh theo tiền tố mã hành động (GET /audit `action`). */
@@ -111,6 +112,7 @@ export default function AuditPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <SidebarThreads />
       <section aria-label="Nhật ký thay đổi" className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-col gap-3 border-b border-border px-4 py-4 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
