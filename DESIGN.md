@@ -22,17 +22,17 @@ colors:
   success: "oklch(0.55 0.14 150)"
 typography:
   title:
-    fontFamily: "DM Sans, system-ui, sans-serif"
+    fontFamily: "Plus Jakarta Sans, DM Sans, system-ui, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 600
     lineHeight: 1.33
   headline:
-    fontFamily: "DM Sans, system-ui, sans-serif"
+    fontFamily: "Plus Jakarta Sans, DM Sans, system-ui, sans-serif"
     fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.5
   card-title:
-    fontFamily: "DM Sans, system-ui, sans-serif"
+    fontFamily: "Plus Jakarta Sans, DM Sans, system-ui, sans-serif"
     fontSize: "15px"
     fontWeight: 600
     lineHeight: 1.6
