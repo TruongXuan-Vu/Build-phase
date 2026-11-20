@@ -37,7 +37,8 @@ class AgentDecision(BaseModel):
     tool_name) — bắt lỗi schema ở chỗ sinh ra, không đợi chạy sai ở runtime.
     """
 
-    thought: str = Field(..., min_length=1, description="Suy luận ngắn của agent ở vòng này")
+    # Chỉ để log: model gọi qua function_calling (proxy, model local) đôi khi bỏ trường này; thiếu thì không làm hỏng lượt.
+    thought: str = Field(default="", description="Suy luận ngắn của agent ở vòng này")
     action: Literal["tool", "final"]
     tool_name: str | None = Field(default=None, description="Bắt buộc nếu action='tool'")
     tool_args: dict = Field(default_factory=dict, description="Tham số cho tool")

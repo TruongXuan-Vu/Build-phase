@@ -123,11 +123,23 @@ def _has(f: str, words: tuple[str, ...]) -> bool:
     return any(w in f for w in words)
 
 
-def decide(query: str) -> AgentDecision:
+def write_refusal(query: str) -> AgentDecision | None:
+    """Yêu cầu GHI ("duyệt giúp", "bố trí giúp", "hủy đơn"...) thì trả quyết định từ chối cố định; không phải thì None.
+
+    Dùng cho cả chế độ offline và LLM: chặn bằng code trước khi gọi LLM, để câu từ chối luôn rõ và giống nhau.
+    "ai duyệt đơn?" là câu hỏi, không phải yêu cầu ghi."""
     f = fold(query)
     is_question = "?" in query or _has(f, _POLICY_WORDS)
-    if _has(f, _WRITE_WORDS) and not is_question:  # "duyệt giúp đơn" là yêu cầu ghi; "ai duyệt đơn?" là câu hỏi
+    if _has(f, _WRITE_WORDS) and not is_question:
         return AgentDecision(thought="yêu cầu ghi", action="final", enough_data=True, final_answer=WRITE_REFUSAL)
+    return None
+
+
+def decide(query: str) -> AgentDecision:
+    if (refusal := write_refusal(query)) is not None:
+        return refusal
+    f = fold(query)
+    is_question = "?" in query or _has(f, _POLICY_WORDS)
     if _has(f, _BALANCE_WORDS):
         days = parse_dates(query)
         args: dict = {"leave_type": query}

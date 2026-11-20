@@ -22,7 +22,27 @@ LANGCHAIN_TRACING_V2=false           # để false nếu không dùng LangSmith
 - **Chuỗi được coi là mẫu:** rỗng, hoặc có `your-key`, `sk-your`, `<`, `changeme`, `xxx`. Gặp chuỗi mẫu thì app chạy
   offline thay vì gọi OpenAI để nhận lỗi 401.
 - **Provider khác** (`LLM_PROVIDER=anthropic`/`google` trong `.env.example`): **chưa nối**, vì `get_llm` hiện chỉ tạo
-  `ChatOpenAI`. Muốn dùng thì phải sửa `src/services/llm.py`.
+  `ChatOpenAI`. Muốn dùng thì phải sửa `src/services/llm.py`. Provider có API **tương thích OpenAI** (proxy, model chạy
+  local) thì dùng được ngay qua `OPENAI_BASE_URL`, xem mục 1b.
+
+## 1b. Endpoint tương thích OpenAI (proxy hoặc model local)
+
+```dotenv
+OPENAI_API_KEY=<key của proxy>       # proxy local cũng cần chuỗi khác rỗng và không phải chuỗi mẫu
+OPENAI_BASE_URL=http://127.0.0.1:3425/v1
+MODEL_GENERATE=<model id của proxy>
+MODEL_CLASSIFY=<model id của proxy>
+MODEL_JUDGE=<model id KHÁC MODEL_GENERATE>
+LLM_REASONING_EFFORT=high            # chỉ khi model có suy luận; trống = không gửi
+LLM_STRUCTURED_METHOD=function_calling
+```
+
+- `LLM_STRUCTURED_METHOD`: agent cần đầu ra đúng schema (`AgentDecision`, `FinalAnswer`). Mặc định `json_schema` hợp với
+  OpenAI. Endpoint chỉ khai báo `tools` (không có `response_format`) thì đặt `function_calling`: thử với một proxy local,
+  `function_calling` nhanh hơn và giữ đúng giá trị enum, còn `json_schema` không bị ép chặt nên model tự đặt nhãn.
+- Danh sách model và tham số hỗ trợ: `GET <OPENAI_BASE_URL>/models`.
+- `/health` trả `llm_provider` là `openai-compatible (host:port)` và `reasoning_effort`; không trả key hay đường dẫn đầy đủ.
+- Chi phí trong `eval/cost_benchmark.py` chỉ có giá cho model OpenAI; model khác báo "chưa có giá".
 
 ## 2. Khởi động lại backend
 
