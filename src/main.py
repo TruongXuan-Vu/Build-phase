@@ -1,4 +1,5 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -71,3 +72,33 @@ async def health():
     from src.services import policy_index
 
     return {"status": "ok", "env": settings.app_env, **mode_info(), **policy_index.status(get_pack())}
+
+
+def mount_frontend(application: FastAPI, dist: str | None) -> bool:
+    """Phục vụ bản build frontend (SPA) cùng địa chỉ với API khi đặt FRONTEND_DIST (image Docker), để một app chạy cả hai.
+
+    Không đặt thì không làm gì: chạy dev ở máy vẫn là Vite (cổng 3000) + API (cổng 8000) như cũ. Đường dẫn không phải
+    API trả file tĩnh nếu có, còn lại trả index.html (router phía trình duyệt). /api/... không khớp route nào vẫn là 404 JSON.
+    """
+    from pathlib import Path
+
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse
+
+    root = Path(dist).resolve() if dist else None
+    if root is None or not (root / "index.html").is_file():
+        return False
+
+    @application.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Không tìm thấy")
+        target = (root / path).resolve()
+        if path and target.is_file() and target.is_relative_to(root):  # chặn ../ ra ngoài thư mục build
+            return FileResponse(target)
+        return FileResponse(root / "index.html")
+
+    return True
+
+
+mount_frontend(app, os.environ.get("FRONTEND_DIST"))

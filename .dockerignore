@@ -1,16 +1,31 @@
-.git
-.gitignore
-.env
-.venv
-__pycache__
-*.pyc
-.pytest_cache
-.ruff_cache
-docs/
-presentation/
-eval/
-*.md
+# DANH SÁCH CHO PHÉP: loại hết, chỉ mở lại đúng thứ image cần.
+# data/ chứa dữ liệu THẬT của trường (thời khóa biểu .xls, teacher_map.local.json, JSON ẩn danh, văn bản nội bộ): KHÔNG
+# BAO GIỜ vào image. Chỉ data/holidays_2026.csv (lịch nghỉ lễ công khai) được mở lại. Kiểm tra sau khi build:
+#   docker run --rm --entrypoint sh p069-api -c "find /app -type f | grep -v /opt/venv"
+*
+
+!src/
+!migrations/
+!alembic.ini
+!packs/
+!config/
+!prompts/
+!docs/policies/
+!data/holidays_2026.csv
 !requirements.txt
-.dockerignore
-Dockerfile
-docker-compose.yml
+
+# Script trong image: chỉ khởi động và seed DỮ LIỆU TỔNG HỢP (không có script nạp thời khóa biểu thật)
+!scripts/docker_start.sh
+!scripts/seed_dev_users.py
+!scripts/seed_demo_cases.py
+!scripts/build_policy_index.py
+
+# Frontend: chỉ dùng ở bước build (image cuối chỉ có frontend/dist). Fixture thẻ tổng hợp cho mã mock của bản build.
+!frontend/
+!tests/fixtures/cards/
+frontend/node_modules
+frontend/dist
+frontend/.env*
+
+**/__pycache__
+**/*.pyc
