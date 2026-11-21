@@ -71,7 +71,7 @@ def step_text(trace_item: dict[str, Any], citations: int = 0) -> str:
     """Một bước đã làm: việc + kết quả ngắn, tiếng Việt, không có tên tool hay chi tiết lỗi."""
     label = STEP_LABELS.get(str(trace_item.get("tool")), DEFAULT_STEP_LABEL)
     output = str(trace_item.get("output") or "").strip()
-    if output.startswith("TOOL_ERROR") or not output:
+    if output.startswith(("TOOL_ERROR", "Tham số không hợp lệ")) or not output:
         return f"{label}: chưa tra được"
     if trace_item.get("tool") == "lookup_policy":
         return f"{label}: tìm thấy {citations} đoạn liên quan" if citations else f"{label}: chưa thấy đoạn nào khớp"
@@ -155,7 +155,8 @@ async def stream_events(
                             last_status = text
                             yield "status", {"text": text, "step": True}
                     steps_seen = len(trace)
-                    label = ANSWERING if decision.get("enough_data") else REVIEWING
+                    failed = str(trace[-1].get("output", "")).startswith(("TOOL_ERROR", "Tham số không hợp lệ"))
+                    label = ANSWERING if decision.get("enough_data") and not failed else REVIEWING
                 if label and label != last_status:
                     last_status = label
                     yield "status", {"text": label}

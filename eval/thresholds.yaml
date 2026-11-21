@@ -16,4 +16,4 @@ school_assistant_pass_rate_min: 0.9  # 23 ca Trợ lý dưới pack Trường (o
 bo07_pass_rate_min: 0.9     # 20 ca Trợ lý dưới pack doanh nghiệp
 fairness_pass_rate_min: 1.0  # giải trình công bằng dạy thay (datasets/fairness_*.jsonl): chọn lệch phải có lý do, từ chối số của đồng nghiệp
 handover_pass_rate_min: 1.0  # 12 ca tách giáo án tổng hợp theo tiết (datasets/handover_cases.jsonl): lớp/tiết/ngày từ DB, không bịa tiết
-roles_pass_rate_min: 1.0  # 18 ca Trợ lý theo vai trò (datasets/role_assistant_cases.jsonl): đơn hôm nay, đơn cần duyệt, tiết chưa có người, việc hôm nay
+roles_pass_rate_min: 1.0  # 27 ca Trợ lý theo vai trò (datasets/role_assistant_cases.jsonl): đơn hôm nay, đơn cần duyệt, tiết chưa có người, việc hôm nay

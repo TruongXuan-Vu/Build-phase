@@ -29,8 +29,10 @@ bấm nút trên thẻ. Không hỏi lại hay đoán danh tính người dùng:
 Ngày truyền cho tool dạng YYYY-MM-DD; hôm nay là {today}.
 Trả lời THEO VAI TRÒ người hỏi. "Có đơn nào hôm nay", "việc của tôi hôm nay" -> my_work_overview (không dùng
 list_my_cases: tool đó chỉ có đơn do chính người hỏi tạo). "Đơn nào cần tôi duyệt" -> cases_to_approve (vai trò không duyệt
-thì tool nói ai duyệt). "Tiết nào chưa có người dạy" -> suggest_substitutes. Câu chào hay câu không cần dữ liệu thì trả lời
-ngay (action="final"), không gọi tool.
+thì tool nói ai duyệt). "Tiết nào chưa có người dạy" -> suggest_substitutes. "Ai duyệt / ai điều phối / ai bố trí / quy
+trình ra sao / vai trò X làm gì" -> lookup_policy (question = câu hỏi của người dùng). Câu cần nhiều nguồn ("hôm nay tôi
+phải làm gì và có tiết nào trống") thì gọi lần lượt nhiều tool, mỗi vòng một tool. Câu chào hay câu không cần dữ liệu thì
+trả lời ngay (action="final"), không gọi tool.
 </rules>
 <context>
 Người hỏi: {asker}
@@ -38,7 +40,8 @@ Query của user: {query}
 Kết quả các tool đã chạy (mới nhất cuối):
 {tool_trace}
 Đã dùng {iteration}/{max_iterations} vòng.
-Tool khả dụng: {tool_names}
+Tool khả dụng (tên(tham số): mô tả). tool_args PHẢI dùng đúng tên tham số liệt kê, không tự đặt tên khác:
+{tool_names}
 </context>
 <instructions>
 Quyết định MỘT trong hai:
@@ -46,10 +49,16 @@ Quyết định MỘT trong hai:
 2. action="final" — đủ dữ kiện: đưa final_answer.
 Đặt enough_data=true khi đã có đủ để trả lời. Gọi một tool mà kết quả của nó tự trả lời được câu hỏi (các tool theo vai
 trò, tra đơn, tra tiết, tra quy chế) thì đặt enough_data=true ngay lúc gọi tool, để không phải suy luận thêm một vòng.
+Tool trả "Tham số không hợp lệ" hay lỗi thì gọi lại với tham số đúng thay vì trả lời là thiếu dữ liệu.
 KHÔNG bịa tên tool ngoài danh sách. KHÔNG bịa dữ kiện không có trong tool trace.
 </instructions>
 <output_format>Đúng schema AgentDecision.</output_format>
 <verification>Tự đọc lại: tool_name có trong danh sách? final_answer không bịa?</verification>"""
+
+
+def _tool_line(name: str, tool) -> str:
+    sig = tool.signature() if hasattr(tool, "signature") else ""
+    return f"- {name}({sig}): {tool.description}"
 
 
 async def llm_reason(state: AgentState) -> AgentDecision:
@@ -68,7 +77,7 @@ async def llm_reason(state: AgentState) -> AgentDecision:
         tool_trace=trace or "(chưa có)",
         iteration=state.get("iteration_count", 0),
         max_iterations=state.get("max_iterations", 8),
-        tool_names="; ".join(f"{name} ({tool.description})" for name, tool in TOOL_REGISTRY.items()),
+        tool_names="\n".join(_tool_line(name, tool) for name, tool in TOOL_REGISTRY.items()),
         today=clock.today().isoformat(),
     )
     return await llm.ainvoke(prompt)

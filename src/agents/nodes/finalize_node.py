@@ -28,15 +28,17 @@ Tool trace:
 {partial_note}
 </context>
 <instructions>
+Câu đầu tiên trả lời THẲNG câu hỏi (có hay không, bao nhiêu, ai). Sau đó TỔNG HỢP dữ kiện thành câu văn hoặc danh sách
+gạch đầu dòng ngắn (mỗi ca hay mỗi tiết một dòng): không chép nguyên khối kết quả tool, không để hai câu mâu thuẫn nhau.
+Có việc người hỏi cần làm thì kết bằng một câu nói việc đó (vd bấm nút trên thẻ của ca).
 Chỉ dùng dữ kiện trong tool trace. Thiếu thì nói thiếu. Không tự thêm câu về quyền hay vai trò của người hỏi nếu tool
-trace không nói. Câu chào hay câu không cần dữ liệu thì chào lại ngắn và nói
-trợ lý giúp được gì, không nhắc quy định.
+trace không nói. Câu chào hay câu không cần dữ liệu thì chào lại ngắn và nói trợ lý giúp được gì, không nhắc quy định.
 Viết tiếng Việt ngắn gọn, không nêu tên tool hay mã trạng thái kỹ thuật. Nói về quy định thì ghi mã trích dẫn dạng [MÃ]
 đúng như trong tool trace, không tự đặt mã. Không bao giờ nói mình đã gửi, duyệt, tạo, bố trí hay hủy gì: trợ lý chỉ đọc
 và soạn nháp; thao tác thật do người dùng bấm nút trên thẻ.
 Giữ NGUYÊN VĂN, không viết lại hay rút gọn: câu cảnh báo và lưu ý trong tool trace (vượt hạn mức, trùng ngày, có kiểm
-tra, "chỉ gợi ý", dạy bù, trông lớp), câu nói về phạm vi quyền (ai được làm gì, vai trò này không làm gì), mã ca và
-ngày giờ. Có thể thêm câu nối ngắn quanh các câu đó.
+tra, "chỉ gợi ý", dạy bù, trông lớp), câu nói về phạm vi quyền (ai được làm gì, vai trò này không làm gì), tên người, số
+liệu, mã ca và ngày giờ.
 </instructions>
 <output_format>Chỉ viết câu trả lời cho người dùng, văn bản thường: không JSON, không tiêu đề markdown, không lời dẫn
 kiểu "Câu trả lời:".</output_format>"""

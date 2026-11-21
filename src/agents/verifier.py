@@ -60,7 +60,8 @@ def verify(answer: str, *, citation_ids: set[str], looked_up_policy: bool) -> Ve
             issues.append("unknown_citation")
         return ""
 
-    text = re.sub(r"\s{2,}", " ", _CITE.sub(_cite, text)).strip()
+    # Gộp khoảng trắng thừa (chỗ mã trích dẫn bị bỏ) nhưng GIỮ xuống dòng: danh sách gạch đầu dòng không dính vào câu trước
+    text = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", _CITE.sub(_cite, text))).strip()
     if not looked_up_policy and any(h in _CAPABILITY.sub(" ", fold(text)) for h in _POLICY_HINT):
         issues.append("uncited_policy")
         text = f"{text} {UNVERIFIED_NOTE}".strip()

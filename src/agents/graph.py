@@ -106,8 +106,25 @@ def route_after_act(state: AgentState) -> str:
     return "human_review" if state.get("pending_action") else "assess"
 
 
+MAX_TOOL_RETRIES = 2
+
+
+def _is_tool_failure(item: dict) -> bool:
+    out = str(item.get("output", ""))
+    return out.startswith("TOOL_ERROR") or out.startswith("Tham số không hợp lệ")
+
+
 def route_after_assess(state: AgentState) -> str:
-    """Self-assessment: đủ dữ kiện -> finalize; hết vòng -> partial; còn lại -> reason."""
+    """Self-assessment: đủ dữ kiện -> finalize; hết vòng -> partial; còn lại -> reason.
+
+    Tool vừa gọi sai tham số hoặc lỗi thì quay lại reason để gọi lại (dù LLM đã đặt enough_data), tối đa MAX_TOOL_RETRIES
+    lần trong một lượt: không trả lời "thiếu dữ liệu" chỉ vì đoán sai tên tham số. Kết quả từ chối hợp lệ (ngoài quyền,
+    không tìm thấy) không tính là lỗi."""
+    trace = state.get("tool_trace", [])
+    failed = [t for t in trace if _is_tool_failure(t)]
+    if trace and _is_tool_failure(trace[-1]) and len(failed) <= MAX_TOOL_RETRIES:
+        if state.get("iteration_count", 0) < state.get("max_iterations", 8):
+            return "reason"
     if state.get("last_decision", {}).get("enough_data", False):
         return "finalize"
     if state.get("iteration_count", 0) >= state.get("max_iterations", 8):

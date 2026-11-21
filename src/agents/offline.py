@@ -49,10 +49,11 @@ _NAME_STOP = frozenset("da dang duoc bi co bao may day thay nhieu khong la sao v
                        "o trong tu den roi nay kia".split())  # fmt: skip
 # Theo vai trò: đơn chờ chính mình duyệt; tiết chưa có người dạy; việc trong ngày (tool tự xét vai trò người hỏi)
 _APPROVE_WORDS = ("can toi duyet", "cho toi duyet", "toi can duyet", "toi phai duyet", "can duyet", "cho duyet",
-                  "phai duyet", "de duyet")  # fmt: skip
+                  "phai duyet", "de duyet", "phe duyet", "can toi ky", "cho toi ky")  # fmt: skip
 _UNASSIGNED_WORDS = ("chua co nguoi", "chua bo tri", "chua ai day", "chua co ai", "tiet trong", "thieu nguoi day",
-                     "chua phan cong")  # fmt: skip
-_OVERVIEW_WORDS = ("hom nay", "viec cua toi", "viec hom nay", "can lam gi", "co viec gi", "co don nao", "don nao moi",
+                     "chua phan cong", "thieu giao vien", "thieu nguoi", "chua co giao vien", "con trong tiet",
+                     "chua ai nhan")  # fmt: skip
+_OVERVIEW_WORDS = ("hom nay", "viec cua toi", "phai lam nhung gi", "lam nhung gi", "viec hom nay", "can lam gi", "co viec gi", "co don nao", "don nao moi",
                    "lich hom nay", "co gi moi")  # fmt: skip
 _HANDOVER_WORDS = ("day gi", "day bai nao", "bai gi", "ban giao", "giao an", "day nhung gi", "day noi dung gi")
 _PERIOD_NO = re.compile(r"\btiet\s*(\d{1,2})\b")
@@ -201,7 +202,7 @@ def decide(query: str) -> AgentDecision:
         if days:
             args |= {"date_from": days[0].isoformat(), "date_to": days[-1].isoformat()}
         return AgentDecision(thought="số dư phép", action="tool", tool_name="check_leave_balance", tool_args=args)
-    if _has(f, _APPROVE_WORDS) and not _has(f, ("da duyet", "duoc duyet", "ai duyet")):
+    if _has(f, _APPROVE_WORDS) and not re.search(r"\b(?:da|duoc|ai) duyet\b", f):  # "phai duyet" chứa "ai duyet": so cả từ
         return AgentDecision(thought="đơn chờ duyệt", action="tool", tool_name="cases_to_approve", tool_args={})
     if _has(f, _WHY) and _has(f, _ASSIGNED_WORDS) and not _has(f, ("tu choi", "xin mien", "co duoc", "khong duoc")) and not _has(f, _DRAFT_WORDS):
         return AgentDecision(  # giải trình công bằng: vì sao một tiết được bố trí cho người này (chỉ đọc)

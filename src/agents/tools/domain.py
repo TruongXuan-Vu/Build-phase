@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from src.agents.tools.context import ToolContext
@@ -53,7 +53,8 @@ class CaseArgs(_Args):
 
 
 class PolicyArgs(_Args):
-    question: str = Field(min_length=1, max_length=500)
+    # LLM hay đặt tên tham số là "query"/"q": nhận cả hai, vẫn lưu ở `question`
+    question: str = Field(min_length=1, max_length=500, validation_alias=AliasChoices("question", "query", "q"))
 
 
 class BalanceArgs(_Args):
@@ -83,6 +84,15 @@ class DomainTool:
     fn: Callable[[ToolContext, Any], ToolResult]
     read_only: bool = True  # mọi tool đều True; test khóa điều này
     needs_ctx: bool = True  # cần biết ai đang hỏi (mọi tool domain); tool giả trong test có thể không cần
+
+    def signature(self) -> str:
+        """Tham số cho prompt của LLM: `tên: kiểu (bắt buộc|tùy chọn) mô tả`, để model không đoán tên tham số."""
+        parts = []
+        for name, f in self.args.model_fields.items():
+            kind = (getattr(f.annotation, "__name__", None) or str(f.annotation)).replace("typing.", "").replace("datetime.", "")
+            need = "bắt buộc" if f.is_required() else "tùy chọn"
+            parts.append(f"{name}: {kind} ({need}{', ' + f.description if f.description else ''})")
+        return ", ".join(parts) or "không có tham số"
 
     def run(self, ctx: ToolContext | None, raw_args: dict) -> ToolResult:
         if ctx is None and self.needs_ctx:
@@ -201,7 +211,7 @@ def suggest_substitutes(ctx: ToolContext, args: SuggestArgs) -> ToolResult:
             try:
                 coordinator_authority(case_svc._facts(s, case, ctx.cfg), actor, ctx.cfg)
             except Forbidden as exc:
-                refused.append(str(exc).rstrip("."))
+                refused.append((case, open_rows, str(exc).rstrip(".")))
                 continue
             todo.append((case, open_rows))
         for case, open_rows in todo[:MAX_CASES]:
@@ -220,16 +230,34 @@ def suggest_substitutes(ctx: ToolContext, args: SuggestArgs) -> ToolResult:
             who = requester.name if requester else "một giáo viên"
             blocks.append(f"Ca của {who} ({fmt_range(case.date_from, case.date_to)}):\n- " + "\n- ".join(lines))
             refs.append(f"case:{case.id}")
+        others = _others_text(s, refused)
+        refused_refs = [f"case:{c.id}" for c, _, _ in refused[:MAX_CASES]]  # đọc id khi phiên DB còn mở
     if not blocks:
-        text = "Không có tiết nào đang chờ bố trí trong các ca bạn điều phối."
-        if refused:  # cùng một lý do cho nhiều ca: nói một lần kèm số ca, không lặp lại từng ca
-            counts = {r: refused.count(r) for r in dict.fromkeys(refused)}
-            text += " " + "; ".join(f"{n} ca có tiết chưa có người dạy: {r}" for r, n in list(counts.items())[:3]) + "."
-        return ToolResult(text, ok=not refused)
-    text = (
-        "Gợi ý người dạy thay (hệ thống chỉ gợi ý, bạn chốt bằng nút trên thẻ của ca):\n" + "\n".join(blocks)
+        if not refused:
+            return ToolResult("Không có tiết nào đang chờ bố trí trong các ca bạn điều phối.")
+        return ToolResult(others, card_refs=refused_refs)
+    text = "Gợi ý người dạy thay (hệ thống chỉ gợi ý, bạn chốt bằng nút trên thẻ của ca):\n" + "\n".join(blocks)
+    return ToolResult(text + ("\n" + others if refused else ""), card_refs=refs)
+
+
+def _others_text(s, refused: list) -> str:
+    """Tiết chưa có người dạy trong các ca người hỏi XEM được nhưng KHÔNG điều phối: liệt kê ca, tiết và ai điều phối, rồi
+    nói người hỏi không cần bố trí (lý do nói một lần, không lặp theo từng ca)."""
+    if not refused:
+        return ""
+    n_periods = sum(len(rows) for _, rows, _ in refused)
+    lines = []
+    for case, rows, _ in refused[:MAX_CASES]:
+        requester = s.get(User, case.requester_id)
+        who = requester.name if requester else "một giáo viên"
+        dept = f"tổ trưởng tổ {requester.department}" if requester and requester.department else "tổ trưởng cùng tổ"
+        where = ", ".join(f"tiết {p.period} lớp {p.class_id}" if p.period else "cả ca" for p in rows)
+        lines.append(f"Ca của {who} ({fmt_range(case.date_from, case.date_to)}): {where}; do {dept} điều phối")
+    more = f" (và {len(refused) - MAX_CASES} ca khác)" if len(refused) > MAX_CASES else ""
+    return (
+        f"Có {n_periods} tiết chưa có người dạy trong {len(refused)} ca bạn xem được{more}, nhưng không cần bạn bố trí "
+        f"({refused[0][2]}):\n- " + "\n- ".join(lines)
     )
-    return ToolResult(text, card_refs=refs)
 
 
 def lookup_policy(ctx: ToolContext, args: PolicyArgs) -> ToolResult:
