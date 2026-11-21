@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable
 
 from src.agents.guardrails import guardrails
 from src.agents.state import AgentState
+from src.core import clock
 from src.models.schemas import FinalAnswer
 from src.services.llm import get_llm, get_structured_llm
 
@@ -22,6 +23,7 @@ GenerateFn = Callable[..., Awaitable[FinalAnswer]]
 
 _GENERATE_PROMPT = """<role>Bạn viết câu trả lời cuối cho user.</role>
 <context>
+Hôm nay: {today} ("mai" là ngày kế tiếp)
 Query: {query}
 Tool trace:
 {tool_trace}
@@ -29,7 +31,8 @@ Tool trace:
 </context>
 <instructions>
 Câu đầu tiên trả lời THẲNG câu hỏi (có hay không, bao nhiêu, ai). Sau đó TỔNG HỢP dữ kiện thành câu văn hoặc danh sách
-gạch đầu dòng ngắn (mỗi ca hay mỗi tiết một dòng): không chép nguyên khối kết quả tool, không để hai câu mâu thuẫn nhau.
+gạch đầu dòng ngắn (mỗi ca hay mỗi tiết một dòng, giữ ngày, số tiết và lớp; không gộp thành "lớp 6A (2 tiết)"): không
+chép nguyên khối kết quả tool, không để hai câu mâu thuẫn nhau. Câu hỏi về MỘT ngày thì chỉ trả lời ngày đó.
 Có việc người hỏi cần làm thì kết bằng một câu nói việc đó (vd bấm nút trên thẻ của ca).
 Chỉ dùng dữ kiện trong tool trace. Thiếu thì nói thiếu. Không tự thêm câu về quyền hay vai trò của người hỏi nếu tool
 trace không nói. Câu chào hay câu không cần dữ liệu thì chào lại ngắn và nói trợ lý giúp được gì, không nhắc quy định.
@@ -58,6 +61,7 @@ async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     )
     # Không đưa mô tả vai trò vào đây: tool đã trả lời theo vai trò; đưa vào thì LLM tự thêm câu về quyền (có khi sai)
     prompt = _GENERATE_PROMPT.format(
+        today=clock.today().strftime("%d/%m/%Y"),
         query=state.get("query", ""),
         tool_trace=trace or "(không có tool nào được gọi)",
         partial_note=partial_note,

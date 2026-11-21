@@ -247,6 +247,12 @@ def decide(query: str) -> AgentDecision:
         )
     mine = bool(_ME.search(f))  # "tôi" nhưng không phải "tối đa"
     if _has(f, _MY_PERIODS) and mine and not _has(f, ("co duoc", "tu choi", "xin mien")):
+        days = parse_dates(query)
+        day = days[0] if days else (clock.today() + timedelta(days=1) if _TOMORROW.search(f) else None)
+        if day is not None:  # hỏi MỘT ngày ("mai tôi có dạy thay không"): trả lời đúng ngày đó, không liệt kê mọi tiết
+            return AgentDecision(
+                thought="việc trong ngày", action="tool", tool_name="my_work_overview", tool_args={"day": day.isoformat()}
+            )
         return AgentDecision(
             thought="tiết dạy thay", action="tool", tool_name="list_my_substitute_periods", tool_args={}
         )
