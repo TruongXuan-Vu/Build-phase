@@ -37,6 +37,7 @@ cp .env.example .env      # để trống OPENAI_API_KEY = chạy offline; KHÔN
 alembic upgrade head      # tạo/cập nhật bảng
 python scripts/seed_dev_users.py          # tài khoản mẫu (mật khẩu xem trong file)
 python scripts/seed_demo_cases.py         # (tùy chọn) vài ca mẫu ở nhiều trạng thái để test theo vai trò
+python scripts/seed_real_demo.py          # (tùy chọn, cần TKB thật đã nạp bằng seed_timetable.py) ca demo trên TKB thật
 python scripts/build_policy_index.py      # dựng index RAG quy chế (tải model ~120 MB lần đầu); bỏ qua thì tìm từ khóa
 make run
 ```
