@@ -25,6 +25,8 @@ def test_registry_has_only_domain_read_and_draft_tools():
         "my_substitute_summary",
         "explain_assignment",
         "get_handover_note",
+        "cases_to_approve",
+        "my_work_overview",
     }
     assert all(t.read_only for t in TOOL_REGISTRY.values())
     assert RISKY_TOOL_NAMES == frozenset()

@@ -19,8 +19,8 @@ from src.services.timetable_import import fold
 
 HELP = (
     'Tôi giúp được: soạn đơn xin nghỉ (ví dụ "xin nghỉ ốm từ 23/11 đến 24/11 vì sốt"), xem đơn của bạn, xem các tiết '
-    "bạn được bố trí dạy thay, xem số tiết dạy thay của bạn so với tổ, giải thích vì sao bạn được bố trí một tiết, xem gợi ý "
-    "người dạy thay (người điều phối), và tra quy chế nghỉ của trường."
+    "bạn được bố trí dạy thay, xem số tiết dạy thay của bạn so với tổ, giải thích vì sao bạn được bố trí một tiết, xem việc hôm nay theo vai trò, "
+    "xem đơn chờ bạn duyệt, xem tiết chưa có người dạy và gợi ý người dạy thay (người điều phối), và tra quy chế nghỉ."
 )
 WRITE_REFUSAL = (
     "Trợ lý không tự duyệt, bố trí, gửi hay hủy. Mở luồng của ca ở thanh bên và bấm nút trên thẻ để thực hiện; nút "
@@ -47,6 +47,13 @@ _SUMMARY_WORDS = ("day thay bao nhieu", "day thay may", "bao nhieu tiet day thay
 _TITLES = ("dong nghiep", "co", "thay", "anh", "chi", "ban", "gv", "ong", "ba")
 _NAME_STOP = frozenset("da dang duoc bi co bao may day thay nhieu khong la sao vi tai ngay tiet so phai thi hay cho ve "
                        "o trong tu den roi nay kia".split())  # fmt: skip
+# Theo vai trò: đơn chờ chính mình duyệt; tiết chưa có người dạy; việc trong ngày (tool tự xét vai trò người hỏi)
+_APPROVE_WORDS = ("can toi duyet", "cho toi duyet", "toi can duyet", "toi phai duyet", "can duyet", "cho duyet",
+                  "phai duyet", "de duyet")  # fmt: skip
+_UNASSIGNED_WORDS = ("chua co nguoi", "chua bo tri", "chua ai day", "chua co ai", "tiet trong", "thieu nguoi day",
+                     "chua phan cong")  # fmt: skip
+_OVERVIEW_WORDS = ("hom nay", "viec cua toi", "viec hom nay", "can lam gi", "co viec gi", "co don nao", "don nao moi",
+                   "lich hom nay", "co gi moi")  # fmt: skip
 _HANDOVER_WORDS = ("day gi", "day bai nao", "bai gi", "ban giao", "giao an", "day nhung gi", "day noi dung gi")
 _PERIOD_NO = re.compile(r"\btiet\s*(\d{1,2})\b")
 _CLASS_NAME = re.compile(r"\blop\s*(\d{1,2}(?:[a-z]\d?|\s*/\s*\d+)?)\b")
@@ -194,6 +201,8 @@ def decide(query: str) -> AgentDecision:
         if days:
             args |= {"date_from": days[0].isoformat(), "date_to": days[-1].isoformat()}
         return AgentDecision(thought="số dư phép", action="tool", tool_name="check_leave_balance", tool_args=args)
+    if _has(f, _APPROVE_WORDS) and not _has(f, ("da duyet", "duoc duyet", "ai duyet")):
+        return AgentDecision(thought="đơn chờ duyệt", action="tool", tool_name="cases_to_approve", tool_args={})
     if _has(f, _WHY) and _has(f, _ASSIGNED_WORDS) and not _has(f, ("tu choi", "xin mien", "co duoc", "khong duoc")) and not _has(f, _DRAFT_WORDS):
         return AgentDecision(  # giải trình công bằng: vì sao một tiết được bố trí cho người này (chỉ đọc)
             thought="giải trình phân công", action="tool", tool_name="explain_assignment", tool_args=_explain_args(query)
@@ -215,6 +224,15 @@ def decide(query: str) -> AgentDecision:
         elif _TOMORROW.search(f):
             args["day"] = (clock.today() + timedelta(days=1)).isoformat()
         return AgentDecision(thought="ghi chú bàn giao", action="tool", tool_name="get_handover_note", tool_args=args)
+    if _has(f, _UNASSIGNED_WORDS) and not _has(f, _DRAFT_WORDS):  # tiết chưa có người dạy: gợi ý cho người điều phối
+        return AgentDecision(thought="tiết chưa có người", action="tool", tool_name="suggest_substitutes", tool_args={})
+    if _has(f, _OVERVIEW_WORDS) and not _has(f, _DRAFT_WORDS) and not _CASE_ID.search(query):
+        days = parse_dates(query)
+        day = days[0] if days else (clock.today() + timedelta(days=1) if _TOMORROW.search(f) else None)
+        return AgentDecision(
+            thought="việc trong ngày", action="tool", tool_name="my_work_overview",
+            tool_args={"day": day.isoformat()} if day else {},
+        )  # fmt: skip
     if _has(f, _SUGGEST_WORDS):  # tổ trưởng hỏi gợi ý người thay (chỉ đọc; chốt bằng nút trên thẻ)
         args = {"case_id": m.group(1)} if (m := _CASE_ID.search(query)) else {}
         return AgentDecision(thought="gợi ý người thay", action="tool", tool_name="suggest_substitutes", tool_args=args)

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from src.agents.graph import agent
 from src.agents.tools.context import ToolContext
+from src.agents.tools.overview import describe_asker
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user
 from src.core.errors import NotFound
@@ -45,6 +46,11 @@ def _config(session_id: str, ctx: ToolContext | None = None) -> dict:
 def _tool_ctx(user: CurrentUser, session: Session, config: ApprovalConfig) -> ToolContext:
     bind = session.get_bind()  # cùng engine với phiên của request (test override get_session vẫn đúng)
     return ToolContext(user=user, cfg=config, pack=get_pack(), session_factory=lambda: Session(bind=bind))
+
+
+def _payload(message: str, ctx: ToolContext) -> dict:
+    """Đầu vào một lượt: câu hỏi và mô tả VAI TRÒ người hỏi (duyệt đơn? điều phối?) để LLM chọn đúng tool theo vai trò."""
+    return {"query": message, "asker": describe_asker(ctx)}
 
 
 def _require_own_thread(session_id: str, user: CurrentUser) -> None:
@@ -89,7 +95,7 @@ async def chat(
     session_id = _session_for(request, user)
     try:
         result = await agent.ainvoke(
-            {"query": request.message}, config=_config(session_id, _tool_ctx(user, session, config))
+            _payload(request.message, ctx := _tool_ctx(user, session, config)), config=_config(session_id, ctx)
         )
         return _to_chat_response(result, session_id)
     except Exception as exc:
@@ -123,8 +129,8 @@ async def chat_stream_endpoint(
 
     events = chat_stream.stream_events(
         agent,
-        {"query": request.message},
-        _config(session_id, _tool_ctx(user, session, config)),
+        _payload(request.message, ctx := _tool_ctx(user, session, config)),
+        _config(session_id, ctx),
         session_id,
         build_cards,
     )

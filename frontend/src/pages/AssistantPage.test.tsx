@@ -28,14 +28,20 @@ afterEach(() => {
 })
 
 describe('applyEvent (mục 7)', () => {
-  it('status gom thành các bước, done ghi câu trả lời và trích dẫn, error bật cờ LLM lỗi', () => {
+  it('chỉ status có step thành bước, token stream bản nháp, done thay bằng câu đã kiểm, error bật cờ LLM lỗi', () => {
     let conv: Conversation = { ...EMPTY, busy: true, messages: [{ id: 'a', from: 'ai', text: '', at: '' }] }
     conv = applyEvent(conv, 'a', { event: 'meta', data: { session_id: 's1' } }).conv
-    conv = applyEvent(conv, 'a', { event: 'status', data: { text: 'Đang tra cứu' } }).conv
-    conv = applyEvent(conv, 'a', { event: 'status', data: { text: 'Đang soạn' } }).conv
+    conv = applyEvent(conv, 'a', { event: 'status', data: { text: 'Đang hiểu câu hỏi' } }).conv
+    const step = 'Xem đơn chờ bạn duyệt: Hiện không có đơn nào chờ bạn duyệt.'
+    conv = applyEvent(conv, 'a', { event: 'status', data: { text: step, step: true } }).conv
+    conv = applyEvent(conv, 'a', { event: 'status', data: { text: step, step: true } }).conv // trùng: không nhân đôi
+    conv = applyEvent(conv, 'a', { event: 'status', data: { text: 'Đang soạn câu trả lời' } }).conv
+    conv = applyEvent(conv, 'a', { event: 'token', data: { text: 'Hiện ' } }).conv
+    conv = applyEvent(conv, 'a', { event: 'token', data: { text: 'chưa có' } }).conv
+    expect(conv.messages[0]).toMatchObject({ text: 'Hiện chưa có', status: 'Đang soạn câu trả lời', steps: [step] })
     const done = applyEvent(conv, 'a', { event: 'done', data: { response: 'Xong', citations: [] } })
     expect(done.conv.sessionId).toBe('s1')
-    expect(done.conv.messages[0]).toMatchObject({ text: 'Xong', steps: ['Đang tra cứu', 'Đang soạn'], status: undefined })
+    expect(done.conv.messages[0]).toMatchObject({ text: 'Xong', steps: [step], status: undefined })
     expect(done.conv.busy).toBe(false)
     expect(applyEvent(conv, 'a', { event: 'error', data: { message: 'x' } }).llmDown).toBe(true)
   })

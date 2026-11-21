@@ -36,6 +36,7 @@ pip install -r requirements.txt
 cp .env.example .env      # để trống OPENAI_API_KEY = chạy offline; KHÔNG commit .env
 alembic upgrade head      # tạo/cập nhật bảng
 python scripts/seed_dev_users.py          # tài khoản mẫu (mật khẩu xem trong file)
+python scripts/seed_demo_cases.py         # (tùy chọn) vài ca mẫu ở nhiều trạng thái để test theo vai trò
 python scripts/build_policy_index.py      # dựng index RAG quy chế (tải model ~120 MB lần đầu); bỏ qua thì tìm từ khóa
 make run
 ```

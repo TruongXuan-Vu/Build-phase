@@ -32,6 +32,7 @@ class AgentState(TypedDict, total=False):
 
     # Input
     query: str
+    asker: str  # vai trò người hỏi (src/agents/tools/overview.py describe_asker) cho prompt LLM; không phải danh tính
 
     # Vòng lặp ReAct
     iteration_count: int

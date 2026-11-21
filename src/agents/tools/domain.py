@@ -22,7 +22,7 @@ from src.agents.tools.context import ToolContext
 from src.core import clock
 from src.core.errors import NotFound
 from src.core.labels import case_state_label, fmt_date, fmt_range, period_status_label
-from src.db.models import CasePeriod, SubstituteProposal
+from src.db.models import CasePeriod, SubstituteProposal, User
 from src.services import calendar, leave_balance, policy
 from src.services import cases as case_svc
 from src.services.calendar import leave_working_days as working_days
@@ -195,14 +195,15 @@ def suggest_substitutes(ctx: ToolContext, args: SuggestArgs) -> ToolResult:
         # Lọc quyền và tiết còn trống TRƯỚC, rồi mới cắt MAX_CASES: ca không điều phối được không chiếm chỗ của ca được
         todo = []
         for case in cases:
+            open_rows = [p for p, _ in case_svc.period_views(s, case) if p.status == pf.OPEN]
+            if not open_rows:
+                continue  # ca không còn tiết trống: không cần nói ai điều phối
             try:
                 coordinator_authority(case_svc._facts(s, case, ctx.cfg), actor, ctx.cfg)
             except Forbidden as exc:
-                refused.append(f"ca {case.id[:8]}: {exc}")
+                refused.append(str(exc).rstrip("."))
                 continue
-            open_rows = [p for p, _ in case_svc.period_views(s, case) if p.status == pf.OPEN]
-            if open_rows:
-                todo.append((case, open_rows))
+            todo.append((case, open_rows))
         for case, open_rows in todo[:MAX_CASES]:
             plan = suggestions.suggest_for_periods(s, case, open_rows, ctx.cfg, ctx.pack)
             lines = []
@@ -215,12 +216,15 @@ def suggest_substitutes(ctx: ToolContext, args: SuggestArgs) -> ToolResult:
                     lines.append(f"{where}: đề xuất {prop.teacher.name} ({prop.reason})")
                 else:
                     lines.append(f"{where}: {prop.reason}")
-            blocks.append(f"Ca {case.id[:8]}:\n- " + "\n- ".join(lines))
+            requester = s.get(User, case.requester_id)
+            who = requester.name if requester else "một giáo viên"
+            blocks.append(f"Ca của {who} ({fmt_range(case.date_from, case.date_to)}):\n- " + "\n- ".join(lines))
             refs.append(f"case:{case.id}")
     if not blocks:
         text = "Không có tiết nào đang chờ bố trí trong các ca bạn điều phối."
-        if refused:
-            text += " " + "; ".join(refused[:3]) + "."
+        if refused:  # cùng một lý do cho nhiều ca: nói một lần kèm số ca, không lặp lại từng ca
+            counts = {r: refused.count(r) for r in dict.fromkeys(refused)}
+            text += " " + "; ".join(f"{n} ca có tiết chưa có người dạy: {r}" for r, n in list(counts.items())[:3]) + "."
         return ToolResult(text, ok=not refused)
     text = (
         "Gợi ý người dạy thay (hệ thống chỉ gợi ý, bạn chốt bằng nút trên thẻ của ca):\n" + "\n".join(blocks)

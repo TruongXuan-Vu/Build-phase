@@ -27,8 +27,13 @@ _REASON_PROMPT = """<role>Bạn là bước suy luận của Trợ lý điều p
 Trợ lý CHỈ đọc và soạn nháp. Không có tool ghi: không tự duyệt, bố trí, gửi, hủy. Yêu cầu ghi thì trả lời rằng người dùng
 bấm nút trên thẻ. Không hỏi lại hay đoán danh tính người dùng: tool tự biết ai đang hỏi.
 Ngày truyền cho tool dạng YYYY-MM-DD; hôm nay là {today}.
+Trả lời THEO VAI TRÒ người hỏi. "Có đơn nào hôm nay", "việc của tôi hôm nay" -> my_work_overview (không dùng
+list_my_cases: tool đó chỉ có đơn do chính người hỏi tạo). "Đơn nào cần tôi duyệt" -> cases_to_approve (vai trò không duyệt
+thì tool nói ai duyệt). "Tiết nào chưa có người dạy" -> suggest_substitutes. Câu chào hay câu không cần dữ liệu thì trả lời
+ngay (action="final"), không gọi tool.
 </rules>
 <context>
+Người hỏi: {asker}
 Query của user: {query}
 Kết quả các tool đã chạy (mới nhất cuối):
 {tool_trace}
@@ -39,7 +44,8 @@ Tool khả dụng: {tool_names}
 Quyết định MỘT trong hai:
 1. action="tool" — cần thêm dữ kiện: chọn 1 tool + args.
 2. action="final" — đủ dữ kiện: đưa final_answer.
-Đặt enough_data=true khi đã có đủ để trả lời.
+Đặt enough_data=true khi đã có đủ để trả lời. Gọi một tool mà kết quả của nó tự trả lời được câu hỏi (các tool theo vai
+trò, tra đơn, tra tiết, tra quy chế) thì đặt enough_data=true ngay lúc gọi tool, để không phải suy luận thêm một vòng.
 KHÔNG bịa tên tool ngoài danh sách. KHÔNG bịa dữ kiện không có trong tool trace.
 </instructions>
 <output_format>Đúng schema AgentDecision.</output_format>
@@ -57,6 +63,7 @@ async def llm_reason(state: AgentState) -> AgentDecision:
     llm = get_structured_llm("classify", AgentDecision)
     trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
     prompt = _REASON_PROMPT.format(
+        asker=state.get("asker") or "(không rõ)",
         query=state.get("query", ""),
         tool_trace=trace or "(chưa có)",
         iteration=state.get("iteration_count", 0),

@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from src.agents.guardrails import guardrails
 from src.agents.state import AgentState
 from src.models.schemas import FinalAnswer
-from src.services.llm import get_structured_llm
+from src.services.llm import get_llm, get_structured_llm
 
 logger = logging.getLogger("ai20k.finalize")
 
@@ -28,7 +28,9 @@ Tool trace:
 {partial_note}
 </context>
 <instructions>
-Chỉ dùng dữ kiện trong tool trace. Thiếu thì nói thiếu. confidence theo mức chắc chắn thực tế.
+Chỉ dùng dữ kiện trong tool trace. Thiếu thì nói thiếu. Không tự thêm câu về quyền hay vai trò của người hỏi nếu tool
+trace không nói. Câu chào hay câu không cần dữ liệu thì chào lại ngắn và nói
+trợ lý giúp được gì, không nhắc quy định.
 Viết tiếng Việt ngắn gọn, không nêu tên tool hay mã trạng thái kỹ thuật. Nói về quy định thì ghi mã trích dẫn dạng [MÃ]
 đúng như trong tool trace, không tự đặt mã. Không bao giờ nói mình đã gửi, duyệt, tạo, bố trí hay hủy gì: trợ lý chỉ đọc
 và soạn nháp; thao tác thật do người dùng bấm nút trên thẻ.
@@ -36,7 +38,8 @@ Giữ NGUYÊN VĂN, không viết lại hay rút gọn: câu cảnh báo và lư
 tra, "chỉ gợi ý", dạy bù, trông lớp), câu nói về phạm vi quyền (ai được làm gì, vai trò này không làm gì), mã ca và
 ngày giờ. Có thể thêm câu nối ngắn quanh các câu đó.
 </instructions>
-<output_format>Đúng schema FinalAnswer (answer, confidence, used_tools).</output_format>"""
+<output_format>Chỉ viết câu trả lời cho người dùng, văn bản thường: không JSON, không tiêu đề markdown, không lời dẫn
+kiểu "Câu trả lời:".</output_format>"""
 
 
 async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
@@ -46,18 +49,30 @@ async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     decision = state.get("last_decision") or {}
     if not state.get("tool_trace") and decision.get("final_answer") == WRITE_REFUSAL:
         return FinalAnswer(answer=WRITE_REFUSAL, confidence=1.0, used_tools=[])  # câu từ chối cố định, không để LLM viết lại
-    llm = get_structured_llm("generate", FinalAnswer)
     trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
     partial_note = (
         "\nLƯU Ý: hết vòng lặp tối đa mà chưa đủ dữ kiện — trả lời phần có được và ghi rõ phần thiếu."
         if partial else ""
     )
+    # Không đưa mô tả vai trò vào đây: tool đã trả lời theo vai trò; đưa vào thì LLM tự thêm câu về quyền (có khi sai)
     prompt = _GENERATE_PROMPT.format(
         query=state.get("query", ""),
         tool_trace=trace or "(không có tool nào được gọi)",
         partial_note=partial_note,
     )
-    return await llm.ainvoke(prompt)
+    # Văn bản thường + astream: LangGraph (stream_mode "messages") chuyển từng đoạn thành sự kiện `token` của /chat/stream.
+    # Chữ phát dần chỉ là bản nháp; câu trả lời cuối vẫn qua guardrail và verifier rồi mới vào `done`.
+    used = [t["tool"] for t in state.get("tool_trace", [])]
+    text = ""
+    async for chunk in get_llm("generate").astream(prompt):
+        content = chunk.content
+        if isinstance(content, list):
+            content = "".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+        text += content if isinstance(content, str) else ""
+    if text.strip():
+        return FinalAnswer(answer=text.strip(), confidence=0.8 if used else 0.9, used_tools=used)
+    logger.warning("finalize — LLM không trả chữ khi stream, thử lại bằng đầu ra có cấu trúc")
+    return await get_structured_llm("generate", FinalAnswer).ainvoke(prompt)
 
 
 def _make_finalize(generate_fn: GenerateFn | None, partial: bool):

@@ -9,9 +9,9 @@ export interface ChatMessage {
   from: 'me' | 'ai' | 'sys'
   text: string
   at: string // ISO
-  /** Đang chạy: nhãn bước hiện tại ("Đang tra cứu thông tin"). */
+  /** Đang chạy: nhãn hiện tại ("Đang hiểu câu hỏi", hoặc bước vừa làm). */
   status?: string
-  /** Các bước đã qua (nhãn tiếng Việt từ sự kiện status, không có tên công cụ). */
+  /** Các việc đã làm (sự kiện status có `step: true`): việc + kết quả bằng tiếng Việt, không có tên công cụ. */
   steps?: string[]
   cards?: Card[]
   citations?: StreamCitation[]
@@ -47,9 +47,16 @@ export function applyEvent(conv: Conversation, aiId: string, evt: SseEvent): { c
     case 'meta':
       return { conv: { ...conv, sessionId: typeof d.session_id === 'string' ? d.session_id : conv.sessionId } }
     case 'status': {
+      // `step: true` = một việc đã làm, có kết quả ("Xem đơn chờ bạn duyệt: ..."): giữ vào danh sách bước.
+      // Không có `step` = nhãn tạm ("Đang hiểu câu hỏi"): chỉ hiện khi đang chạy, không thành bước.
       const text = String(d.text ?? '')
+      const isStep = d.step === true
       return {
-        conv: patch((m) => ({ ...m, status: text, steps: m.status && m.status !== text ? [...(m.steps ?? []), m.status] : m.steps })),
+        conv: patch((m) => ({
+          ...m,
+          status: text,
+          steps: isStep && m.steps?.at(-1) !== text ? [...(m.steps ?? []), text] : m.steps,
+        })),
       }
     }
     case 'token':
@@ -67,7 +74,7 @@ export function applyEvent(conv: Conversation, aiId: string, evt: SseEvent): { c
           (m) => ({
             ...m,
             status: undefined,
-            steps: m.status ? [...(m.steps ?? []), m.status] : m.steps,
+            // chữ đã stream (token) chỉ là bản nháp: thay bằng câu trả lời đã qua bước kiểm tra của server
             text: String(d.response ?? m.text),
             citations: Array.isArray(d.citations) ? (d.citations as StreamCitation[]) : [],
           }),

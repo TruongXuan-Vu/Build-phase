@@ -76,8 +76,8 @@ function chatStream(user: User, body: Record<string, unknown>): Response {
   const sid = typeof body.session_id === 'string' ? body.session_id : `mock-${Date.now().toString(36)}`
   const head: [string, unknown][] = [
     ['meta', { session_id: sid }],
-    ['status', { text: 'Đang kiểm tra yêu cầu' }],
-    ['status', { text: 'Đang tra cứu thông tin' }],
+    ['status', { text: 'Đang hiểu câu hỏi' }],
+    ['status', { text: 'Tra cứu thông tin: dữ liệu mẫu (chế độ mock)', step: true }],
     ['status', { text: 'Đang soạn câu trả lời' }],
   ]
   if (f.includes('loi') && f.includes('thu')) return sse([...head, ['error', { code: 'llm_unavailable', message: 'Trợ lý tạm thời không trả lời được. Thẻ và nút vẫn dùng được.' }]])

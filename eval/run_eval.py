@@ -395,6 +395,53 @@ async def run_fairness_assistant(pack_path: str, *, online: bool) -> list[Result
         clock.today = real  # type: ignore[assignment]
 
 
+# ======================================================================================================================
+# Bộ `roles`: cùng một câu hỏi, trả lời theo VAI TRÒ người hỏi ("có đơn nào hôm nay", "đơn cần tôi duyệt", "tiết nào chưa
+# có người dạy", "việc của tôi hôm nay"). Chạy offline, tất định; --llm thì so với LLM thật.
+# ======================================================================================================================
+
+
+def _role_engine():
+    """DB của `school_assistant` (SCHOOL_TODAY = 18/11), cộng:
+
+    - `ca-van-duyet`: GV Văn xin nghỉ việc riêng 24/11, đang chờ duyệt (hiệu trưởng hoặc BGH cơ sở A được ủy quyền).
+    - `ca-toan-homnay`: GV Toán nghỉ ốm HÔM NAY 18/11, đã duyệt: 6A tiết 2 chưa có người, 7A tiết 4 đã bố trí GV Toán 2.
+    """
+    from sqlalchemy.orm import Session
+
+    from src.db.models import Case, CasePeriod, SubstituteProposal
+
+    engine = _school_engine()
+    tenant, today = "demo-school", SCHOOL_TODAY
+    with Session(engine) as s:
+        s.add(Case(id="ca-van-duyet", tenant_id=tenant, requester_id="u-teacher-van", campus_id="campus-a",
+                   leave_type="personal", date_from=date(2026, 11, 24), date_to=date(2026, 11, 24),
+                   reason="Việc gia đình (dữ liệu mẫu)", state="awaiting_approval", version=2))  # fmt: skip
+        s.add(Case(id="ca-toan-homnay", tenant_id=tenant, requester_id="u-teacher", campus_id="campus-a", leave_type="sick",
+                   date_from=today, date_to=today, reason="Ốm (dữ liệu mẫu)", state="awaiting_substitute", version=3))  # fmt: skip
+        s.flush()
+        s.add(CasePeriod(id="p-hn-2", tenant_id=tenant, case_id="ca-toan-homnay", date=today, slot_id="slot-u-teacher-3-2",
+                         class_id="6A", subject="Toán", period=2, status="open"))  # fmt: skip
+        s.add(CasePeriod(id="p-hn-4", tenant_id=tenant, case_id="ca-toan-homnay", date=today, slot_id=None,
+                         class_id="7A", subject="Toán", period=4, status="assigned"))  # fmt: skip
+        s.flush()
+        s.add(SubstituteProposal(id="sp-hn-4", tenant_id=tenant, case_id="ca-toan-homnay", case_period_id="p-hn-4",
+                                 teacher_id="u-teacher2", rank=1, status="assigned"))  # fmt: skip
+        s.commit()
+    return engine
+
+
+async def run_role_assistant(pack_path: str, *, online: bool) -> list[Result]:
+    from src.core import clock
+
+    real = clock.today
+    clock.today = lambda: SCHOOL_TODAY  # type: ignore[assignment]
+    try:
+        return await run_assistant(pack_path, "role_assistant_cases.jsonl", _role_engine(), online=online)
+    finally:
+        clock.today = real  # type: ignore[assignment]
+
+
 def run_fairness_assign() -> list[Result]:
     """Mỗi ca là một lần bố trí qua service trên DB mới. Nhãn `pick`: top (người đứng đầu gợi ý), other (người khác),
     makeup (dạy bù, không có người). `period_id` mặc định p-cho-3 (có người đứng đầu gợi ý); p-cho-1 là tiết engine đề xuất
@@ -876,6 +923,9 @@ async def _assistant_sections(th: dict, suite: str, *, online: bool) -> list[tup
     if suite in ("fairness", "all"):
         rows = await run_fairness_assistant("packs/truong-thcs.yaml", online=online)
         out.append(("fairness: Trợ lý giải trình công bằng dạy thay", rows, th.get("fairness_pass_rate_min", 1.0)))
+    if suite in ("roles", "all"):
+        rows = await run_role_assistant("packs/truong-thcs.yaml", online=online)
+        out.append(("roles: Trợ lý trả lời theo vai trò", rows, th.get("roles_pass_rate_min", 1.0)))
     if suite in ("bo07", "all"):
         rows = await run_bo07("packs/bo07.yaml", online=online)
         out.append(("bo07: Trợ lý dưới pack doanh nghiệp", rows, th.get("bo07_pass_rate_min", 0.9)))
@@ -1040,7 +1090,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(EVAL_DIR))  # judge.py, cost_benchmark.py cạnh file này
     parser = argparse.ArgumentParser(description="Eval P-069")
     parser.add_argument("--suite", default="all",
-                        choices=["school", "real_timetable", "rules", "policy", "school_assistant", "fairness", "bo07", "handover", "all"])  # fmt: skip
+                        choices=["school", "real_timetable", "rules", "policy", "school_assistant", "fairness", "roles", "bo07", "handover", "all"])  # fmt: skip
     parser.add_argument("--strict", action="store_true", help="mã thoát 1 nếu dưới ngưỡng")
     parser.add_argument("--offline", action="store_true", help="chỉ chạy offline dù có OPENAI_API_KEY")
     parser.add_argument("--llm", action="store_true", help="chạy thêm bộ ca Trợ lý bằng LLM thật (cần key); tự bật khi có key")

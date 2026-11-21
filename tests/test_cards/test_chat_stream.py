@@ -65,7 +65,7 @@ class FakeAgent:
         self.chunks, self.delay = chunks, delay
 
     async def astream(self, payload, config=None, stream_mode=None):
-        assert stream_mode == "updates"
+        assert stream_mode == ["updates", "messages"]
         for chunk in self.chunks:
             await asyncio.sleep(self.delay)
             if isinstance(chunk, Exception):
@@ -108,8 +108,11 @@ async def test_happy_path_event_order_and_headers(client, auth, use_agent):
     assert len(session_id) == 32 and events[-1][1]["session_id"] == session_id
     assert "Đã trả lời xong" in events[-1][1]["response"] or "FAKE ANSWER" in events[-1][1]["response"]
     statuses = [d["text"] for e, d in events if e == "status"]
-    assert statuses[0] == "Đang kiểm tra yêu cầu" and "Đang tra cứu thông tin" in statuses
-    assert statuses[-1] == "Đang soạn câu trả lời"
+    assert statuses[0] == "Đang hiểu câu hỏi" and statuses[-1] == "Đang soạn câu trả lời"
+    # mỗi lần tra cứu là MỘT bước có việc + kết quả; nhãn tạm (hiểu câu hỏi, soạn trả lời) không phải bước
+    steps = [d["text"] for e, d in events if e == "status" and d.get("step")]
+    assert len(steps) == 1 and steps[0].startswith("Tra quy chế của trường: ")
+    assert "Đang kiểm tra yêu cầu" not in statuses and statuses.count("Đang hiểu câu hỏi") == 1
     assert len(statuses) == len(set(statuses)) or statuses == [s for i, s in enumerate(statuses) if i == 0 or s != statuses[i - 1]]
 
 
@@ -173,7 +176,7 @@ async def test_error_midway_becomes_one_generic_error_event_and_no_done(client, 
 
 async def test_a_graph_that_fails_before_any_step_still_yields_error_not_a_dropped_connection(client, auth, use_agent):
     use_agent(FakeAgent([ValueError("hỏng ngay từ đầu")]))
-    assert names(parse((await post(client, auth)).text)) == ["meta", "error"]
+    assert names(parse((await post(client, auth)).text)) == ["meta", "status", "error"]  # "Đang hiểu câu hỏi" phát ngay
 
 
 async def test_card_events_are_built_from_the_database_for_the_caller(client, auth, use_agent, flow, grant, timetable):
@@ -183,13 +186,13 @@ async def test_card_events_are_built_from_the_database_for_the_caller(client, au
     refs = [f"case:{case['id']}", "case:khong-ton-tai", f"case:{case['id']}", "delegation:khong-co", 123]
     use_agent(FakeAgent([{"finalize": {"response": "Có một đơn đang chờ bạn", "card_refs": refs}}]))
     events = parse((await post(client, auth, who="u-principal")).text)
-    assert names(events) == ["meta", "status", "card", "done"]
-    card = events[2][1]["card"]
+    assert names(events) == ["meta", "status", "status", "card", "done"]
+    card = events[3][1]["card"]
     assert card["type"] == "pending_approval" and card["case_id"] == case["id"]
     assert [a["id"] for a in card["actions"] if a["disabled_reason"] is None] == ["approve", "request_changes", "reject"]
     # cùng ref nhưng người xem không có quyền: không có thẻ, không lộ
     outsider = parse((await post(client, auth, who="u-teacher-van")).text)
-    assert names(outsider) == ["meta", "status", "done"]
+    assert names(outsider) == ["meta", "status", "status", "done"]
     other_tenant = parse((await post(client, auth, who="u-principal-t2")).text)
     assert "card" not in names(other_tenant)
 
@@ -229,3 +232,33 @@ async def test_the_json_chat_endpoint_is_unchanged(client, auth, use_agent):
     use_agent(make_test_graph(ScriptedReasoner([final("ok")])))
     r = await client.post("/api/v1/chat", json={"message": "Chào"}, headers=auth("u-teacher"))
     assert r.status_code == 200 and {"response", "analysis", "session_id"} <= set(r.json())
+
+
+async def test_tokens_stream_only_from_the_answer_node_and_done_carries_the_verified_text():
+    """Chữ phát dần chỉ lấy từ node finalize (không lấy JSON của bước suy luận); `done.response` là bản đã kiểm."""
+    from langchain_core.messages import AIMessageChunk
+
+    chunks = [
+        ("messages", (AIMessageChunk(content='{"action":'), {"langgraph_node": "reason"})),
+        ("updates", {"reason": {"last_decision": {}}}),
+        ("messages", (AIMessageChunk(content="", tool_call_chunks=[{"name": "x", "args": "{}", "index": 0}]), {"langgraph_node": "finalize"})),
+        ("messages", (AIMessageChunk(content="Hiện "), {"langgraph_node": "finalize"})),
+        ("messages", (AIMessageChunk(content="chưa có đơn."), {"langgraph_node": "finalize"})),
+        ("updates", {"finalize": {"response": "Hiện chưa có đơn."}}),
+        ("updates", {"verify": {"response": "Hiện chưa có đơn (đã kiểm)."}}),
+    ]  # fmt: skip
+    events = [e async for e in chat_stream.stream_events(FakeAgent(chunks), {}, {}, "s1", lambda refs, draft: [])]
+    assert [d["text"] for e, d in events if e == "token"] == ["Hiện ", "chưa có đơn."]
+    assert events[-1] == ("done", {"session_id": "s1", "response": "Hiện chưa có đơn (đã kiểm).", "citations": []})
+
+
+def test_step_text_says_what_was_looked_up_and_the_result_without_tool_names():
+    st = chat_stream.step_text
+    assert st({"tool": "cases_to_approve", "output": "Hiện không có đơn nào chờ bạn duyệt."}) == (
+        "Xem đơn chờ bạn duyệt: Hiện không có đơn nào chờ bạn duyệt."
+    )
+    many = {"tool": "list_my_cases", "output": "Đơn nghỉ của bạn, mới nhất trước:\n- a\n- b"}
+    assert st(many) == "Xem đơn nghỉ của bạn: Đơn nghỉ của bạn, mới nhất trước (2 mục)"
+    assert st({"tool": "lookup_policy", "output": "..."}, citations=2) == "Tra quy chế của trường: tìm thấy 2 đoạn liên quan"
+    assert st({"tool": "echo", "output": "TOOL_ERROR: boom"}) == "Tra cứu thông tin: chưa tra được"
+    assert "echo" not in st({"tool": "echo", "output": "x"}) and "boom" not in st({"tool": "x", "output": "TOOL_ERROR: boom"})

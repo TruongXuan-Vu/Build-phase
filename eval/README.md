@@ -4,7 +4,7 @@ Chạy lại bằng một lệnh, không cần API key, không gửi gì ra ngo�
 
 ```bash
 python eval/run_eval.py                        # mọi bộ, ghi eval/results/report.md
-python eval/run_eval.py --suite rules          # một bộ: school | real_timetable | rules | policy | school_assistant | fairness | bo07 | handover
+python eval/run_eval.py --suite rules          # một bộ: school | real_timetable | rules | policy | school_assistant | fairness | roles | bo07 | handover
 python eval/run_eval.py --strict               # mã thoát 1 nếu bộ nào dưới ngưỡng (CI)
 ```
 

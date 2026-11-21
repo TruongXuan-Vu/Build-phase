@@ -149,3 +149,12 @@ def test_handover_suite_splits_synthetic_lesson_plans_by_period():
     assert failed == []
     assert len(rows) >= 12
     assert {"rule_split", "ambiguous", "unassigned", "injection", "llm_validation"} <= set(_by_cat(rows))
+
+
+async def test_role_suite_answers_by_role_offline(monkeypatch):
+    """Cùng câu hỏi, trả lời theo vai trò: tổ trưởng không duyệt nhưng thấy tiết cần bố trí; BGH chưa ủy quyền không duyệt."""
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    rows = await run_eval.run_role_assistant("packs/truong-thcs.yaml", online=False)
+    assert len(rows) == 18
+    assert [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed] == []
+    assert _by_cat(rows) == {"today": (5, 5), "approve": (6, 6), "unassigned": (3, 3), "my_day": (3, 3), "greeting": (1, 1)}

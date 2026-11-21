@@ -1,7 +1,12 @@
 """Sự kiện SSE cho POST /chat/stream (docs/card-schema.md mục 7).
 
-`stream_events` chạy agent bằng `astream` và đổi các bước của graph thành sự kiện tiếng Việt: `meta`, `status`, `card`,
-rồi đúng một trong `done` | `interrupt` | `error`. KHÔNG BAO GIỜ lộ tên công cụ hay chi tiết lỗi ra ngoài. Thẻ (`card`) do
+`stream_events` chạy agent bằng `astream` và đổi các bước của graph thành sự kiện tiếng Việt: `meta`, `status`, `token`,
+`card`, rồi đúng một trong `done` | `interrupt` | `error`.
+
+- `status` có hai loại: nhãn tạm ("Đang hiểu câu hỏi", "Đang soạn câu trả lời") và BƯỚC đã làm (`step: true`), mỗi lần
+  tra cứu một bước, nói rõ đã xem gì và ra sao ("Xem đơn chờ bạn duyệt: Hiện không có đơn nào chờ bạn duyệt.").
+- `token`: chữ của câu trả lời do LLM phát dần ở node finalize. Đây là BẢN NHÁP: `done.response` là bản đã qua verifier
+  C-11 và client thay toàn bộ chữ bằng nó (verifier có thể bỏ câu hay thêm ghi chú). Chế độ offline không phát token. KHÔNG BAO GIỜ lộ tên công cụ hay chi tiết lỗi ra ngoài. Thẻ (`card`) do
 server dựng từ DB cho đúng người xem (agent chỉ nêu id luồng qua `card_refs`), không do LLM viết, nên tắt LLM thì nút vẫn dùng được.
 `with_keepalive` chèn dòng chú thích mỗi KEEPALIVE_SECONDS khi lặng, để proxy không cắt kết nối.
 """
@@ -26,15 +31,32 @@ MAX_CARD_REFS = 5
 ERROR_MESSAGE = "Trợ lý tạm thời không trả lời được. Thẻ và nút vẫn dùng được."
 RESUME_PATH = "/api/v1/chat/resume"
 
-# Tên node của graph -> nhãn tiếng Việt cho người dùng (không bao giờ hiện tên node hay tên tool)
-STATUS_LABELS: dict[str, str] = {
-    "guardrail_check": "Đang kiểm tra yêu cầu",
-    "reason": "Đang suy nghĩ",
-    "act": "Đang tra cứu thông tin",
-    "assess": "Đang kiểm tra lại kết quả",
-    "finalize": "Đang soạn câu trả lời",
-    "finalize_with_partial": "Đang soạn câu trả lời",
+# Nhãn TẠM tiếng Việt (không bao giờ hiện tên node hay tên tool), phát TRƯỚC việc tương ứng: sự kiện `updates` chỉ đến
+# khi một node chạy xong, nên nhãn của việc kế tiếp suy ra từ quyết định vừa có. Node kiểm tra (guardrail, assess,
+# verify) không có nhãn riêng. Node act phát BƯỚC (step_text).
+THINKING = "Đang hiểu câu hỏi"
+REVIEWING = "Đang xem kết quả vừa tra"
+ANSWERING = "Đang soạn câu trả lời"
+STATUS_LABELS: dict[str, str] = {"finalize": ANSWERING, "finalize_with_partial": ANSWERING}
+ANSWER_NODES = frozenset({"finalize", "finalize_with_partial"})
+# Tool -> việc đã làm, nói bằng lời người dùng (tool lạ dùng nhãn chung, không lộ tên)
+STEP_LABELS: dict[str, str] = {
+    "list_my_cases": "Xem đơn nghỉ của bạn",
+    "get_case_status": "Xem trạng thái đơn",
+    "list_my_substitute_periods": "Xem các tiết bạn được bố trí dạy thay",
+    "get_handover_note": "Xem ghi chú bàn giao bài dạy",
+    "suggest_substitutes": "Xem tiết chưa có người dạy và gợi ý người thay",
+    "lookup_policy": "Tra quy chế của trường",
+    "check_leave_balance": "Xem số ngày phép còn lại",
+    "count_working_days": "Đếm số ngày làm việc",
+    "draft_leave_request": "Soạn nháp đơn nghỉ",
+    "my_substitute_summary": "Đếm số tiết dạy thay của bạn",
+    "explain_assignment": "Xem lý do bố trí tiết dạy thay",
+    "cases_to_approve": "Xem đơn chờ bạn duyệt",
+    "my_work_overview": "Xem việc trong ngày theo vai trò của bạn",
 }
+DEFAULT_STEP_LABEL = "Tra cứu thông tin"
+MAX_STEP_DETAIL = 110
 # Hành động rủi ro chờ người xác nhận -> nhãn tiếng Việt (tool lạ thì dùng nhãn chung, không lộ tên)
 ACTION_LABELS: dict[str, str] = {}  # Trợ lý hiện không có tool rủi ro (chỉ đọc + soạn nháp)
 DEFAULT_ACTION_LABEL = "Một hành động cần bạn xác nhận"
@@ -43,6 +65,38 @@ DEFAULT_QUESTION = "Bạn có đồng ý cho trợ lý thực hiện hành độ
 Event = tuple[str, dict[str, Any]]
 # (id luồng agent nêu, bản nháp đơn nếu có) -> thẻ dựng cho đúng người gọi
 BuildCards = Callable[[list[str], dict[str, Any] | None], list[Card]]
+
+
+def step_text(trace_item: dict[str, Any], citations: int = 0) -> str:
+    """Một bước đã làm: việc + kết quả ngắn, tiếng Việt, không có tên tool hay chi tiết lỗi."""
+    label = STEP_LABELS.get(str(trace_item.get("tool")), DEFAULT_STEP_LABEL)
+    output = str(trace_item.get("output") or "").strip()
+    if output.startswith("TOOL_ERROR") or not output:
+        return f"{label}: chưa tra được"
+    if trace_item.get("tool") == "lookup_policy":
+        return f"{label}: tìm thấy {citations} đoạn liên quan" if citations else f"{label}: chưa thấy đoạn nào khớp"
+    lines = [ln.strip() for ln in output.splitlines() if ln.strip()]
+    head = lines[0]
+    items = sum(1 for ln in lines[1:] if ln.startswith("- "))
+    if head.endswith(":"):
+        head = head[:-1].rstrip()
+        if items and not head.endswith(")"):  # dòng đầu đã có số đếm trong ngoặc thì không thêm "(n mục)"
+            head += f" ({items} mục)"
+    if len(head) > MAX_STEP_DETAIL:
+        head = head[: MAX_STEP_DETAIL - 1].rsplit(" ", 1)[0] + "…"
+    return f"{label}: {head}"
+
+
+def _token_text(message: Any) -> str:
+    """Chữ người đọc được của một đoạn LLM phát (bỏ đoạn gọi tool / JSON có cấu trúc, bỏ phần suy luận)."""
+    if getattr(message, "tool_call_chunks", None) or getattr(message, "tool_calls", None):
+        return ""
+    content = getattr(message, "content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):  # một số model trả danh sách khối; chỉ lấy khối chữ
+        return "".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return ""
 
 
 def encode(event: str, data: dict[str, Any]) -> str:
@@ -66,19 +120,42 @@ async def stream_events(
 ) -> AsyncIterator[Event]:
     """Sự kiện của một lượt chat. Lỗi giữa chừng thành sự kiện `error` (không ném ra ngoài)."""
     yield "meta", {"session_id": session_id}
-    last_status: str | None = None
+    yield "status", {"text": THINKING}  # ngay khi nhận câu hỏi, không chờ bước suy luận đầu chạy xong
+    last_status: str | None = THINKING
+    decision: dict[str, Any] = {}
     refs: list[str] = []
     response = ""
     interrupts: Any = None
     draft: dict[str, Any] | None = None
     citations: list[dict[str, Any]] = []
+    steps_seen = 0
     try:
-        async for chunk in agent.astream(payload, config=config, stream_mode="updates"):
-            for node, update in chunk.items():
+        async for chunk in agent.astream(payload, config=config, stream_mode=["updates", "messages"]):
+            mode, data = chunk if isinstance(chunk, tuple) else ("updates", chunk)
+            if mode == "messages":
+                message, meta = data if isinstance(data, tuple) else (data, {})
+                if isinstance(meta, dict) and meta.get("langgraph_node") in ANSWER_NODES and (text := _token_text(message)):
+                    yield "token", {"text": text}
+                continue
+            for node, update in data.items():
                 if node == "__interrupt__":
                     interrupts = update
                     continue
                 label = STATUS_LABELS.get(node)
+                if node == "reason" and isinstance(update, dict):
+                    decision = update.get("last_decision") or {}
+                    # đã quyết định trả lời: báo "đang soạn" trước khi finalize chạy; gọi tool thì chờ bước tra cứu
+                    label = ANSWERING if decision.get("action") == "final" else None
+                if node == "act" and isinstance(update, dict) and update.get("tool_trace"):
+                    trace = update["tool_trace"]
+                    for item in trace[steps_seen:]:
+                        if isinstance(item, dict):
+                            n_cites = len(update.get("citations") or []) - len(citations)
+                            text = step_text(item, max(n_cites, 0))
+                            last_status = text
+                            yield "status", {"text": text, "step": True}
+                    steps_seen = len(trace)
+                    label = ANSWERING if decision.get("enough_data") else REVIEWING
                 if label and label != last_status:
                     last_status = label
                     yield "status", {"text": label}

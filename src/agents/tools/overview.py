@@ -1,0 +1,251 @@
+"""Tool theo VAI TRÒ của Trợ lý (chỉ đọc): đơn chờ người hỏi duyệt, và việc trong ngày của người hỏi.
+
+Vì sao tồn tại: `list_my_cases` chỉ xét đơn do chính người hỏi tạo, nên tổ trưởng hỏi "có đơn nào hôm nay" hay "đơn nào
+cần tôi duyệt" nhận câu "bạn chưa có đơn" dù trong tổ có ca cần bố trí. Hai tool này đọc phạm vi xem như API
+(`case_svc.list_cases`) rồi trả lời theo đúng quyền của vai trò:
+
+- người duyệt (hiệu trưởng) và BGH được ủy quyền: đơn đang chờ CHÍNH họ duyệt (kiểm bằng luật duyệt của FSM);
+- vai trò không duyệt (tổ trưởng, giáo viên, điều phối viên): nói rõ ai duyệt, rồi chỉ sang việc của vai trò đó;
+- người điều phối (tổ trưởng cùng tổ; lãnh đạo dự phòng): ca trong phạm vi và số tiết chưa có người dạy.
+
+Mọi con số do code đếm; câu chữ tiếng Việt, ngày dd/mm/yyyy, không in mã trạng thái hay tên tool.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+from pydantic import Field
+from sqlalchemy import select
+
+from src.agents.tools.context import ToolContext
+from src.agents.tools.domain import MAX_CASES, DomainTool, NoArgs, ToolResult, _Args, _leave_names
+from src.core import clock, fsm
+from src.core import period_fsm as pf
+from src.core.errors import Forbidden
+from src.core.labels import case_state_label, fmt_date, fmt_range
+from src.db.models import CasePeriod, SubstituteProposal, User
+from src.services import cases as case_svc
+from src.services import delegations
+
+_HIDDEN_STATES = frozenset({fsm.DRAFT, fsm.CANCELLED})  # nháp chưa gửi và đơn đã hủy không phải "việc"
+
+
+def _approver_text(ctx: ToolContext) -> str:
+    cfg = ctx.cfg
+    who = cfg.role_label(cfg.approver_role)
+    if cfg.allow_delegation and cfg.delegate_role:
+        who += f" hoặc {cfg.role_label(cfg.delegate_role)} được ủy quyền"
+    return who
+
+
+def describe_asker(ctx: ToolContext | None) -> str:
+    """Một câu mô tả người hỏi cho prompt của LLM: vai trò, có duyệt đơn không, có điều phối người thay không."""
+    if ctx is None:
+        return "(không rõ người hỏi)"
+    cfg, user = ctx.cfg, ctx.user
+    parts = [cfg.role_label(user.role) + (f" (tổ {user.department})" if user.department else "")]
+    if user.role == cfg.approver_role:
+        parts.append("duyệt đơn nghỉ của cả trường")
+    elif cfg.allow_delegation and user.role == cfg.delegate_role:
+        parts.append("duyệt đơn nghỉ chỉ khi được ủy quyền cho cơ sở của đơn")
+    else:
+        parts.append(f"KHÔNG duyệt đơn nghỉ (đơn do {_approver_text(ctx)} duyệt)")
+    scope = cfg.coordinator_scope(user.role)
+    if scope == "department":
+        parts.append("bố trí người dạy thay cho các ca của người cùng tổ")
+    elif scope in ("tenant", "delegation"):
+        parts.append("chỉ bố trí người dạy thay dự phòng (khi tổ không có tổ trưởng, hoặc tổ trưởng là người nghỉ)")
+    else:
+        parts.append("không bố trí người dạy thay")
+    return "; ".join(parts)
+
+
+def _requester_name(s, case) -> str:
+    user = s.get(User, case.requester_id)
+    return user.name if user else "một giáo viên"
+
+
+def _approvable(s, ctx: ToolContext) -> list:
+    """Đơn đang chờ duyệt mà CHÍNH người hỏi duyệt được (đúng luật duyệt của FSM: không tự duyệt, đúng ủy quyền)."""
+    actor = case_svc._actor(s, ctx.user, ctx.cfg)
+    out = []
+    for case in case_svc.list_cases(s, ctx.user, state=fsm.AWAITING_APPROVAL, config=ctx.cfg):
+        try:
+            fsm._approval_authority(case_svc._facts(s, case, ctx.cfg), actor, ctx.cfg)
+        except Forbidden:
+            continue
+        out.append(case)
+    return out
+
+
+def _open_periods_i_coordinate(s, ctx: ToolContext, day: date | None = None) -> list[tuple]:
+    """(ca, [tiết chưa có người]) cho các ca người hỏi ĐƯỢC bố trí (đúng quyền như nút trên thẻ)."""
+    if ctx.cfg.coordinator_scope(ctx.user.role) is None:
+        return []
+    actor = case_svc._actor(s, ctx.user, ctx.cfg)
+    out = []
+    for case in case_svc.list_cases(s, ctx.user, config=ctx.cfg):
+        if case.state not in pf.POST_APPROVAL_STATES:
+            continue
+        try:
+            fsm.coordinator_authority(case_svc._facts(s, case, ctx.cfg), actor, ctx.cfg)
+        except Forbidden:
+            continue
+        rows = [p for p, _ in case_svc.period_views(s, case) if p.status == pf.OPEN and (day is None or p.date == day)]
+        if rows:
+            out.append((case, rows))
+    return out
+
+
+def _case_brief(s, case, names: dict[str, str], *, with_name: bool) -> str:
+    who = f"{_requester_name(s, case)}, " if with_name else ""
+    return (
+        f"{who}{names.get(case.leave_type, case.leave_type)} {fmt_range(case.date_from, case.date_to)}: "
+        f"{case_state_label(case.state)}"
+    )
+
+
+def cases_to_approve(ctx: ToolContext, _: NoArgs) -> ToolResult:
+    cfg, user = ctx.cfg, ctx.user
+    label = cfg.role_label(user.role)
+    with ctx.read_only_session() as s:
+        if user.role not in cfg.deciding_roles:
+            text = f"{label} không duyệt đơn nghỉ; đơn do {_approver_text(ctx)} duyệt."
+            todo = _open_periods_i_coordinate(s, ctx)
+            if cfg.coordinator_scope(user.role) is not None:
+                n = sum(len(rows) for _, rows in todo)
+                text += (
+                    f" Việc của {label.lower()} là bố trí người dạy thay cho các ca đã duyệt: hiện có {n} tiết chưa có "
+                    f"người dạy trong {len(todo)} ca bạn điều phối."
+                    if todo
+                    else f" Việc của {label.lower()} là bố trí người dạy thay cho các ca đã duyệt: hiện không có tiết "
+                    "nào chờ bố trí trong các ca bạn điều phối."
+                )
+            return ToolResult(text, card_refs=[f"case:{c.id}" for c, _ in todo[:MAX_CASES]])
+        if cfg.allow_delegation and user.role == cfg.delegate_role and not delegations.delegated_campuses(
+            s, user.id, user.tenant_id
+        ):
+            return ToolResult(
+                f"Bạn chưa có ủy quyền duyệt còn hiệu lực, nên không có đơn nào chờ bạn duyệt; đơn do "
+                f"{cfg.role_label(cfg.approver_role)} duyệt."
+            )
+        cases = _approvable(s, ctx)
+        if not cases:
+            return ToolResult("Hiện không có đơn nào chờ bạn duyệt.")
+        names = _leave_names(ctx)
+        shown = cases[:MAX_CASES]
+        more = f" (và {len(cases) - len(shown)} đơn khác)" if len(cases) > len(shown) else ""
+        lines = [_case_brief(s, c, names, with_name=True) for c in shown]
+        return ToolResult(
+            f"Có {len(cases)} đơn chờ bạn duyệt{more}; duyệt bằng nút trên thẻ của từng đơn:\n- " + "\n- ".join(lines),
+            card_refs=[f"case:{c.id}" for c in shown],
+        )
+
+
+class DayArgs(_Args):
+    day: date | None = Field(default=None, description="ngày cần xem (YYYY-MM-DD); trống = hôm nay")
+
+
+def my_work_overview(ctx: ToolContext, args: DayArgs) -> ToolResult:
+    cfg, user = ctx.cfg, ctx.user
+    day = args.day or clock.today()
+    when = "hôm nay" if day == clock.today() else f"ngày {fmt_date(day)}"
+    names = _leave_names(ctx)
+    sections: list[str] = []
+    refs: list[str] = []
+
+    def ref(case_id: str) -> None:
+        if f"case:{case_id}" not in refs:
+            refs.append(f"case:{case_id}")
+
+    with ctx.read_only_session() as s:
+        visible = [
+            c
+            for c in case_svc.list_cases(s, user, date_from=day, date_to=day, config=cfg)
+            if c.state not in _HIDDEN_STATES or c.requester_id == user.id
+        ]
+        mine = [c for c in visible if c.requester_id == user.id]
+        if mine:
+            sections.append(
+                f"Đơn nghỉ của bạn có {when}:\n- " + "\n- ".join(_case_brief(s, c, names, with_name=False) for c in mine)
+            )
+            for c in mine:
+                ref(c.id)
+
+        q = (
+            select(CasePeriod)
+            .join(SubstituteProposal, SubstituteProposal.case_period_id == CasePeriod.id)
+            .where(
+                SubstituteProposal.tenant_id == user.tenant_id,
+                SubstituteProposal.teacher_id == user.id,
+                SubstituteProposal.status.in_(("assigned", "exemption_requested")),
+                CasePeriod.date == day,
+            )
+            .order_by(CasePeriod.period)
+        )
+        periods = list(s.scalars(q))
+        if periods:
+            lines = [
+                (f"tiết {p.period} lớp {p.class_id}" if p.period else "cả ca") + (f" môn {p.subject}" if p.subject else "")
+                for p in periods
+            ]
+            sections.append(f"Tiết bạn dạy thay {when}:\n- " + "\n- ".join(lines))
+            for p in periods:
+                ref(p.case_id)
+
+        if user.role in cfg.deciding_roles:
+            pending = _approvable(s, ctx)
+            if pending:
+                sections.append(f"Đơn chờ bạn duyệt (mọi ngày): {len(pending)} đơn.")
+                for c in pending[:MAX_CASES]:
+                    ref(c.id)
+
+        todo = _open_periods_i_coordinate(s, ctx, day)
+        if todo:
+            n = sum(len(rows) for _, rows in todo)
+            lines = [f"{_requester_name(s, c)}: {len(rows)} tiết" for c, rows in todo]
+            sections.append(f"Tiết chưa có người dạy {when} trong các ca bạn điều phối ({n} tiết):\n- " + "\n- ".join(lines))
+            for c, _ in todo:
+                ref(c.id)
+
+        others = [c for c in visible if c.requester_id != user.id and c.state not in _HIDDEN_STATES]
+        coordinator = cfg.coordinator_scope(user.role) is not None
+        if others and (coordinator or user.role == cfg.approver_role or user.role in case_svc.EXTRA_VIEW_ALL_ROLES):
+            shown = others[:MAX_CASES]
+            more = f" (và {len(others) - len(shown)} ca khác)" if len(others) > len(shown) else ""
+            sections.append(
+                f"Ca nghỉ có {when} trong phạm vi bạn xem{more}:\n- "
+                + "\n- ".join(_case_brief(s, c, names, with_name=True) for c in shown)
+            )
+            for c in shown:
+                ref(c.id)
+
+    if not sections:
+        text = f"{when.capitalize()} bạn không có đơn nghỉ, tiết dạy thay hay việc nào cần xử lý."
+        if user.role not in cfg.deciding_roles and cfg.coordinator_scope(user.role) is not None:
+            text += f" ({cfg.role_label(user.role)} không duyệt đơn; việc của bạn là bố trí người dạy thay khi có ca.)"
+        return ToolResult(text)
+    return ToolResult("\n".join(sections), card_refs=refs[:MAX_CASES])
+
+
+OVERVIEW_TOOLS: dict[str, DomainTool] = {
+    t.name: t
+    for t in (
+        DomainTool(
+            "cases_to_approve",
+            "Đơn nghỉ đang chờ CHÍNH người hỏi duyệt; nếu vai trò của người hỏi không duyệt đơn thì cho biết ai duyệt và "
+            "việc của vai trò đó (dùng cho 'đơn nào cần tôi duyệt')",
+            NoArgs,
+            cases_to_approve,
+        ),
+        DomainTool(
+            "my_work_overview",
+            "Việc trong một ngày theo vai trò người hỏi (day YYYY-MM-DD, trống = hôm nay): đơn của mình, tiết mình dạy "
+            "thay, đơn chờ mình duyệt, tiết chưa có người dạy trong các ca mình điều phối, các ca nghỉ trong phạm vi "
+            "mình xem (dùng cho 'có đơn nào hôm nay', 'việc của tôi hôm nay')",
+            DayArgs,
+            my_work_overview,
+        ),
+    )
+}
