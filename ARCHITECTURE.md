@@ -12,7 +12,7 @@ có hai phần tách bạch:
 - **Lõi nghiệp vụ tất định** (code, không LLM): máy trạng thái ca và tiết, xếp hạng người dạy thay theo thời khóa biểu,
   tính ngày làm việc và số dư phép, dựng thẻ kèm nút theo vai trò, ghi audit. Mọi thao tác ghi (gửi đơn, duyệt, bố trí,
   xin miễn, dạy bù, ủy quyền) chỉ đi qua REST khi người có quyền bấm nút trên thẻ.
-- **Trợ lý LangGraph chỉ đọc**: vòng ReAct gọi 12 tool tra cứu và một tool soạn nháp đơn, không có tool ghi
+- **Trợ lý LangGraph chỉ đọc**: vòng ReAct gọi 13 tool tra cứu và một tool soạn nháp đơn, không có tool ghi
   (`RISKY_TOOL_NAMES` rỗng, `src/agents/tools/__init__.py`). Có `OPENAI_API_KEY` thật thì gọi LLM qua endpoint tương
   thích OpenAI; không có key thì chạy luật offline tất định (`src/agents/offline.py`).
 
@@ -35,7 +35,7 @@ graph TB
         REST["cases · delegations · threads · directory"]
         AGENT["Agent LangGraph chỉ đọc (src/agents/graph.py)"]
         OFFLINE["Luật offline (src/agents/offline.py)"]
-        TOOLS["12 tool đọc + 1 tool soạn nháp (src/agents/tools/)"]
+        TOOLS["13 tool đọc + 1 tool soạn nháp (src/agents/tools/)"]
         CARDB["Card builder (src/services/cards.py)"]
         FSM["FSM ca + FSM tiết (src/core/fsm.py, period_fsm.py)"]
         RANK["Xếp hạng người dạy thay (src/core/ranking.py, services/substitutes.py)"]
@@ -119,7 +119,7 @@ Chưa dựng index hoặc thiếu model thì rơi về tìm từ khóa. Đoạn 
 | Ca và tiết của mình | `list_my_cases`, `get_case_status`, `list_my_substitute_periods`, `get_handover_note` |
 | Nghỉ phép | `check_leave_balance`, `count_working_days`, `draft_leave_request` |
 | Quy chế | `lookup_policy` |
-| Điều phối | `suggest_substitutes`, `cases_to_approve`, `my_work_overview` |
+| Điều phối, theo vai trò | `suggest_substitutes`, `cases_to_approve`, `my_work_overview`, `absences_in_range` (ai nghỉ trong tuần hay khoảng ngày) |
 | Công bằng dạy thay | `my_substitute_summary`, `explain_assignment` |
 
 ## Triển khai

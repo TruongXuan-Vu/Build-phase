@@ -9,7 +9,7 @@ Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy th
 
 **Giao diện:** một khung "Trợ lý" duy nhất: thanh bên là các luồng việc, giữa là hội thoại và thẻ có nút HITL. Trợ lý chỉ đọc và soạn nháp; mọi thao tác ghi (gửi đơn, duyệt, bố trí, ủy quyền) chỉ xảy ra khi người có quyền bấm nút trên thẻ. Chưa có key LLM thì Trợ lý chạy luật offline. Có key mà provider lỗi thì câu trả lời báo lỗi (code không tự chuyển sang offline), nhưng luồng việc, thẻ và nút vẫn dùng được vì không phụ thuộc LLM. Chi tiết: [docs/ui-flow.md](docs/ui-flow.md), [docs/card-schema.md](docs/card-schema.md).
 
-> **Dữ liệu:** dữ liệu demo là dữ liệu mẫu có nhãn. Eval có 184 ca có nhãn trong 9 bộ (engine Trường, giáo án theo tiết, quy tắc và trích dẫn, công bằng khi bố trí, quy chế, Trợ lý Trường, giải trình công bằng, trả lời theo vai trò, BO-07) cộng một bộ chạy trên thời khóa biểu thật đã ẩn danh, chỉ lưu ở `data/` trên máy (gitignore). Kết quả chưa phản ánh triển khai thực tế.
+> **Dữ liệu:** dữ liệu demo là dữ liệu mẫu có nhãn. Eval có 188 ca có nhãn trong 9 bộ (engine Trường, giáo án theo tiết, quy tắc và trích dẫn, công bằng khi bố trí, quy chế, Trợ lý Trường, giải trình công bằng, trả lời theo vai trò, BO-07) cộng một bộ chạy trên thời khóa biểu thật đã ẩn danh, chỉ lưu ở `data/` trên máy (gitignore). Kết quả chưa phản ánh triển khai thực tế.
 
 ## Thành viên
 | Họ tên | Vai trò | GitHub |

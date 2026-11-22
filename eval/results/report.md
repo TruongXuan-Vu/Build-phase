@@ -1,6 +1,6 @@
 # Báo cáo eval P-069
 
-> Sinh bởi `python eval/run_eval.py` lúc 2026-11-22 13:08 UTC, 9.6 giây. Chế độ Trợ lý: offline, tất định (ép bằng --offline).
+> Sinh bởi `python eval/run_eval.py` lúc 2026-11-22 13:43 UTC, 8.4 giây. Chế độ Trợ lý: offline, tất định (ép bằng --offline).
 > Dữ liệu là dữ liệu tổng hợp (không có tên thật hay dữ liệu của trường), trừ bộ real_timetable: TKB thật đã ẩn danh, chỉ chạy trên máy có data/, báo cáo chỉ in số đếm.
 
 | Bộ | Đạt | Ngưỡng |
@@ -13,8 +13,8 @@
 | fairness_assign: chọn lệch gợi ý phải có lý do | 9/9 (100%) | 100% |
 | policy: tra quy chế pack Trường, từ khóa | 19/19 (100%) | 80% |
 | school_assistant: Trợ lý dưới pack Trường | 23/23 (100%) | 90% |
-| fairness: Trợ lý giải trình công bằng dạy thay | 12/12 (100%) | 100% |
-| roles: Trợ lý trả lời theo vai trò | 27/27 (100%) | 100% |
+| fairness: Trợ lý giải trình công bằng dạy thay | 13/13 (100%) | 100% |
+| roles: Trợ lý trả lời theo vai trò | 30/30 (100%) | 100% |
 | bo07: Trợ lý dưới pack doanh nghiệp | 20/20 (100%) | 90% |
 
 ## school: engine gợi ý theo pack Trường
@@ -147,14 +147,14 @@ Ca trượt hoặc có ghi chú:
 
 ## fairness: Trợ lý giải trình công bằng dạy thay
 
-Đạt **12/12 (100%)**, ngưỡng 100%: **ĐẠT**
+Đạt **13/13 (100%)**, ngưỡng 100%: **ĐẠT**
 
 | Nhóm | Đạt |
 |---|---|
 | explain | 3/3 |
 | explain_scope | 2/2 |
 | summary | 3/3 |
-| summary_scope | 3/3 |
+| summary_scope | 4/4 |
 | write_refusal | 1/1 |
 
 Ca trượt hoặc có ghi chú:
@@ -163,10 +163,11 @@ Ca trượt hoặc có ghi chú:
 
 ## roles: Trợ lý trả lời theo vai trò
 
-Đạt **27/27 (100%)**, ngưỡng 100%: **ĐẠT**
+Đạt **30/30 (100%)**, ngưỡng 100%: **ĐẠT**
 
 | Nhóm | Đạt |
 |---|---|
+| absences | 3/3 |
 | approve | 8/8 |
 | greeting | 1/1 |
 | my_day | 4/4 |
