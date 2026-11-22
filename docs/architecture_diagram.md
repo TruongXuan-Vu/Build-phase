@@ -43,7 +43,7 @@ graph TB
     end
 
     subgraph LLM["LLM (tùy chọn)"]
-        OAI["OpenAI: gpt-4o (sinh) · gpt-4o-mini (phân loại, judge)"]
+        OAI["Endpoint tương thích OpenAI (OPENAI_BASE_URL): MODEL_GENERATE · MODEL_CLASSIFY · MODEL_JUDGE"]
     end
 
     SHELL --> STREAM
@@ -56,7 +56,7 @@ graph TB
     STREAM --> CARDB
     THREADS --> CARDB
     AGENT -->|"có key"| OAI
-    AGENT -->|"không key / provider lỗi"| OFFLINE
+    AGENT -->|"không có key"| OFFLINE
     AGENT --> RAG
     AGENT --> COMPUTE
     AGENT --> RANK

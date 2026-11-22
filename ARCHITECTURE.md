@@ -1,110 +1,151 @@
-# Architecture Document
+# Kiến trúc P-069
 
-## System Overview
+> Tóm tắt kiến trúc đang chạy trên `develop` (đối chiếu code ngày 22/11/2026). Bốn sơ đồ chi tiết (tổng quan, luồng agent
+> ReAct, máy trạng thái duyệt, triển khai) nằm ở [docs/architecture_diagram.md](docs/architecture_diagram.md). Khi tài
+> liệu và code khác nhau thì theo code trong `src/`.
 
-[Tóm tắt 2-3 câu về kiến trúc hệ thống]
+## Tổng quan
 
-## Architecture Diagram
+P-069 là trợ lý điều phối giáo viên vắng mặt và dạy thay cho trường THCS. Giao diện React gọi một backend FastAPI. Backend
+có hai phần tách bạch:
+
+- **Lõi nghiệp vụ tất định** (code, không LLM): máy trạng thái ca và tiết, xếp hạng người dạy thay theo thời khóa biểu,
+  tính ngày làm việc và số dư phép, dựng thẻ kèm nút theo vai trò, ghi audit. Mọi thao tác ghi (gửi đơn, duyệt, bố trí,
+  xin miễn, dạy bù, ủy quyền) chỉ đi qua REST khi người có quyền bấm nút trên thẻ.
+- **Trợ lý LangGraph chỉ đọc**: vòng ReAct gọi 12 tool tra cứu và một tool soạn nháp đơn, không có tool ghi
+  (`RISKY_TOOL_NAMES` rỗng, `src/agents/tools/__init__.py`). Có `OPENAI_API_KEY` thật thì gọi LLM qua endpoint tương
+  thích OpenAI; không có key thì chạy luật offline tất định (`src/agents/offline.py`).
+
+Quy trình nghiệp vụ (duyệt, bố trí, vai trò) cấu hình bằng domain pack YAML (`packs/truong-thcs.yaml`, `packs/bo07.yaml`),
+chọn bằng `PACK_PATH`.
+
+## Sơ đồ thành phần
 
 ```mermaid
 graph TB
-    subgraph Frontend
-        UI[React/Next.js UI]
+    subgraph FE["Frontend (React 19 + Vite + Tailwind 4)"]
+        SHELL["Khung Trợ lý: sidebar luồng · hội thoại · panel"]
+        CARDS["Thẻ + thanh nút HITL"]
+        PAGES["Đăng nhập/chọn vai trò · Nhật ký · Ủy quyền"]
     end
 
-    subgraph Backend[FastAPI Backend]
-        API[API Routes]
-        Agent[LangGraph Agent]
-        LLM[LLM Service]
-        Tools[Agent Tools]
+    subgraph BE["Backend FastAPI (src/main.py, prefix /api/v1)"]
+        AUTH["auth: /auth/login, /auth/switch-role, /me (JWT + RBAC)"]
+        CHAT["chat: /chat, /chat/stream (SSE), /chat/resume"]
+        REST["cases · delegations · threads · directory"]
+        AGENT["Agent LangGraph chỉ đọc (src/agents/graph.py)"]
+        OFFLINE["Luật offline (src/agents/offline.py)"]
+        TOOLS["12 tool đọc + 1 tool soạn nháp (src/agents/tools/)"]
+        CARDB["Card builder (src/services/cards.py)"]
+        FSM["FSM ca + FSM tiết (src/core/fsm.py, period_fsm.py)"]
+        RANK["Xếp hạng người dạy thay (src/core/ranking.py, services/substitutes.py)"]
+        RAG["RAG quy chế + verifier trích dẫn (services/policy*.py, agents/verifier.py)"]
+        AUDIT["Audit log append-only (services/audit.py)"]
+        PACK["Pack loader (src/packs/)"]
     end
 
-    subgraph Data[Data Layer]
-        DB[(Database)]
-        Vector[Vector Store]
+    subgraph DATA["Dữ liệu"]
+        DB[("PostgreSQL (SQLite khi dev): người dùng · ca · tiết · TKB · ủy quyền · audit")]
+        CHROMA[("Chroma trên đĩa: vector quy chế")]
+        EMB["Embedding cục bộ multilingual-e5-small (fastembed/ONNX)"]
+        CORPUS["Văn bản quy chế docs/policies/"]
     end
 
-    UI -->|HTTP/REST| API
-    API --> Agent
-    Agent --> LLM
-    Agent --> Tools
-    Agent --> Vector
-    Tools --> DB
-    API --> DB
+    LLM["LLM qua endpoint tương thích OpenAI (OPENAI_BASE_URL; tùy chọn)"]
+    YAML["packs/*.yaml"]
+
+    SHELL -->|"SSE"| CHAT
+    SHELL --> REST
+    CARDS -->|"bấm nút: REST + version"| REST
+    PAGES --> AUTH
+    PAGES --> REST
+    CHAT --> AGENT
+    CHAT --> CARDB
+    AGENT -->|"có key"| LLM
+    AGENT -->|"không có key"| OFFLINE
+    AGENT --> TOOLS
+    TOOLS --> RAG
+    TOOLS --> RANK
+    TOOLS --> DB
+    REST --> FSM
+    REST --> CARDB
+    CARDB --> FSM
+    CARDB --> RANK
+    FSM --> DB
+    FSM --> AUDIT
+    AUDIT --> DB
+    RANK --> DB
+    RAG --> CHROMA
+    RAG --> EMB
+    RAG --> CORPUS
+    YAML -.-> PACK
+    PACK --> FSM
+    PACK --> RANK
+    PACK --> CARDB
 ```
 
-## Components
+## Luồng dữ liệu
 
-### 1. Frontend (React/Next.js)
-- **Purpose:** [mô tả]
-- **Key Features:** [danh sách]
-- **State Management:** [approach]
+**Hỏi Trợ lý** (`POST /api/v1/chat/stream`, hoặc `/chat` trả JSON một lần):
 
-### 2. Backend (FastAPI)
-- **Purpose:** [mô tả]
-- **API Design:** RESTful
-- **Authentication:** [JWT/None]
+1. Frontend gửi tin nhắn kèm JWT. Backend lấy người dùng, vai trò hiện tại và pack, rồi chạy graph theo `thread_id` của
+   người đó (checkpointer `MemorySaver`, trong bộ nhớ tiến trình).
+2. `entry` đặt lại state của lượt. `guardrail_check` chặn prompt injection và yêu cầu ghi bằng code; bị chặn thì đi thẳng
+   tới `finalize` để trả lời từ chối.
+3. `reason` (LLM hoặc luật offline) chọn tool. `act` chạy tool chỉ đọc trên DB với phạm vi của người hỏi (giáo viên chỉ
+   thấy dữ liệu của mình). Có nhánh `human_review` (interrupt) cho tool rủi ro, hiện không tool nào đi qua.
+4. `assess` kiểm tra kết quả bằng code (schema, trường bắt buộc), không dựa vào điểm LLM tự chấm. Thiếu dữ kiện thì quay
+   lại `reason`; quá `AGENT_MAX_ITERATIONS` vòng thì `finalize_with_partial`.
+5. `finalize` viết câu trả lời; `verify` xóa mã trích dẫn quy chế không có trong kết quả tra cứu.
+6. Stream trả các sự kiện `meta`, `status`, token câu trả lời (chỉ khi chạy LLM), `card`, rồi `done`. Thẻ dựng từ DB cho
+   đúng người gọi, không do LLM sinh. LLM lỗi giữa chừng thì stream trả sự kiện `error` (`llm_unavailable`); code hiện
+   **không** tự chuyển sang luật offline khi provider lỗi, chế độ chỉ chọn theo việc có key hay không.
 
-### 3. AI Agent (LangGraph)
-- **Agent Type:** [ReAct / Plan-and-Execute / Custom]
-- **State:** [mô tả state schema]
-- **Nodes:** [danh sách nodes]
-- **Tools:** [danh sách tools]
-- **Flow:**
+**Bấm nút trên thẻ** (ví dụ `POST /api/v1/cases/{id}/decision`, `/assignment`):
 
-```mermaid
-graph LR
-    START --> A[Node A]
-    A --> B{Decision}
-    B -->|Yes| C[Node C]
-    B -->|No| D[Node D]
-    C --> E[END]
-    D --> E
-```
+1. Nút gửi kèm `version` của ca. Backend kiểm tra quyền theo vai trò, cơ sở và ủy quyền.
+2. FSM kiểm tra chuyển trạng thái hợp lệ; trùng `version` (có người xử lý trước) thì trả `409`.
+3. Ghi trạng thái mới và một dòng audit trong cùng giao dịch. Sidebar đọc lại luồng việc qua `GET /api/v1/threads`.
 
-### 4. Database
-- **Type:** [PostgreSQL / SQLite]
-- **Tables:** [danh sách]
-- **Migrations:** Alembic
+**Tra quy chế**: `lookup_policy` tìm trong index Chroma (embedding chạy trong tiến trình backend, không gọi API ngoài).
+Chưa dựng index hoặc thiếu model thì rơi về tìm từ khóa. Đoạn trích luôn lấy nguyên văn từ kho `docs/policies/` theo id.
 
-### 5. Vector Store
-- **Type:** [ChromaDB / FAISS / Pinecone]
-- **Embeddings:** [model]
-- **Purpose:** [RAG / similarity search]
+## Tool của Trợ lý
 
-## Data Flow
+Đăng ký ở `src/agents/tools/__init__.py`, đều chỉ đọc, trừ `draft_leave_request` chỉ soạn nháp (người dùng tự bấm gửi):
 
-1. User gửi request từ Frontend
-2. API route nhận và validate input
-3. Agent xử lý qua LangGraph pipeline
-4. LLM generate response
-5. Tools thực thi actions (nếu cần)
-6. Response trả về Frontend
+| Nhóm | Tool |
+|---|---|
+| Ca và tiết của mình | `list_my_cases`, `get_case_status`, `list_my_substitute_periods`, `get_handover_note` |
+| Nghỉ phép | `check_leave_balance`, `count_working_days`, `draft_leave_request` |
+| Quy chế | `lookup_policy` |
+| Điều phối | `suggest_substitutes`, `cases_to_approve`, `my_work_overview` |
+| Công bằng dạy thay | `my_substitute_summary`, `explain_assignment` |
 
-## Deployment Architecture
+## Triển khai
 
-```mermaid
-graph LR
-    subgraph Docker
-        FE[Frontend Container]
-        BE[Backend Container]
-        DB_C[Database Container]
-    end
-    FE --> BE --> DB_C
-```
+- **Dev**: Vite `localhost:3000` gọi FastAPI `localhost:8000`; DB là PostgreSQL (`docker compose up -d db`) hoặc SQLite.
+- **Một image Docker** (`Dockerfile`): build frontend với `VITE_API_URL=/`, backend phục vụ `frontend/dist` cùng địa chỉ
+  với API khi đặt `FRONTEND_DIST`. Image không chứa `data/` (thời khóa biểu thật, model, index).
+- `docker-compose.yml` có `db` (pgvector/pg16), `redis` và `backend`. Code hiện chưa dùng Redis (chỉ có biến
+  `REDIS_URL` trong config).
+- Chưa có deploy production tự động từ CI. CI (GitHub Actions) chạy ruff, pytest và lint/test/build frontend.
 
-## Security
+## Bảo mật và dữ liệu
 
-- API keys stored in `.env` (never commit)
-- Input validation via Pydantic
-- Rate limiting on API endpoints
-- CORS configured for frontend domain
+- JWT ký HMAC; `APP_ENV=production` bắt buộc `JWT_SECRET` dài ít nhất 32 ký tự (`src/config.py`).
+- Guardrail hai lớp: prompt (`prompts/safeguards.md`) và code (`src/agents/guardrails.py`).
+- Thời khóa biểu thật chỉ nằm ở `data/` trên máy (gitignore), giáo viên ẩn danh thành mã `GV01`… Báo cáo eval chỉ in số
+  đếm của bộ này.
 
-## Design Decisions
+## Quyết định thiết kế
 
-| Decision | Choice | Reason |
-|----------|--------|--------|
-| Framework | FastAPI | Async, auto-docs, type-safe |
-| Agent | LangGraph | Flexible state management |
-| Database | [choice] | [reason] |
-| Frontend | Next.js | [reason] |
+| Quyết định | Lựa chọn | Lý do |
+|---|---|---|
+| Ghi dữ liệu | Chỉ qua nút trên thẻ, agent không có tool ghi | HITL bắt buộc, LLM không tự duyệt hay bố trí |
+| Tính toán, xếp hạng | Code tất định | Kết quả kiểm chứng được, eval lặp lại được |
+| LLM | `ChatOpenAI` + `OPENAI_BASE_URL` | Đổi provider tương thích OpenAI bằng `.env`, không sửa code |
+| Chạy không LLM | Luật offline | Demo và eval chạy được khi không có key |
+| Cấu hình miền | Domain pack YAML | Một lõi cho trường THCS và pack doanh nghiệp BO-07 |
+| Vector store | Chroma + embedding cục bộ | Không gửi văn bản quy chế ra ngoài |
+| Đồng thời | Khóa lạc quan theo `version` | Hai người bấm cùng lúc thì người sau nhận `409` |
