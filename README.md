@@ -7,9 +7,9 @@ Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy th
 
 **Quy trình (đã xác nhận với trường, phỏng vấn 18/11/2026):** BGH duyệt đơn, MỘT bước theo cơ sở của đơn: hiệu trưởng, hoặc thành viên BGH được hiệu trưởng ủy quyền cho cơ sở đó. Giáo viên, tổ trưởng và BGH đều tạo đơn; đơn của người có vai trò BGH chỉ hiệu trưởng duyệt; hiệu trưởng xin nghỉ ngoài hệ thống. **Tổ trưởng sắp xếp người dạy thay và không duyệt đơn**; hiệu trưởng và BGH được ủy quyền chỉ điều phối dự phòng. Không giới hạn số tiết dạy thay; gợi ý người thay tất định, cùng chuyên môn, cùng cơ sở, ưu tiên người dạy thay ít hơn. Người dạy thay không từ chối tùy ý: báo hoàn thành, hoặc xin miễn kèm lý do. Chi tiết: [docs/ontology.md](docs/ontology.md), [docs/api-contract.md](docs/api-contract.md).
 
-**Giao diện:** một khung "Trợ lý" duy nhất: thanh bên là các luồng việc, giữa là hội thoại và thẻ có nút HITL. Trợ lý chỉ đọc và soạn nháp; mọi thao tác ghi (gửi đơn, duyệt, bố trí, ủy quyền) chỉ xảy ra khi người có quyền bấm nút trên thẻ. Không có LLM (chưa có key hoặc provider lỗi) thì Trợ lý chạy luật offline, thẻ và nút vẫn dùng đủ. Chi tiết: [docs/ui-flow.md](docs/ui-flow.md), [docs/card-schema.md](docs/card-schema.md).
+**Giao diện:** một khung "Trợ lý" duy nhất: thanh bên là các luồng việc, giữa là hội thoại và thẻ có nút HITL. Trợ lý chỉ đọc và soạn nháp; mọi thao tác ghi (gửi đơn, duyệt, bố trí, ủy quyền) chỉ xảy ra khi người có quyền bấm nút trên thẻ. Chưa có key LLM thì Trợ lý chạy luật offline. Có key mà provider lỗi thì câu trả lời báo lỗi (code không tự chuyển sang offline), nhưng luồng việc, thẻ và nút vẫn dùng được vì không phụ thuộc LLM. Chi tiết: [docs/ui-flow.md](docs/ui-flow.md), [docs/card-schema.md](docs/card-schema.md).
 
-> **Dữ liệu:** dữ liệu demo là dữ liệu mẫu có nhãn. Eval có 124 ca có nhãn (engine Trường, quy tắc và trích dẫn, quy chế, Trợ lý Trường, BO-07) cộng một bộ chạy trên thời khóa biểu thật đã ẩn danh, chỉ lưu ở `data/` trên máy (gitignore). Kết quả chưa phản ánh triển khai thực tế.
+> **Dữ liệu:** dữ liệu demo là dữ liệu mẫu có nhãn. Eval có 184 ca có nhãn trong 9 bộ (engine Trường, giáo án theo tiết, quy tắc và trích dẫn, công bằng khi bố trí, quy chế, Trợ lý Trường, giải trình công bằng, trả lời theo vai trò, BO-07) cộng một bộ chạy trên thời khóa biểu thật đã ẩn danh, chỉ lưu ở `data/` trên máy (gitignore). Kết quả chưa phản ánh triển khai thực tế.
 
 ## Thành viên
 | Họ tên | Vai trò | GitHub |
@@ -22,7 +22,9 @@ Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy th
 Phân công chi tiết: [docs/phan-cong.md](docs/phan-cong.md)
 
 ## Tech stack
-Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · LangGraph · Pydantic v2 · React 19 + Vite + Tailwind 4 · PostgreSQL (SQLite khi dev) · RAG quy chế: embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều, fastembed/ONNX) + Chroma · LLM: OpenAI (`gpt-4o` sinh câu trả lời, `gpt-4o-mini` phân loại và chấm), chạy offline khi không có key
+Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · LangGraph · Pydantic v2 · React 19 + Vite + Tailwind 4 · PostgreSQL (SQLite khi dev) · RAG quy chế: embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều, fastembed/ONNX) + Chroma · LLM: một client `ChatOpenAI` gọi endpoint tương thích OpenAI đặt ở `OPENAI_BASE_URL` (ví dụ gateway magpie chạy trên máy tại `http://127.0.0.1:3425/v1`; để trống là API OpenAI), tên model đặt bằng `MODEL_GENERATE` / `MODEL_CLASSIFY` / `MODEL_JUDGE`; không có key thì chạy luật offline. Xem [docs/llm-provider.md](docs/llm-provider.md)
+
+Kiến trúc: [ARCHITECTURE.md](ARCHITECTURE.md) (tóm tắt, luồng dữ liệu) và [docs/architecture_diagram.md](docs/architecture_diagram.md) (4 sơ đồ Mermaid).
 
 CI (GitHub Actions) chạy ruff + pytest trên Python 3.12 và lint/test/build frontend trên Node 22. Observability (Langfuse hoặc LangSmith) chưa chốt.
 
@@ -65,6 +67,83 @@ make lint
 python eval/run_eval.py
 ```
 
+## Biến môi trường
+
+Đặt trong `.env` ở thư mục gốc (chép từ [.env.example](.env.example), **không commit `.env`**). Nguồn sự thật là
+`Settings` trong [src/config.py](src/config.py); biến không có ở đó thì app bỏ qua, trừ các biến ghi chú khác bên dưới.
+
+| Biến | Tác dụng | Mặc định / ví dụ |
+|---|---|---|
+| `OPENAI_API_KEY` | Key của endpoint LLM. Trống hoặc chuỗi mẫu = Trợ lý chạy offline | trống |
+| `OPENAI_BASE_URL` | Endpoint tương thích OpenAI (proxy, gateway hay model chạy trên máy). Trống = API OpenAI | trống; ví dụ `http://127.0.0.1:3425/v1` |
+| `MODEL_GENERATE` | Model viết câu trả lời cuối | `gpt-4o` |
+| `MODEL_CLASSIFY` | Model chọn tool ở mỗi bước ReAct | `gpt-4o-mini` |
+| `MODEL_JUDGE` | Model chấm ở eval; phải khác `MODEL_GENERATE` | `gpt-4o-mini` |
+| `LLM_TEMPERATURE` | Nhiệt độ sinh (0.0–2.0) | `0.7` |
+| `LLM_REASONING_EFFORT` | `reasoning_effort` gửi kèm request cho model có suy luận; trống = không gửi | trống; ví dụ `high` |
+| `LLM_STRUCTURED_METHOD` | Cách ép schema đầu ra: `json_schema`, `function_calling` (endpoint chỉ hỗ trợ tools), `json_mode` | `json_schema` |
+| `LLM_TIMEOUT_SECONDS` | Thời gian chờ tối đa mỗi request LLM (giây) | `60` |
+| `LLM_MAX_RETRIES` | Số lần thử lại request LLM | `1` |
+| `AGENT_MAX_ITERATIONS` | Số vòng ReAct tối đa trước khi trả câu trả lời từng phần | `8` |
+| `DATABASE_URL` | Chuỗi kết nối DB (driver psycopg v3, giữ scheme `postgresql+psycopg://`) | `postgresql+psycopg://p069:p069@localhost:5432/p069`; dev: `sqlite:///./data/dev.db` |
+| `REDIS_URL` | Khai báo cho job nền; code hiện chưa dùng | `redis://localhost:6379/0` |
+| `PACK_PATH` | Domain pack YAML, tính từ thư mục gốc repo | `packs/truong-thcs.yaml`; pack DN: `packs/bo07.yaml` |
+| `POLICY_SEARCH` | Cách tra quy chế: `auto`, `vector`, `keyword` | `auto` |
+| `EMBEDDING_BACKEND` | `fastembed` (model e5 trên máy), `hash` (giả, cho test), `off` | `fastembed` |
+| `EMBEDDING_CACHE_DIR` | Thư mục model embedding | `./data/models` |
+| `CHROMA_PERSIST_DIR` | Thư mục index Chroma | `./data/chroma` |
+| `POLICY_MIN_SIMILARITY` | Ngưỡng cosine để một đoạn quy chế được coi là khớp (đọc thẳng từ biến môi trường của tiến trình, `src/services/policy_index.py`) | `0.83` |
+| `APP_ENV` | `development`, `production`, `test`. `production` bắt buộc `JWT_SECRET` và chặn script seed | `development` |
+| `CORS_ORIGINS` | Origin được gọi API, phân tách bằng dấu phẩy | `http://localhost:3000` |
+| `APP_PORT`, `APP_HOST`, `LOG_LEVEL` | Có trong `Settings` nhưng code chưa đọc; cổng thật do lệnh `uvicorn --port` (hoặc `PORT` trong image Docker) quyết định | `8000`, `0.0.0.0`, `INFO` |
+| `JWT_SECRET` | Khóa ký JWT. Dev để trống thì mỗi lần chạy tự sinh khóa (token mất hiệu lực khi restart) | trống; production ≥ 32 ký tự |
+| `JWT_ALGORITHM` | Chỉ HMAC: `HS256`, `HS384`, `HS512` | `HS256` |
+| `JWT_EXPIRE_MINUTES` | Hạn token (phút) | `60` |
+| `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`, `LANGCHAIN_PROJECT` | Tracing LangSmith. App chỉ dùng hai biến đầu để cảnh báo khi bật tracing với key mẫu | `false`, trống, `ai20k-agent` |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Chỉ cho `eval/run_eval.py` (cần gói `langfuse`); trống = không gắn callback | trống |
+| `AI_LOG_SERVER`, `AI_LOG_API_KEY`, `AI_LOG_DIR` | Hook ghi log AI của khóa học (`scripts/submit_log.py`), không phải của app | xem `.env.example` |
+| `FRONTEND_DIST` | Backend phục vụ bản build frontend cùng địa chỉ với API (image Docker đặt sẵn `/app/frontend/dist`) | không đặt khi dev |
+| `PORT`, `RUN_MIGRATIONS`, `SEED_DEMO` | Chỉ trong image Docker (`scripts/docker_start.sh`): cổng, chạy `alembic upgrade head`, seed dữ liệu mẫu | `8000`, `1`, `0` |
+
+Frontend (`frontend/.env.local`, xem [frontend/.env.example](frontend/.env.example)): `VITE_API_URL` là địa chỉ backend
+(mặc định `http://localhost:8000`; `/` khi API cùng địa chỉ với giao diện), `VITE_USE_MOCK=true` chạy với dữ liệu mẫu
+trong trình duyệt. Mọi biến `VITE_*` bị đóng gói vào mã gửi cho trình duyệt, không đặt bí mật ở đó.
+
+## Tài khoản demo
+
+Tạo bằng `python scripts/seed_dev_users.py`. Mật khẩu chung **`dev-only-password`**: đây là dữ liệu dev công khai trong
+repo, script từ chối chạy khi `APP_ENV=production`.
+
+| Email | Vai trò | Ghi chú |
+|---|---|---|
+| `teacher@demo.vn` | Giáo viên | Tổ Toán, cơ sở A |
+| `dept_head@demo.vn` | Tổ trưởng | Tổ Toán, cơ sở A; điều phối người dạy thay, không duyệt đơn |
+| `bgh@demo.vn` | BGH | Cơ sở A, có ủy quyền duyệt cho cơ sở A; có thêm vai trò giáo viên |
+| `bgh_b@demo.vn` | BGH | Cơ sở B, **chưa** có ủy quyền |
+| `principal@demo.vn` | Hiệu trưởng | Duyệt đơn mọi cơ sở |
+| `admin@demo.vn` | Quản trị | Xem toàn trường |
+
+Script còn tạo `teacher2@`, `teacher_van@`, `teacher_b@`, `dept_head_van@` để thử bố trí giữa các tổ và cơ sở. Đơn mẫu ở
+nhiều trạng thái: `python scripts/seed_demo_cases.py`.
+
+## Câu hỏi mẫu cho Trợ lý
+
+Đăng nhập bằng tài khoản tương ứng rồi gõ vào ô nhắn (hoặc gọi `POST /api/v1/chat`). Trợ lý chỉ đọc và soạn nháp; thao
+tác ghi là nút trên thẻ.
+
+| Vai trò | Câu hỏi | Kết quả mong đợi |
+|---|---|---|
+| Giáo viên | Tôi xin nghỉ ốm thứ 2 tuần sau vì sốt | Thẻ nháp đơn đã điền loại nghỉ, ngày, lý do; đơn chỉ được tạo khi người dùng bấm nút trên thẻ |
+| Giáo viên | Xem các đơn của tôi | Danh sách đơn của chính mình và trạng thái |
+| Giáo viên | Tôi đã dạy thay bao nhiêu tiết rồi? | Số tiết đã dạy thay do code đếm, so với trung vị của tổ |
+| Giáo viên | Nghỉ ốm có cần giấy khám không? | Trả lời kèm trích dẫn quy chế |
+| Tổ trưởng | Tiết nào chưa có người dạy? | Các tiết trong tổ chưa bố trí và người có thể dạy thay, xếp hạng bằng code |
+| Tổ trưởng | Tổ trưởng có được duyệt đơn nghỉ không? | Không: tổ trưởng điều phối, BGH duyệt (có trích dẫn) |
+| Hiệu trưởng / BGH | Có đơn nào cần tôi duyệt? | Đơn chờ duyệt trong phạm vi của mình (BGH chỉ cơ sở được ủy quyền), kèm thẻ của từng đơn |
+| Hiệu trưởng / BGH | Việc của tôi hôm nay là gì? | Đơn chờ duyệt và ca nghỉ hôm nay trong phạm vi của mình |
+
+Các câu trên đều có trong bộ eval (`eval/datasets/`). Kết quả chạy tay trên API thật: [eval/results/manual-tests.md](eval/results/manual-tests.md).
+
 ## Tài liệu
 - Brief (1 trang): [docs/brief.md](docs/brief.md)
 - PRD: [docs/prd.md](docs/prd.md)
@@ -76,7 +155,7 @@ python eval/run_eval.py
 - Schema pack YAML: [docs/pack-schema.md](docs/pack-schema.md)
 - Gợi ý người dạy thay theo TKB: [docs/timetable-ranking.md](docs/timetable-ranking.md)
 - RAG quy chế: [docs/policy-rag.md](docs/policy-rag.md)
-- Eval: [eval/README.md](eval/README.md), kết quả: [eval/results/report.md](eval/results/report.md)
+- Eval: [eval/README.md](eval/README.md), kết quả: [eval/results/report.md](eval/results/report.md), test tay: [eval/results/manual-tests.md](eval/results/manual-tests.md)
 - Phân công: [docs/phan-cong.md](docs/phan-cong.md)
 
 ## Quy trình làm việc
