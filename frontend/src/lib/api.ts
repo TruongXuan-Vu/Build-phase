@@ -76,7 +76,10 @@ export function createApi(deps: ApiDeps) {
 
   /** `path` đã có /api/v1 (đường dẫn của nút trên thẻ) thì không thêm tiền tố lần nữa. */
   function urlFor(path: string): URL {
-    return new URL(`${deps.getBaseUrl()}${path.startsWith(`${PREFIX}/`) ? '' : PREFIX}${path}`)
+    // Gốc là trang hiện tại: VITE_API_URL=/ (API cùng địa chỉ với giao diện, image Docker) cho đường dẫn tương đối,
+    // mà new URL() không nhận đường dẫn tương đối khi thiếu gốc. Địa chỉ tuyệt đối (dev: http://localhost:8000) bỏ qua gốc.
+    const base = typeof window === 'undefined' ? 'http://localhost' : window.location.href
+    return new URL(`${deps.getBaseUrl()}${path.startsWith(`${PREFIX}/`) ? '' : PREFIX}${path}`, base)
   }
 
   async function send(path: string, opts: RequestOptions, accept: string): Promise<{ res: Response; token: string | null }> {
