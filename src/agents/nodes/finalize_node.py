@@ -47,6 +47,16 @@ liệu, mã ca và ngày giờ.
 kiểu "Câu trả lời:".</output_format>"""
 
 
+def _fixed_refusal(trace: list[dict]) -> FinalAnswer | None:
+    """Lượt chỉ có MỘT kết quả tool là câu từ chối theo phân quyền (hỏi số tiết dạy thay của người khác) thì trả nguyên
+    câu đó: không để LLM viết lại thành "không có dữ liệu" (test tay MT-05)."""
+    from src.agents.tools.fairness import OTHERS_REFUSAL
+
+    if len(trace) == 1 and str(trace[0].get("output", "")) == OTHERS_REFUSAL:
+        return FinalAnswer(answer=OTHERS_REFUSAL, confidence=1.0, used_tools=[trace[0]["tool"]])
+    return None
+
+
 async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     """Default generate_fn — model mạnh (generate tier) vì đây là đầu ra chính."""
     from src.agents.offline import WRITE_REFUSAL
@@ -54,7 +64,9 @@ async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     decision = state.get("last_decision") or {}
     if not state.get("tool_trace") and decision.get("final_answer") == WRITE_REFUSAL:
         return FinalAnswer(answer=WRITE_REFUSAL, confidence=1.0, used_tools=[])  # câu từ chối cố định, không để LLM viết lại
-    trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
+    if (fixed := _fixed_refusal(state.get("tool_trace", []))) is not None:
+        return fixed
+    trace ="\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
     partial_note = (
         "\nLƯU Ý: hết vòng lặp tối đa mà chưa đủ dữ kiện — trả lời phần có được và ghi rõ phần thiếu."
         if partial else ""

@@ -212,15 +212,17 @@ def explain_assignment(ctx: ToolContext, args: ExplainArgs) -> ToolResult:
         actor_user = s.get(User, entry.actor_id) if entry and entry.actor_id else None
 
         pos: int | None = None
+        # Người dạy thay và người bố trí ở HAI dòng riêng, có nhãn rõ: gộp "Người được bố trí: X, do Y bố trí" thì LLM đọc
+        # nhầm X là người bố trí (test tay MT-02). Người hỏi là chính người dạy thay thì gọi là "bạn", không lặp tên.
+        if entry and actor_user:
+            by = "bạn" if actor_user.id == me_ref.id else actor_user.name
+            assigner = f"Người bố trí (người điều phối): {by}, lúc {fmt_time(entry.at)}."
+        else:
+            assigner = "Người bố trí: không có bản ghi nhật ký của lần bố trí này."
         lines = [
             f"Giải trình phân công: {_where(period)}, dạy thay cho {requester.name if requester else 'người xin nghỉ'}.",
-            f"Người được bố trí: {teacher_name}"
-            + (
-                f", do {actor_user.name} bố trí lúc {fmt_time(entry.at)}"
-                if entry and actor_user
-                else " (không có bản ghi nhật ký của lần bố trí này)"
-            )
-            + ".",
+            f"Người dạy thay: {subject}.",
+            assigner,
         ]
         if replay is None:
             lines.append("Tiết này chưa có dữ liệu để xếp hạng lại (không có số tiết hoặc trường chưa cấu hình gợi ý).")

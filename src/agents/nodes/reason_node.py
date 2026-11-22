@@ -29,7 +29,9 @@ bấm nút trên thẻ. Không hỏi lại hay đoán danh tính người dùng:
 Ngày truyền cho tool dạng YYYY-MM-DD; hôm nay là {today}.
 Trả lời THEO VAI TRÒ người hỏi. "Có đơn nào hôm nay", "việc của tôi hôm nay" -> my_work_overview (không dùng
 list_my_cases: tool đó chỉ có đơn do chính người hỏi tạo). "Đơn nào cần tôi duyệt" -> cases_to_approve (vai trò không duyệt
-thì tool nói ai duyệt). "Tiết nào chưa có người dạy" -> suggest_substitutes. "Ai duyệt / ai điều phối / ai bố trí / quy
+thì tool nói ai duyệt). "Tiết nào chưa có người dạy" -> suggest_substitutes. "Ai nghỉ tuần này / tuần sau / tuần trước / từ ngày X đến Y" ->
+absences_in_range MỘT lần (week="this"|"next"|"previous", hoặc date_from/date_to; không tự tính ngày của tuần, không gọi
+my_work_overview từng ngày). "Ai duyệt / ai điều phối / ai bố trí / quy
 trình ra sao / vai trò X làm gì" -> lookup_policy (question = câu hỏi của người dùng). Câu cần nhiều nguồn ("hôm nay tôi
 phải làm gì và có tiết nào trống") thì gọi lần lượt nhiều tool, mỗi vòng một tool. Câu chào hay câu không cần dữ liệu thì
 trả lời ngay (action="final"), không gọi tool.
@@ -64,11 +66,14 @@ def _tool_line(name: str, tool) -> str:
 async def llm_reason(state: AgentState) -> AgentDecision:
     """Default reason_fn — dùng model rẻ (classify tier) vì việc này là routing.
 
-    Yêu cầu ghi bị chặn bằng code trước khi gọi LLM (cùng luật với chế độ offline): LLM không quyết định việc từ chối."""
-    from src.agents.offline import write_refusal
+    Yêu cầu ghi bị chặn bằng code trước khi gọi LLM (cùng luật với chế độ offline): LLM không quyết định việc từ chối.
+    Câu hỏi số tiết dạy thay của người khác cũng đi thẳng tới tool (tool trả câu từ chối theo phân quyền)."""
+    from src.agents.offline import colleague_stats_route, write_refusal
 
-    if not state.get("tool_trace") and (refusal := write_refusal(state.get("query", ""))) is not None:
-        return refusal
+    if not state.get("tool_trace"):
+        query = state.get("query", "")
+        if (fixed := write_refusal(query) or colleague_stats_route(query)) is not None:
+            return fixed
     llm = get_structured_llm("classify", AgentDecision)
     trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
     prompt = _REASON_PROMPT.format(

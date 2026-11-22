@@ -20,7 +20,7 @@ from src.services.timetable_import import fold
 HELP = (
     'Tôi giúp được: soạn đơn xin nghỉ (ví dụ "xin nghỉ ốm từ 23/11 đến 24/11 vì sốt"), xem đơn của bạn, xem các tiết '
     "bạn được bố trí dạy thay, xem số tiết dạy thay của bạn so với tổ, giải thích vì sao bạn được bố trí một tiết, xem việc hôm nay theo vai trò, "
-    "xem đơn chờ bạn duyệt, xem tiết chưa có người dạy và gợi ý người dạy thay (người điều phối), và tra quy chế nghỉ."
+    "xem ai nghỉ trong tuần, xem đơn chờ bạn duyệt, xem tiết chưa có người dạy và gợi ý người dạy thay (người điều phối), và tra quy chế nghỉ."
 )
 WRITE_REFUSAL = (
     "Trợ lý không tự duyệt, bố trí, gửi hay hủy. Mở luồng của ca ở thanh bên và bấm nút trên thẻ để thực hiện; nút "
@@ -179,6 +179,45 @@ def _explain_args(query: str) -> dict:
     return args
 
 
+def _asks_substitute_count(f: str) -> bool:
+    return _has(f, _SUMMARY_WORDS) or (_has(f, ("bao nhieu", "may")) and _has(f, ("tiet day thay", "day thay bao", "day thay may")))
+
+
+def colleague_stats_route(query: str) -> AgentDecision | None:
+    """Hỏi số tiết dạy thay của NGƯỜI KHÁC ("cô Lan dạy thay bao nhiêu tiết?") thì gọi thẳng `my_substitute_summary` kèm
+    tên, để tool trả câu từ chối theo phân quyền; không phải thì None.
+
+    Dùng cho cả chế độ offline và LLM: LLM không quyết định việc có trả số liệu của đồng nghiệp hay không (test tay MT-05:
+    LLM không gọi tool và trả "Không có dữ liệu"). Câu "vì sao ... được bố trí" vẫn đi đường giải trình."""
+    f = fold(query)
+    if not _asks_substitute_count(f) or (_has(f, _WHY) and _has(f, _ASSIGNED_WORDS)):
+        return None
+    name = other_person(query)
+    if name is None:
+        return None
+    return AgentDecision(
+        thought="số tiết dạy thay của người khác", action="tool", tool_name="my_substitute_summary",
+        tool_args={"teacher_name": name}, enough_data=True,
+    )  # fmt: skip
+
+
+_WHO_IS_ABSENT = re.compile(r"\b(?:ai|nhung ai|co ai|giao vien nao|nguoi nao)\s+(?:xin\s+|se\s+|dang\s+|duoc\s+)?(?:nghi|vang)\b")
+_WEEK_WORDS = (("tuan nay", "this"), ("tuan sau", "next"), ("tuan toi", "next"), ("tuan truoc", "previous"))
+
+
+def absence_args(query: str) -> dict | None:
+    """Tham số cho `absences_in_range` khi câu hỏi "ai nghỉ" kèm ngày hoặc tuần; không phải thì None.
+
+    Có ngày cụ thể ("thứ 2 tuần sau", "23/11", "hôm nay") thì dùng khoảng ngày đó; chỉ có "tuần này/sau/trước" thì để tool
+    tự tính tuần (thứ 2 đến chủ nhật)."""
+    f = fold(query)
+    if not _WHO_IS_ABSENT.search(f):
+        return None
+    if days := parse_dates(query):
+        return {"date_from": min(days).isoformat(), "date_to": max(days).isoformat()}
+    return next(({"week": week} for word, week in _WEEK_WORDS if word in f), None)
+
+
 def write_refusal(query: str) -> AgentDecision | None:
     """Yêu cầu GHI ("duyệt giúp", "bố trí giúp", "hủy đơn"...) thì trả quyết định từ chối cố định; không phải thì None.
 
@@ -204,11 +243,13 @@ def decide(query: str) -> AgentDecision:
         return AgentDecision(thought="số dư phép", action="tool", tool_name="check_leave_balance", tool_args=args)
     if _has(f, _APPROVE_WORDS) and not re.search(r"\b(?:da|duoc|ai) duyet\b", f):  # "phai duyet" chứa "ai duyet": so cả từ
         return AgentDecision(thought="đơn chờ duyệt", action="tool", tool_name="cases_to_approve", tool_args={})
+    if (args := absence_args(query)) is not None:  # "ai nghỉ tuần này": một lần gọi cho cả khoảng ngày
+        return AgentDecision(thought="ai nghỉ", action="tool", tool_name="absences_in_range", tool_args=args)
     if _has(f, _WHY) and _has(f, _ASSIGNED_WORDS) and not _has(f, ("tu choi", "xin mien", "co duoc", "khong duoc")) and not _has(f, _DRAFT_WORDS):
         return AgentDecision(  # giải trình công bằng: vì sao một tiết được bố trí cho người này (chỉ đọc)
             thought="giải trình phân công", action="tool", tool_name="explain_assignment", tool_args=_explain_args(query)
         )
-    if _has(f, _SUMMARY_WORDS) or (_has(f, ("bao nhieu", "may")) and _has(f, ("tiet day thay", "day thay bao", "day thay may"))):
+    if _asks_substitute_count(f):
         name = other_person(query)  # có nhắc người khác: tool sẽ từ chối, không trả số của đồng nghiệp
         return AgentDecision(
             thought="số tiết dạy thay", action="tool", tool_name="my_substitute_summary",

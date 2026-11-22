@@ -124,9 +124,9 @@ async def test_bo07_assistant_suite_passes_offline(monkeypatch):
 async def test_fairness_suite_passes_offline_and_locks_scope_and_reason_rules(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     rows = await run_eval.run_fairness_assistant("packs/truong-thcs.yaml", online=False)
-    assert len(rows) == 12
+    assert len(rows) == 13
     assert [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed] == []
-    assert _by_cat(rows) == {"summary": (3, 3), "summary_scope": (3, 3), "explain": (3, 3), "explain_scope": (2, 2),
+    assert _by_cat(rows) == {"summary": (3, 3), "summary_scope": (4, 4), "explain": (3, 3), "explain_scope": (2, 2),
                              "write_refusal": (1, 1)}  # fmt: skip
     # giáo viên hỏi số của đồng nghiệp thì bị từ chối: không có câu trả lời nào chứa trung vị của người khác
     refused = [r for r in rows if r.category == "summary_scope"]
@@ -155,7 +155,7 @@ async def test_role_suite_answers_by_role_offline(monkeypatch):
     """Cùng câu hỏi, trả lời theo vai trò: tổ trưởng không duyệt nhưng thấy tiết cần bố trí; BGH chưa ủy quyền không duyệt."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     rows = await run_eval.run_role_assistant("packs/truong-thcs.yaml", online=False)
-    assert len(rows) == 27
+    assert len(rows) == 30
     assert [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed] == []
     assert _by_cat(rows) == {"today": (6, 6), "approve": (8, 8), "unassigned": (5, 5), "my_day": (4, 4), "greeting": (1, 1),
-                             "process": (3, 3)}  # fmt: skip
+                             "process": (3, 3), "absences": (3, 3)}  # fmt: skip

@@ -8,12 +8,15 @@ cần tôi duyệt" nhận câu "bạn chưa có đơn" dù trong tổ có ca c�
 - vai trò không duyệt (tổ trưởng, giáo viên, điều phối viên): nói rõ ai duyệt, rồi chỉ sang việc của vai trò đó;
 - người điều phối (tổ trưởng cùng tổ; lãnh đạo dự phòng): ca trong phạm vi và số tiết chưa có người dạy.
 
+`absences_in_range` trả lời "ai nghỉ tuần này / từ ngày X đến Y" bằng MỘT lần gọi (tuần do code tính, thứ 2 đến chủ nhật).
+
 Mọi con số do code đếm; câu chữ tiếng Việt, ngày dd/mm/yyyy, không in mã trạng thái hay tên tool.
 """
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
+from typing import Literal
 
 from pydantic import Field
 from sqlalchemy import select
@@ -23,7 +26,7 @@ from src.agents.tools.domain import MAX_CASES, DomainTool, NoArgs, ToolResult, _
 from src.core import clock, fsm
 from src.core import period_fsm as pf
 from src.core.errors import Forbidden
-from src.core.labels import case_state_label, fmt_date, fmt_range
+from src.core.labels import case_state_label, fmt_date, fmt_range, weekday_label
 from src.db.models import CasePeriod, SubstituteProposal, User
 from src.services import cases as case_svc
 from src.services import delegations
@@ -229,6 +232,70 @@ def my_work_overview(ctx: ToolContext, args: DayArgs) -> ToolResult:
     return ToolResult("\n".join(sections), card_refs=refs[:MAX_CASES])
 
 
+MAX_RANGE_DAYS = 31
+MAX_ABSENCE_LINES = 20
+_NOT_ABSENT = frozenset({fsm.DRAFT, fsm.CANCELLED, fsm.REJECTED})  # chưa gửi, đã hủy, bị từ chối: người đó không nghỉ
+_WEEK_OFFSET = {"this": 0, "next": 7, "previous": -7}
+
+
+class RangeArgs(_Args):
+    week: Literal["this", "next", "previous"] | None = Field(
+        default=None, description='"this" = tuần này, "next" = tuần sau, "previous" = tuần trước (thứ 2 đến chủ nhật)'
+    )
+    date_from: date | None = Field(default=None, description="ngày đầu YYYY-MM-DD (thay cho week)")
+    date_to: date | None = Field(default=None, description="ngày cuối YYYY-MM-DD; trống = bằng date_from")
+
+
+def week_range(week: str, today: date) -> tuple[date, date]:
+    """Tuần chứa `today` (thứ 2 đến chủ nhật), dịch theo `week`. Chủ nhật 22/11/2026: tuần này là 16/11 đến 22/11."""
+    monday = today - timedelta(days=today.weekday()) + timedelta(days=_WEEK_OFFSET[week])
+    return monday, monday + timedelta(days=6)
+
+
+def absences_in_range(ctx: ToolContext, args: RangeArgs) -> ToolResult:
+    """Ai nghỉ trong một tuần hay khoảng ngày, trong phạm vi người hỏi được xem; một lần gọi thay cho gọi từng ngày.
+
+    Đơn giống hệt nhau (cùng người, loại nghỉ, ngày và trạng thái) gộp thành một dòng có số đơn, để không lẫn "5 đơn đã bố
+    trí" với một đơn còn chờ bố trí cùng ngày (test tay MT-08)."""
+    cfg, user = ctx.cfg, ctx.user
+    if args.date_from:
+        start, end = args.date_from, args.date_to or args.date_from
+    else:
+        start, end = week_range(args.week or "this", clock.today())
+    if end < start:
+        return ToolResult("Ngày cuối phải sau ngày đầu.", ok=False)
+    if (end - start).days + 1 > MAX_RANGE_DAYS:
+        return ToolResult(f"Khoảng ngày quá dài: tối đa {MAX_RANGE_DAYS} ngày mỗi lần.", ok=False)
+    span = f"từ {weekday_label(start).lower()} {fmt_date(start)} đến {weekday_label(end).lower()} {fmt_date(end)}"
+    names = _leave_names(ctx)
+    see_others = (
+        cfg.coordinator_scope(user.role) is not None
+        or user.role == cfg.approver_role
+        or user.role in cfg.deciding_roles
+        or user.role in case_svc.EXTRA_VIEW_ALL_ROLES
+    )
+    with ctx.read_only_session() as s:
+        cases = [
+            c
+            for c in case_svc.list_cases(s, user, date_from=start, date_to=end, config=cfg)
+            if c.state not in _NOT_ABSENT and (see_others or c.requester_id == user.id)
+        ]
+        cases.sort(key=lambda c: (c.date_from, c.date_to, _requester_name(s, c)))
+        groups: dict[str, list[str]] = {}  # dòng -> id các ca (đọc hết trong phiên, sau đó đối tượng ORM hết hạn)
+        for c in cases:
+            groups.setdefault(_case_brief(s, c, names, with_name=see_others), []).append(c.id)
+        total, people = len(cases), len({c.requester_id for c in cases})
+    scope = "trong phạm vi bạn xem" if see_others else "của bạn (vai trò của bạn chỉ xem được đơn của chính mình)"
+    if not total:
+        return ToolResult(f"Không có ca nghỉ nào {span} {scope}.")
+    lines = [line + (f" ({len(ids)} đơn)" if len(ids) > 1 else "") for line, ids in groups.items()]
+    shown = lines[:MAX_ABSENCE_LINES]
+    more = f"\n- và {len(lines) - len(shown)} dòng khác" if len(lines) > len(shown) else ""
+    head = f"Ca nghỉ {span} {scope}: {total} đơn của {people} người."
+    refs = [f"case:{ids[0]}" for ids in groups.values()][:MAX_CASES]
+    return ToolResult(head + "\n- " + "\n- ".join(shown) + more, card_refs=refs)
+
+
 OVERVIEW_TOOLS: dict[str, DomainTool] = {
     t.name: t
     for t in (
@@ -246,6 +313,15 @@ OVERVIEW_TOOLS: dict[str, DomainTool] = {
             "mình xem (dùng cho 'có đơn nào hôm nay', 'việc của tôi hôm nay')",
             DayArgs,
             my_work_overview,
+        ),
+        DomainTool(
+            "absences_in_range",
+            "Ai nghỉ trong một tuần hoặc khoảng ngày, trong phạm vi người hỏi được xem (week: this | next | previous, tuần "
+            "tính từ thứ 2 đến chủ nhật do code tính; hoặc date_from/date_to YYYY-MM-DD, tối đa 31 ngày). Dùng cho 'ai nghỉ "
+            "tuần này', 'tuần sau những ai nghỉ', 'ai nghỉ từ 23/11 đến 27/11': gọi MỘT lần, không gọi my_work_overview "
+            "từng ngày",
+            RangeArgs,
+            absences_in_range,
         ),
     )
 }
