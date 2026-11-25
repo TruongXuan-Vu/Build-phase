@@ -3,7 +3,7 @@ import secrets
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -73,6 +73,16 @@ class Settings(BaseSettings):
     # LangSmith: bật mà key là chuỗi mẫu thì chỉ sinh lỗi trong log (app cảnh báo lúc khởi động)
     langchain_tracing_v2: bool = False
     langchain_api_key: str = ""
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg_driver(cls, url: str) -> str:
+        """Nền tảng quản lý DB (Altare, Heroku, Cloud SQL...) thường cấp `postgres://` hoặc `postgresql://`. SQLAlchemy 2
+        không nhận `postgres://` và mặc định `postgresql://` sang psycopg2 (không cài); repo dùng psycopg 3."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url[len(prefix) :]
+        return url
 
     @model_validator(mode="after")
     def _check_jwt_secret(self) -> "Settings":
