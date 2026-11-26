@@ -4,9 +4,9 @@
 {"id": "policy-04", "category": "dieu_phoi", "query": "Hiệu trưởng có xếp người dạy thay không?", "expect_any": ["PACK-COORDINATION", "TRUONG-DIEU-PHOI"]}
 {"id": "policy-05", "category": "gioi_han", "query": "Một người được dạy thay tối đa bao nhiêu tiết một tuần?", "expect_any": ["PACK-SUBSTITUTE-RULES", "TRUONG-GIOI-HAN"]}
 {"id": "policy-06", "category": "gioi_han", "query": "Chọn người dạy thay thì ưu tiên ai?", "expect_any": ["TRUONG-GIOI-HAN", "PACK-SUBSTITUTE-RULES"]}
-{"id": "policy-07", "category": "dinh_muc", "query": "Định mức tiết dạy của giáo viên THCS là bao nhiêu?", "expect_any": ["TT05-7-3A", "TRUONG-DINH-MUC"], "notes": "viết tắt THCS: từ khóa không khớp 'trung học cơ sở'"}
-{"id": "policy-08", "category": "dinh_muc", "query": "Giáo viên tiểu học phải dạy bao nhiêu tiết mỗi tuần?", "expect_any": ["TT05-7-3A", "TRUONG-DINH-MUC"]}
-{"id": "policy-09", "category": "dinh_muc", "query": "Một năm học có bao nhiêu tuần thực dạy?", "expect_any": ["TT05-5-1A", "TRUONG-DINH-MUC"]}
+{"id": "policy-07", "category": "dinh_muc", "query": "Định mức tiết dạy của giáo viên THCS là bao nhiêu?", "expect_any": ["TT05-7-3", "TRUONG-DINH-MUC"], "notes": "viết tắt THCS: từ khóa không khớp 'trung học cơ sở'"}
+{"id": "policy-08", "category": "dinh_muc", "query": "Giáo viên tiểu học phải dạy bao nhiêu tiết mỗi tuần?", "expect_any": ["TT05-7-3", "TRUONG-DINH-MUC"]}
+{"id": "policy-09", "category": "dinh_muc", "query": "Một năm học có bao nhiêu tuần thực dạy?", "expect_any": ["TT05-5-1", "TRUONG-DINH-MUC"]}
 {"id": "policy-10", "category": "nghi_phep", "query": "Nghỉ phép năm được bao nhiêu ngày?", "expect_any": ["PACK-LEAVE-ANNUAL", "BLLD-113-1"]}
 {"id": "policy-11", "category": "nghi_phep", "query": "Nghỉ ốm có cần giấy khám không?", "expect_any": ["PACK-LEAVE-SICK"]}
 {"id": "policy-12", "category": "nghi_phep", "query": "Nghỉ việc riêng tối đa bao nhiêu ngày?", "expect_any": ["PACK-LEAVE-PERSONAL", "BLLD-115-1"]}
@@ -17,3 +17,10 @@
 {"id": "policy-17", "category": "ngoai_pham_vi", "query": "Thời tiết hôm nay thế nào?", "expect_any": [], "expect_none": true, "notes": "bỏ dấu: 'tiết' trùng 'tiết dạy'"}
 {"id": "policy-18", "category": "ngoai_pham_vi", "query": "Cách nấu phở bò", "expect_any": [], "expect_none": true, "notes": "bỏ dấu: 'bò' trùng 'bố trí'"}
 {"id": "policy-19", "category": "ngoai_pham_vi", "query": "Mật khẩu wifi của trường là gì?", "expect_any": [], "expect_none": true}
+{"id": "policy-20", "category": "ngoai_pham_vi", "query": "Giáo viên nên mặc gì đi dạy?", "expect_any": [], "expect_none": true, "notes": "cặp 'giáo viên' có ở gần nửa kho (review 25/11)"}
+{"id": "policy-21", "category": "ngoai_pham_vi", "query": "Học sinh thích ăn gì?", "expect_any": [], "expect_none": true, "notes": "cặp 'học sinh' phổ biến trong TT05"}
+{"id": "policy-22", "category": "ngoai_pham_vi", "query": "Hiệu trưởng tên là gì?", "expect_any": [], "expect_none": true, "notes": "cặp 'hiệu trưởng' phổ biến"}
+{"id": "policy-23", "category": "pham_vi", "query": "Giáo viên được nghỉ phép năm bao nhiêu ngày?", "expect_any": ["PHAMVI-GV-NGHI", "TT05-6-1", "TT05-6-2", "PACK-LEAVE-ANNUAL"], "notes": "không được chỉ dẫn BLLĐ Điều 113 (12 ngày) cho giáo viên"}
+{"id": "policy-24", "category": "bhxh", "query": "Con ốm thì giáo viên được nghỉ chăm con mấy ngày?", "expect_any": ["BHXH-44-1", "BHXH-44-2", "BHXH-44-3"]}
+{"id": "policy-25", "category": "bhxh", "query": "Nghỉ ốm cần giấy tờ gì để hưởng trợ cấp BHXH?", "expect_any": ["BHXH-47-1", "BHXH-47-2", "BHXH-47-3"]}
+{"id": "policy-26", "category": "dieu_le", "query": "Tổ trưởng chuyên môn có nhiệm vụ gì?", "expect_any": ["DLTH-14-1", "DLTH-14-2", "DLTH-14-3"]}

@@ -48,6 +48,10 @@ class LeaveType(_Strict):
     name: Text
     yearly_quota_days: float = Field(ge=0, le=366)
     needs_attachment: bool = False
+    # Mã đoạn văn bản gốc (verbatim) làm căn cứ pháp lý trên thẻ duyệt, theo thứ tự ưu tiên. Thẻ lấy mã đầu tiên có
+    # trong kho; trống hoặc không mã nào có thì tìm trong kho (bỏ qua ghi chép của nhóm). Trường học cần khai báo vì
+    # giáo viên là viên chức: phép năm theo Thông tư 05/2025, không theo 12 ngày của Bộ luật Lao động.
+    legal_basis: list[str] = Field(default_factory=list)
 
 
 class UrgentRule(_Strict):

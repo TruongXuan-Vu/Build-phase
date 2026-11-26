@@ -18,6 +18,7 @@ Ghi chép của nhóm (`verbatim: false`) luôn là "chưa đối chiếu".
 from __future__ import annotations
 
 import logging
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -219,6 +220,10 @@ _SYNONYMS = (
     ("dam cuoi", "ket hon"),
     ("cuoi vo", "ket hon"),
     ("cuoi chong", "ket hon"),
+    # viết tắt cấp học: văn bản luật luôn viết đầy đủ
+    ("thcs", "trung hoc co so"),
+    ("thpt", "trung hoc pho thong"),
+    ("bhxh", "bao hiem xa hoi"),
 )
 
 
@@ -235,24 +240,43 @@ def keyword_scores(pack: Pack, question: str) -> dict[str, float]:
         return {}
     q_pairs = set(zip(q, q[1:], strict=False))
     docs = [(s.id, _terms(f"{s.title} {s.text}")) for s in corpus(pack)]
-    # Từ có trong >= 40% số đoạn ("tiết", "ngày", "giáo viên") chỉ tính nửa điểm: hai từ phổ biến như vậy trùng nhau
-    # ("Thời tiết ngày mai") chưa đủ để coi là cùng chủ đề. Cặp từ liền nhau vẫn tính đủ.
+    pairs_of = [set(zip(words, words[1:], strict=False)) for _, words in docs]
     df: dict[str, int] = {}
-    for _, words in docs:
+    pair_df: dict[tuple[str, str], int] = {}
+    for (_, words), pairs in zip(docs, pairs_of, strict=True):
         for w in set(words):
             df[w] = df.get(w, 0) + 1
-    common = {w for w, n in df.items() if n >= COMMON_WORD_SHARE * len(docs)}
+        for pr in pairs:
+            pair_df[pr] = pair_df.get(pr, 0) + 1
+    # Trọng số theo độ hiếm (IDF), áp cho cả từ lẫn cặp từ liền nhau: có trong <= RARE_DOCS đoạn thì đủ điểm (1 cho từ,
+    # 2 cho cặp), càng phổ biến càng ít điểm. Kho nhiều điều luật thì "phổ" (phổ thông), "này" (Điều này) và các cặp như
+    # "giáo viên", "lao động" xuất hiện khắp nơi; tính đủ điểm thì "Cách nấu phở bò" hay "Giáo viên nên mặc gì" cũng khớp.
+    # Kho rất nhỏ (<= RARE_DOCS đoạn) thì mọi từ đều coi là hiếm.
+    n_docs = len(docs)
+    if n_docs <= RARE_DOCS:
+
+        def rarity(n: int) -> float:
+            return 1.0
+
+    else:
+        denom = math.log(n_docs / RARE_DOCS)
+
+        def rarity(n: int) -> float:
+            return max(0.0, min(1.0, math.log(n_docs / n) / denom))
+
     out: dict[str, float] = {}
-    for sid, words in docs:
+    for (sid, words), pairs in zip(docs, pairs_of, strict=True):
         shared = set(q) & set(words)
-        hit = sum(0.5 if w in common else 1.0 for w in shared) + 2 * len(q_pairs & set(zip(words, words[1:], strict=False)))
+        hit = sum(rarity(df[w]) for w in shared) + sum(2 * rarity(pair_df[pr]) for pr in q_pairs & pairs)
         if hit:
             out[sid] = hit
     return out
 
 
-COMMON_WORD_SHARE = 0.4
-# Một từ chung (điểm 1) là chưa đủ: bỏ dấu làm trùng nghĩa ("thời tiết" và "tiết dạy", "bò" và "bố trí")
+# Từ có trong không quá chừng này đoạn được coi là hiếm (1 điểm khi trùng); xem keyword_scores
+RARE_DOCS = 3
+# Ngưỡng nhận một đoạn: tương đương một cặp từ hiếm, hoặc khoảng hai từ hiếm. Một từ chung là chưa đủ vì bỏ dấu làm trùng
+# nghĩa ("thời tiết" và "tiết dạy", "bò" và "bố trí")
 MIN_KEYWORD_SCORE = 2
 
 

@@ -27,6 +27,8 @@ leave_types:
     name: "Nghỉ phép năm"
     yearly_quota_days: 12
     needs_attachment: false
+    legal_basis: [TT05-6-1]          # tùy chọn: mã đoạn verbatim làm căn cứ trên thẻ duyệt (mã đầu tiên có trong kho);
+                                     # bỏ trống thì thẻ tự tìm trong kho, bỏ qua ghi chép của nhóm
   - code: sick
     name: "Nghỉ ốm"
     yearly_quota_days: 30

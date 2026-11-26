@@ -20,14 +20,17 @@ leave_types:
     name: "Nghỉ phép năm"
     yearly_quota_days: 12
     needs_attachment: false
+    legal_basis: [TT05-6-1]  # căn cứ trên thẻ duyệt: giáo viên nghỉ hằng năm theo TT05 (nghỉ hè), không theo BLLĐ Điều 113
   - code: sick
     name: "Nghỉ ốm"
     yearly_quota_days: 30
     needs_attachment: true
+    legal_basis: [BHXH-42-1]
   - code: personal
     name: "Nghỉ việc riêng"
     yearly_quota_days: 3
     needs_attachment: false
+    legal_basis: [BLLD-115-1]  # BLLĐ áp dụng cho nghỉ việc riêng, xem PHAMVI-BLLD
 
 approval:                    # MỘT bước duyệt, định tuyến theo cơ sở của người tạo đơn
   approver_role: principal   # duyệt đơn của mọi cơ sở trong trường
@@ -74,17 +77,33 @@ holidays:                    # dùng khi đếm ngày làm việc
 
 policy_corpus:               # văn bản đưa vào RAG (scripts/build_policy_index.py); thiếu file chỉ là cảnh báo
   - doc_id: blld_2019
-    title: "Bộ luật Lao động 2019 (Luật số 45/2019/QH14)"
+    title: "Bộ luật Lao động 2019 (Luật số 45/2019/QH14) — luật lao động chung; giáo viên viên chức áp dụng có giới hạn"
     path: docs/policies/blld_2019.md
     effective_from: "2021-01-01"
     verbatim: true           # trích nguyên văn, xem nguồn trong file
-    source_url: "https://luatvietnam.vn/lao-dong/bo-luat-lao-dong-2019-so-45-2019-qh14-179015-d1.html"
+    source_url: "https://vbpl.vn/van-ban/chi-tiet/bo-luat-lao-dong-so-45-2019-qh14--139264"
   - doc_id: tt05_2025
     title: "Thông tư 05/2025/TT-BGDĐT (chế độ làm việc của giáo viên phổ thông)"
     path: docs/policies/tt05_2025.md
     effective_from: "2025-04-22"
     verbatim: true
-    source_url: "https://luatvietnam.vn/giao-duc/thong-tu-05-2025-tt-bgddt-quy-dinh-che-do-lam-viec-doi-voi-giao-vien-pho-thong-du-bi-dai-hoc-392691-d1.html"
+    source_url: "https://vbpl.vn/van-ban/chi-tiet/thong-tu-so-05-2025-tt-bgddt-quy-dinh-che-do-lam-viec-doi-voi-giao-vien-pho-thong-du-bi-dai-hoc--176070"
+  - doc_id: dieu_le_truong_2020
+    title: "Điều lệ trường trung học (Thông tư 32/2020/TT-BGDĐT)"
+    path: docs/policies/dieu_le_truong_2020.md
+    effective_from: "2020-11-01"
+    verbatim: true
+    source_url: "https://vbpl.vn/van-ban/chi-tiet/thong-tu-so-32-2020-tt-bgddt-ban-hanh-dieu-le-truong-trung-hoc-co-so-truong-trung-hoc-pho-thong-va-truong-pho-thong-co-nhieu-cap-hoc--144125"
+  - doc_id: bhxh_2024
+    title: "Luật Bảo hiểm xã hội 2024 (Luật số 41/2024/QH15)"
+    path: docs/policies/bhxh_2024.md
+    effective_from: "2025-07-01"
+    verbatim: true
+    source_url: "https://vbpl.vn/van-ban/chi-tiet/luat-bao-hiem-xa-hoi-so-41-2024-qh15--175027"
+  - doc_id: pham_vi_ap_dung
+    title: "Phạm vi áp dụng văn bản đối với giáo viên (ghi chú của nhóm)"
+    path: docs/policies/pham-vi-ap-dung.md
+    effective_from: "2026-11-25"   # ghi chép của nhóm: verbatim false, hiển thị "chưa đối chiếu"
   - doc_id: quy_che_truong
     title: "Quy tắc dạy thay của trường (ghi chép, xác nhận 18/11/2026)"
     path: docs/policies/quy-che-truong.md

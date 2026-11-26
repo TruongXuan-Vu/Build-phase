@@ -26,15 +26,15 @@ from src.services.vector_store import VectorStore, default_chroma_dir, setting
 
 log = logging.getLogger(__name__)
 
-# e5-small cho độ giống cosine khá cao cả với câu không liên quan (đo trên kho này: 0.78 đến 0.81), câu đúng chủ đề
-# thường từ 0.85. Luật nhận một đoạn:
+# e5-small cho độ giống cosine khá cao cả với câu không liên quan. Đo lại 25/11/2026 trên kho 102 đoạn (thêm Bộ luật Lao
+# động, TT05, Điều lệ trường, Luật BHXH): câu lạc đề lên tới 0.83–0.86 ("Giáo viên nên mặc gì đi dạy?"), câu đúng chủ
+# đề thường từ 0.88. Luật nhận một đoạn:
 # - độ giống >= MIN_SIMILARITY; hoặc
-# - độ giống >= KEYWORD_FLOOR VÀ điểm từ khóa >= MIN_KEYWORD_SCORE. Một từ chung là chưa đủ vì bỏ dấu làm trùng nghĩa
-#   ("thời tiết" và "tiết dạy", "bò" và "bố trí").
-MIN_SIMILARITY = float(os.environ.get("POLICY_MIN_SIMILARITY", "0.83"))
-KEYWORD_FLOOR = 0.80
+# - độ giống >= KEYWORD_FLOOR VÀ điểm từ khóa >= MIN_KEYWORD_SCORE (điểm theo độ hiếm, xem policy.keyword_scores).
+MIN_SIMILARITY = float(os.environ.get("POLICY_MIN_SIMILARITY", "0.87"))
+KEYWORD_FLOOR = 0.83
 MIN_KEYWORD_SCORE = policy.MIN_KEYWORD_SCORE
-KEYWORD_WEIGHT = 0.02  # mỗi điểm từ khóa cộng vào độ giống, để câu hỏi chứa đúng thuật ngữ được ưu tiên
+KEYWORD_WEIGHT = 0.1  # mỗi điểm từ khóa (theo độ hiếm) cộng vào độ giống. Độ giống của các đoạn đã qua ngưỡng chỉ chênh vài phần trăm (0.85–0.91), nên điểm từ khóa quyết định thứ tự: khoản chứa đúng thuật ngữ đứng trên khoản ngắn chỉ giống chung chung
 
 
 def collection_name(pack: Pack) -> str:
@@ -90,7 +90,9 @@ class PolicyIndex:
         if not question.strip():
             return []
         kw = policy.keyword_scores(pack, question)
-        hits = self.store.query(collection_name(pack), self.embedder.query(question), max(k * 3, 8))
+        # Lấy rộng (kho chỉ vài trăm đoạn): đoạn khớp từ khóa nhất có thể đứng ngoài top 8 theo độ giống (khoản dài thua khoản
+        # ngắn về cosine), lấy hẹp thì điểm từ khóa không còn cơ hội kéo nó lên.
+        hits = self.store.query(collection_name(pack), self.embedder.query(question), max(k * 10, 30))
         by_id = {s.id: (i, s) for i, s in enumerate(policy.corpus(pack))}
         scored = []
         for h in hits:

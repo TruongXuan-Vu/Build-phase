@@ -1686,7 +1686,13 @@ class _Loader:
             cites.append(
                 CitationBlock(source=own.source, quote=own.quote, verified=policy.verify_quote(pack, own.id, own.quote))
             )
-        legal = next((h for h in policy.search(pack, f"{lt.name} người lao động được nghỉ") if h.kind != "pack"), None)
+        # Căn cứ pháp lý phải là văn bản gốc (verbatim): ghi chép của nhóm luôn "chưa đối chiếu", không làm căn cứ cho
+        # người duyệt. Pack khai báo legal_basis thì dùng; không có thì tìm trong kho.
+        declared = (policy.by_id(pack, i) for i in lt.legal_basis)
+        legal = next((s for s in declared if s is not None and s.kind == "verbatim"), None)
+        if legal is None:
+            hits = policy.search(pack, f"{lt.name} người lao động được nghỉ")
+            legal = next((h for h in hits if h.kind == "verbatim"), None)
         if legal is not None:
             cites.append(
                 CitationBlock(

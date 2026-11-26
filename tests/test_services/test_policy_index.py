@@ -25,9 +25,9 @@ def pack():
 def test_corpus_has_pack_rules_verbatim_law_and_team_notes(pack):
     kinds = {s.id: s.kind for s in policy.corpus(pack)}
     assert kinds["PACK-COORDINATION"] == "pack"
-    assert kinds["BLLD-113-1"] == kinds["BLLD-115-1"] == kinds["TT05-7-3A"] == kinds["TT05-5-1A"] == "verbatim"
+    assert kinds["BLLD-113-1"] == kinds["BLLD-115-1"] == kinds["TT05-7-3"] == kinds["TT05-5-1"] == "verbatim"
     assert kinds["TRUONG-DIEU-PHOI"] == kinds["TRUONG-DINH-MUC"] == "note"
-    law = policy.by_id(pack, "TT05-7-3A")
+    law = policy.by_id(pack, "TT05-7-3")
     assert "trung học cơ sở là 19 tiết" in law.quote and law.source_url.startswith("https://")
 
 
@@ -69,7 +69,7 @@ def test_hybrid_search_finds_labelled_sources(pack):
     policy_index.build(pack, emb, store)
     index = policy_index.PolicyIndex(emb, store, min_similarity=0.9, keyword_floor=0.0)  # ngưỡng cho embedder giả
     ids = [s.id for s in index.search(pack, "Định mức tiết dạy của giáo viên trung học cơ sở là bao nhiêu tiết?", 3)]
-    assert "TT05-7-3A" in ids
+    assert "TT05-7-3" in ids
     ids = [s.id for s in index.search(pack, "Người lao động được nghỉ hằng năm bao nhiêu ngày?", 3)]
     assert "BLLD-113-1" in ids
     assert index.search(pack, "   ", 3) == []
@@ -93,10 +93,10 @@ def test_search_uses_active_index_and_falls_back_to_keywords(pack, monkeypatch):
     class Fake:
         def search(self, p, q, k):
             calls.append(q)
-            return [policy.by_id(p, "TT05-5-1A")]
+            return [policy.by_id(p, "TT05-5-1")]
 
     monkeypatch.setattr(policy_index, "active_index", lambda: Fake())
-    assert [s.id for s in policy.search(pack, "bất kỳ")] == ["TT05-5-1A"] and calls == ["bất kỳ"]
+    assert [s.id for s in policy.search(pack, "bất kỳ")] == ["TT05-5-1"] and calls == ["bất kỳ"]
 
     class Stale:
         def search(self, p, q, k):
@@ -134,7 +134,7 @@ def test_chroma_store_roundtrip(pack, tmp_path):
     again = ChromaStore(tmp_path / "chroma")  # mở lại từ đĩa
     assert policy_index.build(pack, emb, again).rebuilt is False
     index = policy_index.PolicyIndex(emb, again, min_similarity=0.9, keyword_floor=0.0)
-    assert "TT05-7-3A" in [s.id for s in index.search(pack, "định mức tiết dạy trung học cơ sở", 3)]
+    assert "TT05-7-3" in [s.id for s in index.search(pack, "định mức tiết dạy trung học cơ sở", 3)]
 
 
 def test_snippet_is_frozen_with_source_fields():
