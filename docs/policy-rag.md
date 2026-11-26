@@ -38,22 +38,41 @@ Mỗi đoạn có `id`, `source` (tên văn bản), `title`, `text` (nguyên câ
 `verify_quote(pack, id, quote)` chỉ trả true khi đoạn thuộc loại `pack` hoặc `verbatim` **và** câu trích nằm nguyên trong
 đoạn (chỉ gộp khoảng trắng). Sửa một chữ là ra false.
 
-Kho của pack Trường có 15 đoạn:
+Kho của pack Trường có 105 đoạn (cập nhật 25/11/2026): 8 đoạn `pack`, 90 đoạn `verbatim`, 7 đoạn `note`.
 
 | File | Loại | Đoạn | Nguồn |
 |---|---|---|---|
-| (pack) | `pack` | 7 | `packs/truong-thcs.yaml` |
-| `docs/policies/blld_2019.md` | `verbatim` | `BLLD-113-1` (nghỉ hằng năm, khoản 1), `BLLD-115-1` (nghỉ việc riêng hưởng lương, khoản 1) | Bộ luật Lao động 2019, luatvietnam.vn |
-| `docs/policies/tt05_2025.md` | `verbatim` | `TT05-5-1A` (37 tuần, gồm 35 tuần thực dạy), `TT05-7-3A` (định mức 23/19/17 tiết) | Thông tư 05/2025/TT-BGDĐT, luatvietnam.vn |
+| (pack) | `pack` | 8 (`PACK-LEAVE-*`, `PACK-APPROVAL`, `PACK-COORDINATION`, `PACK-SUBSTITUTE-*`, `PACK-EXEMPTION`) | `packs/truong-thcs.yaml` |
+| `docs/policies/blld_2019.md` | `verbatim` | 25: Điều 105, 111, 112, 113, 114, 115, 139 (một khoản một đoạn, mã `BLLD-<điều>-<khoản>`) | Bộ luật Lao động 2019, vbpl.vn |
+| `docs/policies/tt05_2025.md` | `verbatim` | 28: Điều 4, 5, 6, 7, 9, 12, 13 (`TT05-<điều>-<khoản>`) | Thông tư 05/2025/TT-BGDĐT, vbpl.vn |
+| `docs/policies/dieu_le_truong_2020.md` | `verbatim` | 16: Điều 11 (bỏ khoản 4, xem dưới), 14, 27, 29 của Điều lệ (`DLTH-<điều>-<khoản>`) | Điều lệ trường trung học, Thông tư 32/2020/TT-BGDĐT, vbpl.vn |
+| `docs/policies/bhxh_2024.md` | `verbatim` | 21: Điều 42, 43, 44, 47, 53 (`BHXH-<điều>-<khoản>`) | Luật Bảo hiểm xã hội 2024, vbpl.vn |
+| `docs/policies/pham-vi-ap-dung.md` | `note` | `PHAMVI-GV-NGHI`, `PHAMVI-BLLD`, `PHAMVI-CAP-HUYEN` | Ghi chú của nhóm: văn bản nào áp dụng cho giáo viên viên chức |
 | `docs/policies/quy-che-truong.md` | `note` | `TRUONG-DUYET`, `TRUONG-DIEU-PHOI`, `TRUONG-GIOI-HAN`, `TRUONG-DINH-MUC` | Quy tắc đã xác nhận với trường ngày 18/11 (ghi chép) |
 | `data/policies/noi-bo.md` | `note` | chưa có | Văn bản nội bộ thật của trường. **Gitignore, chỉ để trên máy** |
 
-Lưu ý về nguồn:
+Cách thu thập (25/11/2026):
 
-- Văn bản pháp luật được trích **nguyên văn**, từ trang luatvietnam.vn đọc ngày 18/11/2026. Không bịa, không diễn giải.
-  Văn bản quy phạm pháp luật không thuộc đối tượng bảo hộ quyền tác giả (Luật Sở hữu trí tuệ, Điều 15).
-- Thông tư 05/2025 đã được sửa đổi bởi Thông tư 12/2025/TT-BGDĐT. **Chưa kiểm tra** bản sửa đổi có chạm Điều 5 và Điều 7
-  không. Cần đối chiếu bản hợp nhất trước khi dùng làm căn cứ chính thức.
+1. Tìm số hiệu văn bản trên https://vbpl.vn (Cơ sở dữ liệu quốc gia về văn bản pháp luật) để lấy địa chỉ trang chi tiết.
+   luatvietnam.vn và thuvienphapluat.vn trả 403 với client tự động; bản PDF trên datafiles.chinhphu.vn là ảnh scan.
+2. Tải HTML trang chi tiết bằng curl, trích chữ bằng `scripts/vbpl_extract.py` (toàn văn nằm trong dữ liệu Next.js của trang;
+   chuẩn hóa NFC, bỏ soft hyphen).
+3. Tách một khoản một đoạn bằng `scripts/build_policy_corpus.py` (không sửa mục đã có, không thêm mục trùng nội dung).
+4. Dựng lại index: `python scripts/build_policy_index.py`.
+
+Lưu ý về nguồn và phạm vi áp dụng:
+
+- Văn bản pháp luật được trích **nguyên văn**. Văn bản quy phạm pháp luật không thuộc đối tượng bảo hộ quyền tác giả
+  (Luật Sở hữu trí tuệ, Điều 15).
+- **Giáo viên trường công lập là viên chức:** chế độ làm việc và nghỉ hằng năm theo Thông tư 05/2025 (nghỉ hè), không theo
+  12 ngày nghỉ hằng năm và 8 giờ/ngày của Bộ luật Lao động. Bộ luật Lao động được đánh dấu là luật chung trong pack; đoạn
+  `PHAMVI-*` nói rõ phạm vi; prompt trả lời ưu tiên Thông tư 05/2025 cho câu hỏi về giáo viên.
+- **Đã bỏ Điều lệ Điều 11 khoản 4** (Chủ tịch UBND cấp huyện bổ nhiệm hiệu trưởng): cấp huyện kết thúc hoạt động từ
+  01/07/2025. `effective_from` hiện không dùng trong tìm kiếm, nên chưa có cách đánh dấu một đoạn đã bị sửa đổi.
+- **Chưa kiểm tra văn bản sửa đổi:** Thông tư 05/2025 được sửa bởi Thông tư 12/2025/TT-BGDĐT; các văn bản hướng dẫn Luật Nhà
+  giáo (nếu đã có hiệu lực) có thể thay thế một phần. Cần đối chiếu bản hợp nhất trước khi dùng làm căn cứ chính thức.
+- Kiểm tra trích dẫn trong eval (`c-<mã>`) so đoạn với chính nó: chứng minh `verify_quote` hoạt động, **không** chứng minh khớp
+  văn bản gốc. Độ khớp với bản gốc đã được đối chiếu một lần bằng tay ngày 25/11 (review độc lập, cả 93 đoạn).
 - Muốn thêm văn bản nội bộ của trường: đặt file `## [MÃ] Tiêu đề` vào `data/policies/noi-bo.md` (đánh dấu `verbatim: true` trong
   pack nếu đó là bản gốc đã ban hành), rồi chạy lại script build.
 

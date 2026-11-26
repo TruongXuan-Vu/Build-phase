@@ -1,6 +1,6 @@
 # Báo cáo eval P-069
 
-> Sinh bởi `python eval/run_eval.py` lúc 2026-11-22 13:43 UTC, 8.4 giây. Chế độ Trợ lý: offline, tất định (ép bằng --offline).
+> Sinh bởi `python eval/run_eval.py` lúc 2026-11-26 08:18 UTC, 11.3 giây. Chế độ Trợ lý: offline, tất định; kết quả LLM ở results/report_llm.md.
 > Dữ liệu là dữ liệu tổng hợp (không có tên thật hay dữ liệu của trường), trừ bộ real_timetable: TKB thật đã ẩn danh, chỉ chạy trên máy có data/, báo cáo chỉ in số đếm.
 
 | Bộ | Đạt | Ngưỡng |
@@ -9,9 +9,10 @@
 | school: nếu đúng môn là điều kiện cứng (chỉ tham khảo) | 40/40 (100%) | 0% |
 | real_timetable: engine trên TKB thật ẩn danh (495 tiết, 59 mã GV, 16 lớp; 180 ca sinh tự động (145 tiết đồng dạy, 15 ca không ai cùng môn trống); nhãn ở data/eval_real_timetable_cases.jsonl) | 181/181 (100%) | 90% |
 | handover: tách giáo án theo tiết (giáo án tổng hợp, không LLM) | 12/12 (100%) | 100% |
-| rules: quy tắc 18/11 và trích dẫn | 22/22 (100%) | 100% |
+| rules: quy tắc 18/11 và trích dẫn | 111/111 (100%) | 100% |
 | fairness_assign: chọn lệch gợi ý phải có lý do | 9/9 (100%) | 100% |
-| policy: tra quy chế pack Trường, từ khóa | 19/19 (100%) | 80% |
+| policy: tra quy chế pack Trường, từ khóa | 24/26 (92%) | 80% |
+| policy: tra quy chế pack Trường, vector lai (intfloat/multilingual-e5-small@fastembed-0.9.1) | 26/26 (100%) | 80% |
 | school_assistant: Trợ lý dưới pack Trường | 23/23 (100%) | 90% |
 | fairness: Trợ lý giải trình công bằng dạy thay | 13/13 (100%) | 100% |
 | roles: Trợ lý trả lời theo vai trò | 30/30 (100%) | 100% |
@@ -83,11 +84,11 @@ Ca trượt hoặc có ghi chú:
 
 ## rules: quy tắc 18/11 và trích dẫn
 
-Đạt **22/22 (100%)**, ngưỡng 100%: **ĐẠT**
+Đạt **111/111 (100%)**, ngưỡng 100%: **ĐẠT**
 
 | Nhóm | Đạt |
 |---|---|
-| citation | 13/13 |
+| citation | 102/102 |
 | rule_1811 | 9/9 |
 
 Ca trượt hoặc có ghi chú:
@@ -109,10 +110,12 @@ Ca trượt hoặc có ghi chú:
 
 ## policy: tra quy chế pack Trường, từ khóa
 
-Đạt **19/19 (100%)**, ngưỡng 80%: **ĐẠT**
+Đạt **24/26 (92%)**, ngưỡng 80%: **ĐẠT**
 
 | Nhóm | Đạt |
 |---|---|
+| bhxh | 2/2 |
+| dieu_le | 1/1 |
 | dieu_phoi | 2/2 |
 | dinh_muc | 3/3 |
 | duyet | 2/2 |
@@ -120,7 +123,37 @@ Ca trượt hoặc có ghi chú:
 | luat | 2/2 |
 | mien | 2/2 |
 | nghi_phep | 3/3 |
-| ngoai_pham_vi | 3/3 |
+| ngoai_pham_vi | 4/6 |
+| pham_vi | 1/1 |
+
+Ca trượt hoặc có ghi chú:
+
+- TRƯỢT `policy-20` (ngoai_pham_vi): sai không trích đoạn nào (ngoài phạm vi)
+  - top 3: BHXH-42-1
+  - cặp 'giáo viên' có ở gần nửa kho (review 25/11)
+  - kết quả: không có đoạn nào
+- TRƯỢT `policy-21` (ngoai_pham_vi): sai không trích đoạn nào (ngoài phạm vi)
+  - top 3: TT05-13-2, TT05-13-4
+  - cặp 'học sinh' phổ biến trong TT05
+  - kết quả: không có đoạn nào
+
+## policy: tra quy chế pack Trường, vector lai (intfloat/multilingual-e5-small@fastembed-0.9.1)
+
+Đạt **26/26 (100%)**, ngưỡng 80%: **ĐẠT**
+
+| Nhóm | Đạt |
+|---|---|
+| bhxh | 2/2 |
+| dieu_le | 1/1 |
+| dieu_phoi | 2/2 |
+| dinh_muc | 3/3 |
+| duyet | 2/2 |
+| gioi_han | 2/2 |
+| luat | 2/2 |
+| mien | 2/2 |
+| nghi_phep | 3/3 |
+| ngoai_pham_vi | 6/6 |
+| pham_vi | 1/1 |
 
 Ca trượt hoặc có ghi chú:
 
