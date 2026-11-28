@@ -22,6 +22,15 @@ class ChatRequest(BaseModel):
             "(đã do server cấp), nếu không 404"
         ),
     )
+    viewing_thread_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description=(
+            'Luồng người dùng đang mở khi nhắn (vd "case:<id>"), để Trợ lý hiểu "ca này", "đơn này". Server chỉ dùng '
+            "khi người gọi xem được luồng đó; sai hoặc ngoài quyền thì bỏ qua (không báo lỗi, không lộ)"
+        ),
+    )
 
 
 class ChatResponse(BaseModel):

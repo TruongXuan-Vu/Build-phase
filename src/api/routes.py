@@ -48,9 +48,23 @@ def _tool_ctx(user: CurrentUser, session: Session, config: ApprovalConfig) -> To
     return ToolContext(user=user, cfg=config, pack=get_pack(), session_factory=lambda: Session(bind=bind))
 
 
-def _payload(message: str, ctx: ToolContext) -> dict:
-    """Đầu vào một lượt: câu hỏi và mô tả VAI TRÒ người hỏi (duyệt đơn? điều phối?) để LLM chọn đúng tool theo vai trò."""
-    return {"query": message, "asker": describe_asker(ctx)}
+def _viewing(thread_id: str | None, session: Session, user: CurrentUser, config: ApprovalConfig) -> dict | None:
+    """Luồng người dùng đang mở khi nhắn, CHỈ khi họ xem được luồng đó (dựng từ DB như thẻ); không thì None.
+
+    Client chỉ gửi id luồng: tên, trạng thái và mã ca lấy từ server, nên không ai gắn được ca ngoài quyền vào câu hỏi."""
+    if not thread_id:
+        return None
+    try:
+        thread = card_svc.get_thread(session, user, thread_id, config).thread
+    except NotFound:
+        return None
+    return {"thread_id": thread.id, "case_id": thread.case_id, "summary": f"{thread.title} ({thread.subtitle})"}
+
+
+def _payload(message: str, ctx: ToolContext, viewing: dict | None = None) -> dict:
+    """Đầu vào một lượt: câu hỏi, mô tả VAI TRÒ người hỏi (duyệt đơn? điều phối?) để LLM chọn đúng tool theo vai trò, và
+    luồng đang mở (`viewing`). Luôn ghi `viewing` (kể cả None) để lượt sau của cùng phiên không dùng lại luồng cũ."""
+    return {"query": message, "asker": describe_asker(ctx), "viewing": viewing}
 
 
 def _require_own_thread(session_id: str, user: CurrentUser) -> None:
@@ -94,8 +108,9 @@ async def chat(
     Bỏ trống `session_id` → server mở thread mới. Có `session_id` → phải là thread của chính người gọi, nếu không 404."""
     session_id = _session_for(request, user)
     try:
+        viewing = _viewing(request.viewing_thread_id, session, user, config)
         result = await agent.ainvoke(
-            _payload(request.message, ctx := _tool_ctx(user, session, config)), config=_config(session_id, ctx)
+            _payload(request.message, ctx := _tool_ctx(user, session, config), viewing), config=_config(session_id, ctx)
         )
         return _to_chat_response(result, session_id)
     except Exception as exc:
@@ -115,10 +130,13 @@ async def chat_stream_endpoint(
     Lỗi trước khi stream bắt đầu (chưa đăng nhập, session_id không phải của mình, body sai) vẫn là HTTP 401/404/400 như /chat.
     Lỗi giữa chừng là sự kiện `error` chung, không lộ chi tiết. Thẻ trong sự kiện `card` dựng từ DB cho đúng người gọi."""
     session_id = _session_for(request, user)
+    viewing = _viewing(request.viewing_thread_id, session, user, config)
 
     def build_cards(refs: list[str], draft: dict | None = None) -> list:
         cards = []
         for ref in refs:  # id do agent nêu có thể sai hoặc ngoài quyền: bỏ qua, không lộ
+            if viewing is not None and ref == viewing["thread_id"]:
+                continue  # thẻ của luồng đang mở đã nằm ngay trên màn hình: không phát lại bản thứ hai
             try:
                 cards.extend(card_svc.get_thread(session, user, ref, config).cards)
             except NotFound:
@@ -129,7 +147,7 @@ async def chat_stream_endpoint(
 
     events = chat_stream.stream_events(
         agent,
-        _payload(request.message, ctx := _tool_ctx(user, session, config)),
+        _payload(request.message, ctx := _tool_ctx(user, session, config), viewing),
         _config(session_id, ctx),
         session_id,
         build_cards,

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { ConversationsContext, type Conversations } from '../assistant/conversations.ts'
 import { pagesFor } from '../auth/access.ts'
 import { roleName, rolesOf } from '../auth/roles.ts'
 import { useAuth } from '../auth/useAuth.ts'
@@ -26,6 +27,12 @@ function MockNote() {
       Chế độ mock: dữ liệu mẫu trong trình duyệt, không gọi backend.
     </div>
   )
+}
+
+/** Hội thoại với Trợ lý sống cùng khung này, không theo từng trang; đặt `key` theo người dùng và vai trò để dựng lại khi đổi. */
+function ConversationsScope({ children }: { children: ReactNode }) {
+  const state = useState<Conversations>({})
+  return <ConversationsContext.Provider value={state}>{children}</ConversationsContext.Provider>
 }
 
 const NAV = (active: boolean) =>
@@ -172,7 +179,9 @@ export default function Layout() {
         <MockNote />
         <SidebarCloseContext.Provider value={closeSidebar}>
           <SidebarSlotContext.Provider value={slot}>
-            <Outlet />
+            <ConversationsScope key={`${user.id}:${user.role}`}>
+              <Outlet />
+            </ConversationsScope>
           </SidebarSlotContext.Provider>
         </SidebarCloseContext.Provider>
       </div>

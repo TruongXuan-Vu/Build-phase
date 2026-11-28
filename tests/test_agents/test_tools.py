@@ -155,3 +155,26 @@ def test_parse_dates_understands_relative_weekdays():
 def test_suggestion_question_keeps_the_case_id():
     d = decide("Gợi ý người dạy thay cho đơn mã abcd-1234")
     assert d.tool_name == "suggest_substitutes" and d.tool_args == {"case_id": "abcd-1234"}
+
+
+def test_offline_this_case_uses_the_open_thread_and_never_a_guess():
+    from src.agents.offline import open_case_route
+
+    viewing = {"thread_id": "case:abc", "case_id": "abc", "summary": "Đơn xin nghỉ 23/11 (Nháp)"}
+    for query in ("Ca này đang ở bước nào?", "Đơn này ai duyệt", "Đơn nghỉ này thế nào rồi", "Phương án này ổn chưa?"):
+        route = open_case_route(query, viewing)
+        assert route is not None and route.tool_name == "get_case_status" and route.tool_args == {"case_id": "abc"}, query
+    assert open_case_route("Ca này đang ở bước nào?", None) is None  # không mở luồng nào: không đoán
+    assert open_case_route("Ca này đang ở bước nào?", {"thread_id": "delegation:d1", "case_id": None, "summary": ""}) is None
+    assert open_case_route("Nghỉ ốm cần giấy tờ gì?", viewing) is None  # không nhắc "ca này": đi đường thường
+    assert open_case_route("Tôi xin nghỉ ốm ngày 23/11, đơn này gấp", viewing) is None  # soạn đơn mới
+
+
+def test_the_llm_only_hears_about_an_open_case_when_a_case_thread_is_open():
+    """Không mở luồng nào thì prompt không nhắc gì tới "ca đang mở": câu xin nghỉ mới không bị hiểu thành hỏi về một ca."""
+    from src.agents.nodes.reason_node import viewing_context
+
+    assert viewing_context(None) == ""
+    assert viewing_context({"thread_id": "delegation:d1", "case_id": None, "summary": "Ủy quyền"}) == ""
+    line = viewing_context({"thread_id": "case:abc", "case_id": "abc", "summary": "Đơn xin nghỉ 23/11 (Nháp)"})
+    assert line == "Luồng đang mở: Đơn xin nghỉ 23/11 (Nháp), mã ca abc\n"

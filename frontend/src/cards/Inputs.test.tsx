@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { DirectoryUser } from '../types/api.ts'
 import { InputField } from './Inputs.tsx'
@@ -57,5 +58,37 @@ describe('TeacherPicker', () => {
   it('không lọc theo cơ sở khi campus_id trống', async () => {
     render(<InputField input={picker(null)} value="" onChange={() => {}} />)
     expect(await screen.findByRole('option', { name: /gv-b/ })).toBeInTheDocument()
+  })
+})
+
+describe('InputField choice', () => {
+  const leaveType = (def: string | null): ActionInput => ({
+    name: 'leave_type',
+    kind: 'choice',
+    label: 'Loại nghỉ',
+    required: true,
+    default: def,
+    options: [
+      { value: 'annual', label: 'Nghỉ phép năm' },
+      { value: 'sick', label: 'Nghỉ ốm' },
+    ],
+    min: null,
+  })
+
+  it('hiện nhãn của server, chọn một giá trị và trả về mã (không in mã ra màn hình)', async () => {
+    const onChange = vi.fn()
+    render(<InputField input={leaveType('annual')} value="annual" onChange={onChange} />)
+    const select = screen.getByLabelText(/Loại nghỉ/) as HTMLSelectElement
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Nghỉ phép năm', 'Nghỉ ốm'])
+    await userEvent.setup().selectOptions(select, 'Nghỉ ốm')
+    expect(onChange).toHaveBeenCalledWith('sick')
+    expect(screen.queryByText('sick')).not.toBeInTheDocument()
+  })
+
+  it('chưa có giá trị thì có dòng "Chọn…" để ô bắt buộc không tự nhận loại đầu tiên', () => {
+    render(<InputField input={leaveType(null)} value="" onChange={() => {}} />)
+    const select = screen.getByLabelText(/Loại nghỉ/) as HTMLSelectElement
+    expect(select.value).toBe('')
+    expect(select.options[0].textContent).toBe('Chọn…')
   })
 })

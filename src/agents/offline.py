@@ -318,10 +318,28 @@ def decide(query: str) -> AgentDecision:
     return AgentDecision(thought="chào", action="final", enough_data=True, final_answer=HELP)
 
 
+_THIS_CASE = re.compile(r"\b(?:ca|don|luong|ho so|phuong an)\s+(?:nghi\s+)?nay\b")
+
+
+def open_case_route(query: str, viewing: dict | None) -> AgentDecision | None:
+    """Người dùng đang mở luồng của một ca và nói "ca này", "đơn này": tra đúng ca đó, không hỏi lại mã ca.
+
+    `viewing` do server dựng sau khi kiểm tra quyền xem (src/api/routes.py). Soạn đơn mới ("xin nghỉ ...") không đi đường
+    này; yêu cầu ghi đã bị `write_refusal` chặn trước."""
+    case_id = (viewing or {}).get("case_id")
+    f = fold(query)
+    if not case_id or not _THIS_CASE.search(f) or _has(f, _DRAFT_WORDS):
+        return None
+    return AgentDecision(thought="ca đang mở", action="tool", tool_name="get_case_status", tool_args={"case_id": case_id})
+
+
 async def offline_reason(state: AgentState) -> AgentDecision:
     trace = state.get("tool_trace", [])
     if not trace:
-        return decide(state.get("query", ""))
+        query = state.get("query", "")
+        if write_refusal(query) is None and (route := open_case_route(query, state.get("viewing"))) is not None:
+            return route
+        return decide(query)
     last = trace[-1]
     return AgentDecision(thought="đủ dữ kiện", action="final", enough_data=True, final_answer=str(last["output"]))
 

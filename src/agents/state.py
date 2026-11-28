@@ -33,6 +33,9 @@ class AgentState(TypedDict, total=False):
     # Input
     query: str
     asker: str  # vai trò người hỏi (src/agents/tools/overview.py describe_asker) cho prompt LLM; không phải danh tính
+    # Luồng người dùng đang mở khi nhắn, do SERVER dựng sau khi kiểm tra quyền xem (không lấy từ LLM):
+    # {"thread_id", "case_id" | None, "summary"}; None = không mở luồng nào. Để hiểu "ca này", "đơn này".
+    viewing: dict | None
 
     # Vòng lặp ReAct
     iteration_count: int

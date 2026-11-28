@@ -184,8 +184,20 @@ export function createApi(deps: ApiDeps) {
         headers: action.headers ?? undefined,
         body: body ?? undefined,
       }),
-    chatStream: (message: string, sessionId: string | null, signal?: AbortSignal) =>
-      stream('/chat/stream', sessionId ? { message, session_id: sessionId } : { message }, signal),
+    /**
+     * `viewingThreadId`: luồng đang mở khi nhắn (vd "case:<id>"), để Trợ lý hiểu "ca này", "đơn này". Server tự kiểm
+     * tra quyền xem và bỏ qua nếu không hợp lệ.
+     */
+    chatStream: (message: string, sessionId: string | null, viewingThreadId?: string | null, signal?: AbortSignal) =>
+      stream(
+        '/chat/stream',
+        {
+          message,
+          ...(sessionId ? { session_id: sessionId } : {}),
+          ...(viewingThreadId ? { viewing_thread_id: viewingThreadId } : {}),
+        },
+        signal,
+      ),
     chatResume: (sessionId: string, resume: 'approve' | 'reject') =>
       request<{ session_id: string; response?: string }>('/chat/resume', { method: 'POST', body: { session_id: sessionId, resume } }),
 

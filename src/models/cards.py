@@ -28,7 +28,7 @@ CardType = Literal[
 ]
 Tone = Literal["neutral", "info", "success", "warning", "danger"]
 ActionKind = Literal["primary", "secondary", "danger"]
-InputKind = Literal["note", "date", "teacher_picker", "period_selection"]
+InputKind = Literal["note", "date", "teacher_picker", "period_selection", "choice"]
 ThreadGroup = Literal["need_action", "waiting_others", "done"]
 
 
@@ -165,7 +165,8 @@ class ActionInput(_Model):
     label: str
     required: bool = False
     default: Any = None
-    options: list[ActionOption] | None = None  # period_selection: các tiết chọn được
+    # period_selection: các tiết chọn được (chọn nhiều); choice: các giá trị chọn được (chọn MỘT, vd loại nghỉ)
+    options: list[ActionOption] | None = None
     min: date | None = None  # date: ngày sớm nhất chọn được
     # teacher_picker: chỉ hiện người thuộc cơ sở này (pack hard_constraints.same_campus); null = không lọc
     campus_id: str | None = None

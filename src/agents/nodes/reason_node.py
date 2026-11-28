@@ -35,10 +35,10 @@ my_work_overview từng ngày). "Ai duyệt / ai điều phối / ai bố trí /
 trình ra sao / vai trò X làm gì" -> lookup_policy (question = câu hỏi của người dùng). Câu cần nhiều nguồn ("hôm nay tôi
 phải làm gì và có tiết nào trống") thì gọi lần lượt nhiều tool, mỗi vòng một tool. Câu chào hay câu không cần dữ liệu thì
 trả lời ngay (action="final"), không gọi tool.
-</rules>
+{viewing_rule}</rules>
 <context>
 Người hỏi: {asker}
-Query của user: {query}
+{viewing_line}Query của user: {query}
 Kết quả các tool đã chạy (mới nhất cuối):
 {tool_trace}
 Đã dùng {iteration}/{max_iterations} vòng.
@@ -58,6 +58,25 @@ KHÔNG bịa tên tool ngoài danh sách. KHÔNG bịa dữ kiện không có tr
 <verification>Tự đọc lại: tool_name có trong danh sách? final_answer không bịa?</verification>"""
 
 
+# Chỉ thêm vào prompt KHI người dùng đang mở luồng của một ca: không mở gì thì prompt y như trước, để câu xin nghỉ mới
+# ("tôi muốn xin nghỉ ốm") không bị hiểu thành hỏi về một ca nào đó.
+_VIEWING_RULE = """Người dùng đang mở luồng của MỘT ca nghỉ đã có (dòng "Luồng đang mở"). Chỉ khi họ nói "ca này", "đơn này", "tiết
+này", "phương án này" mà không nêu mã thì mới gọi get_case_status với đúng mã ca đó, KHÔNG hỏi lại mã ca. Mọi yêu cầu khác
+(xin nghỉ mới, hỏi quy chế, việc hôm nay, ai nghỉ) xử lý như bình thường, không liên quan tới ca đang mở.
+"""
+
+
+def viewing_context(viewing: dict | None) -> str:
+    """Dòng ngữ cảnh về ca người dùng đang mở (server đã kiểm tra quyền xem, xem src/api/routes.py `_viewing`).
+
+    Rỗng khi không mở luồng nào hoặc luồng không phải một ca nghỉ (vd luồng ủy quyền)."""
+    case_id = (viewing or {}).get("case_id")
+    if not case_id:
+        return ""
+    summary = (viewing or {}).get("summary") or "một ca nghỉ"
+    return f"Luồng đang mở: {summary}, mã ca {case_id}\n"
+
+
 def _tool_line(name: str, tool) -> str:
     sig = tool.signature() if hasattr(tool, "signature") else ""
     return f"- {name}({sig}): {tool.description}"
@@ -75,9 +94,12 @@ async def llm_reason(state: AgentState) -> AgentDecision:
         if (fixed := write_refusal(query) or colleague_stats_route(query)) is not None:
             return fixed
     llm = get_structured_llm("classify", AgentDecision)
+    viewing_line = viewing_context(state.get("viewing"))
     trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
     prompt = _REASON_PROMPT.format(
         asker=state.get("asker") or "(không rõ)",
+        viewing_rule=_VIEWING_RULE if viewing_line else "",
+        viewing_line=viewing_line,
         query=state.get("query", ""),
         tool_trace=trace or "(chưa có)",
         iteration=state.get("iteration_count", 0),

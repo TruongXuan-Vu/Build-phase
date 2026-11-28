@@ -61,7 +61,83 @@
           },
           "inputs": [],
           "confirm": null,
-          "disabled_reason": "Còn thiếu ngày bắt đầu, ngày kết thúc, lý do; trả lời trợ lý để bổ sung"
+          "disabled_reason": "Còn thiếu ngày bắt đầu, ngày kết thúc, lý do; bấm \"Sửa rồi tạo đơn nháp\" để sửa ngay trên thẻ, hoặc trả lời trợ lý"
+        },
+        {
+          "id": "edit_create_draft",
+          "label": "Sửa rồi tạo đơn nháp",
+          "kind": "secondary",
+          "method": "POST",
+          "path": "/api/v1/cases",
+          "headers": null,
+          "body_template": {
+            "leave_type": "{{leave_type}}",
+            "date_from": "{{date_from}}",
+            "date_to": "{{date_to}}",
+            "reason": "{{reason}}",
+            "urgent": false
+          },
+          "inputs": [
+            {
+              "name": "leave_type",
+              "kind": "choice",
+              "label": "Loại nghỉ",
+              "required": true,
+              "default": "annual",
+              "options": [
+                {
+                  "value": "annual",
+                  "label": "Nghỉ phép năm"
+                },
+                {
+                  "value": "sick",
+                  "label": "Nghỉ ốm"
+                },
+                {
+                  "value": "personal",
+                  "label": "Nghỉ việc riêng"
+                }
+              ],
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "date_from",
+              "kind": "date",
+              "label": "Từ ngày",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "date_to",
+              "kind": "date",
+              "label": "Đến ngày",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
+            {
+              "name": "reason",
+              "kind": "note",
+              "label": "Lý do",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
         }
       ],
       "stamp": null

@@ -141,7 +141,7 @@ export interface TimelineBlock {
 export type Block = FactsBlock | PeriodRowsBlock | ChecksBlock | CitationBlock | ImpactNotesBlock | TimelineBlock
 
 export type ActionKind = 'primary' | 'secondary' | 'danger'
-export type InputKind = 'note' | 'date' | 'teacher_picker' | 'period_selection'
+export type InputKind = 'note' | 'date' | 'teacher_picker' | 'period_selection' | 'choice'
 
 export interface ActionOption {
   value: string
@@ -155,7 +155,10 @@ export interface ActionInput {
   label: string
   required: boolean
   default: unknown
-  /** period_selection: chỉ các tiết engine cho phép (nút khóa thì liệt kê mọi tiết để xem). `default` là mảng period_id tường minh; luôn gửi, không để trống. */
+  /**
+   * period_selection: chỉ các tiết engine cho phép (nút khóa thì liệt kê mọi tiết để xem). `default` là mảng period_id tường minh; luôn gửi, không để trống.
+   * choice: các giá trị chọn được, chọn MỘT (vd loại nghỉ); `default` là `value` đang chọn hoặc null.
+   */
   options: ActionOption[] | null
   /** date: ngày sớm nhất chọn được (YYYY-MM-DD). */
   min: string | null

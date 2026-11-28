@@ -622,6 +622,8 @@ def _own_request(inp: CaseCardInput) -> Card:
                 disabled_reason=engine(Action.SUBMIT),
             )
         )
+        # Đổi được cả loại nghỉ (chọn nhầm không phải hủy làm lại); chỉ khi pack có loại của đơn để ô chọn luôn có giá trị
+        can_pick_type = c.leave_type in inp.leave_type_names
         actions.append(
             _action(
                 inp,
@@ -630,13 +632,11 @@ def _own_request(inp: CaseCardInput) -> Card:
                 "secondary",
                 method="PATCH",
                 path=path,
-                body={
-                    "version": c.version,
-                    "date_from": "{{date_from}}",
-                    "date_to": "{{date_to}}",
-                    "reason": "{{reason}}",
-                },
-                inputs=[
+                body={"version": c.version}
+                | ({"leave_type": "{{leave_type}}"} if can_pick_type else {})
+                | {"date_from": "{{date_from}}", "date_to": "{{date_to}}", "reason": "{{reason}}"},
+                inputs=([_leave_type_input(inp.leave_type_names, c.leave_type)] if can_pick_type else [])
+                + [
                     ActionInput(name="date_from", kind="date", label="Từ ngày", required=True, default=c.date_from),
                     ActionInput(name="date_to", kind="date", label="Đến ngày", required=True, default=c.date_to),
                     ActionInput(name="reason", kind="note", label="Lý do", required=True, default=c.reason),
@@ -1845,11 +1845,28 @@ def chat_thread_id(session_id: str) -> str:
     return f"chat:{session_id}"
 
 
+EDIT_DRAFT_LABEL = "Sửa rồi tạo đơn nháp"
+
+
+def _leave_type_input(names: Mapping[str, str], current: str | None) -> ActionInput:
+    """Ô chọn MỘT loại nghỉ trong các loại của pack; `current` lạ (không có trong pack) thì để trống cho người dùng chọn."""
+    return ActionInput(
+        name="leave_type",
+        kind="choice",
+        label="Loại nghỉ",
+        required=True,
+        default=current if current in names else None,
+        options=[ActionOption(value=code, label=name) for code, name in names.items()],
+    )
+
+
 def leave_draft_card(user: CurrentUser, cfg: ApprovalConfig, draft: Mapping[str, Any], session_id: str) -> Card:
     """Thẻ bản nháp đơn do tool `draft_leave_request` soạn. Không có trong DB: chỉ phát trên /chat/stream.
 
     Nút "Tạo đơn nháp" gọi POST /cases (lưu ở trạng thái Nháp, chưa gửi); sau đó thẻ own_request của ca có nút Gửi duyệt.
-    Thiếu trường hoặc dữ liệu sai thì nút khóa kèm lý do; người dùng trả lời tiếp trong ô chat để trợ lý soạn lại.
+    Thiếu trường hoặc dữ liệu sai thì nút đó khóa kèm lý do. Nút "Sửa rồi tạo đơn nháp" mở biểu mẫu điền sẵn bốn trường
+    (loại nghỉ, từ ngày, đến ngày, lý do) để người dùng sửa ngay trên thẻ rồi lưu, không phải nhắn lại cho trợ lý;
+    POST /cases vẫn kiểm tra lại mọi giá trị.
     """
     names = leave_type_names()
     lt = draft.get("leave_type")
@@ -1871,14 +1888,15 @@ def leave_draft_card(user: CurrentUser, cfg: ApprovalConfig, draft: Mapping[str,
         blocks.append(ChecksBlock(title="Kiểm tra bản nháp", items=checks))
     missing = list(draft.get("missing_fields") or [])
     labels = {"leave_type": "loại nghỉ", "date_from": "ngày bắt đầu", "date_to": "ngày kết thúc", "reason": "lý do"}
-    reason = rules.role_denial(user.role, rules.requester_roles(cfg), rules.requester_denied(cfg))
+    denied = rules.role_denial(user.role, rules.requester_roles(cfg), rules.requester_denied(cfg))
+    reason = denied
+    fix_hint = f'bấm "{EDIT_DRAFT_LABEL}" để sửa ngay trên thẻ, hoặc trả lời trợ lý'
     if reason is None and missing:
-        reason = "Còn thiếu " + ", ".join(labels.get(m, m) for m in missing) + "; trả lời trợ lý để bổ sung"
+        reason = "Còn thiếu " + ", ".join(labels.get(m, m) for m in missing) + f"; {fix_hint}"
     if reason is None and draft.get("problems"):
-        reason = "Bản nháp có chỗ cần sửa; trả lời trợ lý để soạn lại"
-    body = {k: draft.get(k) for k in ("leave_type", "date_from", "date_to", "reason")} | {
-        "urgent": bool(draft.get("urgent"))
-    }
+        reason = f"Bản nháp có chỗ cần sửa; {fix_hint}"
+    urgent = bool(draft.get("urgent"))
+    body = {k: draft.get(k) for k in ("leave_type", "date_from", "date_to", "reason")} | {"urgent": urgent}
     action = CardAction(
         id="create_draft",
         label="Tạo đơn nháp",
@@ -1888,6 +1906,28 @@ def leave_draft_card(user: CurrentUser, cfg: ApprovalConfig, draft: Mapping[str,
         body_template=body,
         disabled_reason=reason,
     )
+    # Sửa ngay trên thẻ: không khóa vì thiếu trường (biểu mẫu bắt buộc đủ bốn trường; POST /cases kiểm tra lại)
+    edit = CardAction(
+        id="edit_create_draft",
+        label=EDIT_DRAFT_LABEL,
+        kind="secondary",
+        method="POST",
+        path=f"{API}/cases",
+        body_template={
+            "leave_type": "{{leave_type}}",
+            "date_from": "{{date_from}}",
+            "date_to": "{{date_to}}",
+            "reason": "{{reason}}",
+            "urgent": urgent,
+        },
+        inputs=[
+            _leave_type_input(names, lt),
+            ActionInput(name="date_from", kind="date", label="Từ ngày", required=True, default=d_from),
+            ActionInput(name="date_to", kind="date", label="Đến ngày", required=True, default=d_to),
+            ActionInput(name="reason", kind="note", label="Lý do", required=True, default=draft.get("reason")),
+        ],
+        disabled_reason=denied,
+    )
     return Card(
         id=f"{chat_thread_id(session_id)}/leave_draft",
         type="leave_draft",
@@ -1896,7 +1936,7 @@ def leave_draft_card(user: CurrentUser, cfg: ApprovalConfig, draft: Mapping[str,
         subtitle="Chưa lưu, chưa gửi. Kiểm tra rồi bấm Tạo đơn nháp.",
         badge=Badge(label="Bản nháp", tone="neutral"),
         blocks=blocks,
-        actions=[action],
+        actions=[action, edit],
     )
 
 

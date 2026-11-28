@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { BTN } from '../cards/styles.ts'
@@ -6,6 +6,7 @@ import { timeLabel, TONE_BADGE } from '../cards/format.ts'
 import type { ThreadSummary } from '../cards/types.ts'
 import { ApiError, api } from '../lib/api.ts'
 import { useCloseSidebar, useSidebarSlot } from './SidebarSlot.ts'
+import { useAutoRefresh } from './useAutoRefresh.ts'
 
 const GROUP_TITLE: Record<string, string> = {
   need_action: 'Cần bạn xử lý',
@@ -99,16 +100,28 @@ export function SidebarThreads() {
   const [threads, setThreads] = useState<ThreadSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const load = useCallback(async (isLive: () => boolean = () => true) => {
+    try {
+      const t = await api.threads()
+      if (isLive()) {
+        setThreads(t)
+        setError(null)
+      }
+    } catch (err) {
+      if (isLive()) setError(err instanceof ApiError ? err.message : 'Không tải được danh sách việc')
+    }
+  }, [])
+
   useEffect(() => {
     let live = true
-    api
-      .threads()
-      .then((t) => live && (setThreads(t), setError(null)))
-      .catch((err) => live && setError(err instanceof ApiError ? err.message : 'Không tải được danh sách việc'))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- nạp dữ liệu khi mở trang
+    void load(() => live)
     return () => {
       live = false
     }
-  }, [])
+  }, [load])
+  // Việc mới tự hiện cả khi đang ở Nhật ký hay Ủy quyền.
+  useAutoRefresh(load)
 
   if (!slot) return null
   const go = (id: string | null) => {

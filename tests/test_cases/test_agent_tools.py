@@ -135,3 +135,70 @@ async def test_stream_answers_policy_with_citations(client, auth, offline_agent)
     r = await client.post(STREAM, json={"message": "Ai duyệt đơn nghỉ của giáo viên?"}, headers=auth("u-teacher"))
     done = next(d for e, d in parse(r.text) if e == "done")
     assert done["citations"] and all(f"[{c['id']}]" in done["response"] for c in done["citations"][:1])
+
+
+# ---------- luồng đang mở ("ca này") và sửa bản nháp ngay trên thẻ ----------
+
+
+async def test_this_case_means_the_thread_the_user_has_open(client, auth, offline_agent, new_case):
+    """Hỏi "đơn này" khi đang mở luồng của một ca: Trợ lý tra đúng ca đó, không đòi mã ca; thẻ đang hiện không phát lại."""
+    mine = await new_case(owner="u-teacher")
+    body = {"message": "Đơn này đang ở bước nào?", "viewing_thread_id": f"case:{mine['id']}"}
+    events = parse((await client.post(STREAM, json=body, headers=auth("u-teacher"))).text)
+    done = next(d for e, d in events if e == "done")
+    assert "Nháp" in done["response"] and mine["id"] in done["response"]
+    assert not [e for e, _ in events if e == "card"]
+    steps = [d["text"] for e, d in events if e == "status" and d.get("step")]
+    assert len(steps) == 1 and steps[0].startswith("Xem trạng thái đơn")
+
+
+async def test_a_thread_the_caller_cannot_see_is_ignored_not_leaked(client, auth, offline_agent, new_case):
+    mine = await new_case(owner="u-teacher")
+    for who, viewing in (("u-teacher2", f"case:{mine['id']}"), ("u-teacher", "case:khong-ton-tai"), ("u-teacher", None)):
+        body = {"message": "Đơn này đang ở bước nào?"} | ({"viewing_thread_id": viewing} if viewing else {})
+        r = await client.post(STREAM, json=body, headers=auth(who))
+        assert r.status_code == 200 and mine["id"] not in r.text, (who, viewing)
+
+
+async def test_a_new_leave_request_is_still_a_draft_while_a_case_is_open(client, auth, offline_agent, new_case, set_today):
+    set_today("2026-11-18")
+    mine = await new_case(owner="u-teacher")
+    body = {"message": "Tôi xin nghỉ ốm từ 23/11 đến 24/11 vì sốt", "viewing_thread_id": f"case:{mine['id']}"}
+    events = parse((await client.post(STREAM, json=body, headers=auth("u-teacher"))).text)
+    assert [d["card"]["type"] for e, d in events if e == "card"] == ["leave_draft"]
+
+
+async def test_a_draft_with_missing_fields_can_be_fixed_on_the_card(client, auth, offline_agent, set_today):
+    """Thiếu ngày và lý do: nút tạo thẳng bị khóa, nhưng nút sửa mở biểu mẫu và POST /cases nhận giá trị đã điền."""
+    set_today("2026-11-18")
+    r = await client.post(STREAM, json={"message": "Tôi muốn xin nghỉ ốm"}, headers=auth("u-teacher"))
+    card = next(d["card"] for e, d in parse(r.text) if e == "card")
+    create, edit = card["actions"]
+    assert create["id"] == "create_draft" and "Sửa rồi tạo đơn nháp" in create["disabled_reason"]
+    assert edit["id"] == "edit_create_draft" and edit["disabled_reason"] is None and edit["label"] == "Sửa rồi tạo đơn nháp"
+    inputs = {i["name"]: i for i in edit["inputs"]}
+    assert list(inputs) == ["leave_type", "date_from", "date_to", "reason"] and all(i["required"] for i in inputs.values())
+    assert inputs["leave_type"]["kind"] == "choice" and inputs["leave_type"]["default"] == "sick"
+    assert {o["value"] for o in inputs["leave_type"]["options"]} == {lt.code for lt in get_pack().leave_types}
+    assert inputs["date_from"]["default"] is None and inputs["reason"]["default"] is None
+    filled = {"leave_type": "personal", "date_from": "2026-11-23", "date_to": "2026-11-23", "reason": "Việc gia đình"}
+    body = {k: filled.get(v[2:-2], v) if isinstance(v, str) else v for k, v in edit["body_template"].items()}
+    created = await client.post(edit["path"], json=body, headers=auth("u-teacher"))
+    assert created.status_code == 201 and created.json()["leave_type"] == "personal" and created.json()["state"] == "draft"
+    # server vẫn kiểm tra lại: khoảng ngày chỉ có cuối tuần thì từ chối
+    weekend = await client.post(edit["path"], json=body | {"date_from": "2026-11-21", "date_to": "2026-11-22"}, headers=auth("u-teacher"))
+    assert weekend.status_code == 400
+
+
+async def test_the_edit_button_of_a_draft_case_can_change_the_leave_type(client, auth, new_case):
+    mine = await new_case(owner="u-teacher")
+    cards = (await client.get(f"/api/v1/cases/{mine['id']}/cards", headers=auth("u-teacher"))).json()
+    edit = next(a for c in cards for a in c["actions"] if a["id"] == "edit")
+    picker = edit["inputs"][0]
+    assert picker["name"] == "leave_type" and picker["kind"] == "choice" and picker["default"] == mine["leave_type"]
+    assert edit["body_template"]["leave_type"] == "{{leave_type}}"
+    other = next(o["value"] for o in picker["options"] if o["value"] != mine["leave_type"])
+    values = {i["name"]: i["default"] for i in edit["inputs"]} | {"leave_type": other}
+    body = {k: values.get(v[2:-2], v) if isinstance(v, str) else v for k, v in edit["body_template"].items()}
+    patched = await client.patch(edit["path"], json=body, headers=auth("u-teacher"))
+    assert patched.status_code == 200 and patched.json()["leave_type"] == other

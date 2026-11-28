@@ -24,7 +24,7 @@ GenerateFn = Callable[..., Awaitable[FinalAnswer]]
 _GENERATE_PROMPT = """<role>Bạn viết câu trả lời cuối cho user.</role>
 <context>
 Hôm nay: {today} ("mai" là ngày kế tiếp)
-Query: {query}
+{viewing_line}Query: {query}
 Tool trace:
 {tool_trace}
 {partial_note}
@@ -61,6 +61,7 @@ def _fixed_refusal(trace: list[dict]) -> FinalAnswer | None:
 
 async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     """Default generate_fn — model mạnh (generate tier) vì đây là đầu ra chính."""
+    from src.agents.nodes.reason_node import viewing_context
     from src.agents.offline import WRITE_REFUSAL
 
     decision = state.get("last_decision") or {}
@@ -76,6 +77,7 @@ async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     # Không đưa mô tả vai trò vào đây: tool đã trả lời theo vai trò; đưa vào thì LLM tự thêm câu về quyền (có khi sai)
     prompt = _GENERATE_PROMPT.format(
         today=clock.today().strftime("%d/%m/%Y"),
+        viewing_line=viewing_context(state.get("viewing")),  # "ca này", "đơn này" trong câu hỏi là ca ở dòng này
         query=state.get("query", ""),
         tool_trace=trace or "(không có tool nào được gọi)",
         partial_note=partial_note,

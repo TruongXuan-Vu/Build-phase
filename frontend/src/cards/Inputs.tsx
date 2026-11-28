@@ -111,6 +111,20 @@ export function InputField({
           />
         </div>
       )
+    case 'choice':
+      return (
+        <div className="text-sm">
+          {label}
+          <select id={id} aria-required={input.required} className={FIELD} value={String(value)} onChange={(e) => onChange(e.target.value)}>
+            {String(value) === '' && <option value="">Chọn…</option>}
+            {(input.options ?? []).map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )
     case 'teacher_picker':
       return <TeacherPicker input={input} value={String(value)} onChange={onChange} />
     case 'period_selection': {

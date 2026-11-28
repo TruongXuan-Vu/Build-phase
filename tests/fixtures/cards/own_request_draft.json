@@ -83,11 +83,28 @@
           "headers": null,
           "body_template": {
             "version": 3,
+            "leave_type": "{{leave_type}}",
             "date_from": "{{date_from}}",
             "date_to": "{{date_to}}",
             "reason": "{{reason}}"
           },
           "inputs": [
+            {
+              "name": "leave_type",
+              "kind": "choice",
+              "label": "Loại nghỉ",
+              "required": true,
+              "default": "annual",
+              "options": [
+                {
+                  "value": "annual",
+                  "label": "Nghỉ phép năm"
+                }
+              ],
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            },
             {
               "name": "date_from",
               "kind": "date",

@@ -13,6 +13,7 @@ import { Link, useSearchParams } from 'react-router'
 import { canAccess, PAGES } from '../auth/access.ts'
 import { useAuth } from '../auth/useAuth.ts'
 import { applyEvent, llmDownAfter, chipsFor, EMPTY, newId, type ChatMessage, type Conversation } from '../assistant/chat.ts'
+import { useConversations } from '../assistant/conversations.ts'
 import type { ActionResult } from '../cards/ActionBar.tsx'
 import { BTN, CHIP } from '../cards/styles.ts'
 import CardView from '../cards/CardView.tsx'
@@ -20,6 +21,7 @@ import { cardKind, timeLabel, todayLabel, TONE_BADGE } from '../cards/format.ts'
 import type { Card, FactsBlock, ThreadDetail, ThreadSummary } from '../cards/types.ts'
 import { ThreadList } from '../components/ThreadList.tsx'
 import { useCloseSidebar, useSidebarSlot } from '../components/SidebarSlot.ts'
+import { useAutoRefresh } from '../components/useAutoRefresh.ts'
 import { ApiError, api } from '../lib/api.ts'
 
 const NEW = '__new'
@@ -305,7 +307,8 @@ export default function AssistantPage() {
   const [detail, setDetail] = useState<ThreadDetail | null>(null)
   const [detailError, setDetailError] = useState<string | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
-  const [convs, setConvs] = useState<Record<string, Conversation>>({})
+  // Hội thoại nằm ở khung chung (Layout): sang Nhật ký hay Ủy quyền rồi quay lại vẫn còn.
+  const [convs, setConvs] = useConversations()
   const [llmDown, setLlmDown] = useState(false)
   const [draft, setDraft] = useState('')
   const [toast, setToast] = useState<string | null>(null)
@@ -360,6 +363,10 @@ export default function AssistantPage() {
     void loadDetail(current)
   }, [current, loadDetail])
 
+  // Việc mới (vừa được bố trí, vừa có đơn chờ duyệt) tự hiện: nạp lại danh sách mỗi phút và khi quay lại tab.
+  // Không tự nạp lại thẻ đang mở để không xóa biểu mẫu đang điền; thao tác trên thẻ cũ được server báo 409 như trước.
+  useAutoRefresh(loadThreads)
+
   // Mở một luồng thì đưa thẻ đang chờ bạn (có nút bấm được) lên đầu vùng đọc.
   const openedThread = detail?.thread.id
   useEffect(() => {
@@ -379,7 +386,7 @@ export default function AssistantPage() {
 
   const setConv = useCallback(
     (key: string, fn: (c: Conversation) => Conversation) => setConvs((all) => ({ ...all, [key]: fn(all[key] ?? EMPTY) })),
-    [],
+    [setConvs],
   )
 
   const open = useCallback(
@@ -407,7 +414,8 @@ export default function AssistantPage() {
       ],
     }))
     try {
-      const events = await api.chatStream(message, (convs[key] ?? EMPTY).sessionId)
+      // Đang mở luồng của một ca thì gửi kèm id luồng, để "ca này", "đơn này" là ca trên màn hình.
+      const events = await api.chatStream(message, (convs[key] ?? EMPTY).sessionId, key === NEW ? null : key)
       for await (const evt of events) {
         setConv(key, (c) => applyEvent(c, aiId, evt).conv)
         // Không đọc cờ từ trong updater: React chạy updater muộn (lúc render), không phải ngay tại đây.
@@ -460,7 +468,7 @@ export default function AssistantPage() {
         return
       }
       void loadThreads()
-      if (r.action.id === 'create_draft') {
+      if (r.action.id === 'create_draft' || r.action.id === 'edit_create_draft') {
         const id = (r.data as { id?: string } | null)?.id
         setToast('Đã tạo đơn nháp. Kiểm tra rồi bấm Gửi duyệt.')
         if (id) open(`case:${id}`)
