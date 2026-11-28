@@ -169,7 +169,7 @@ Nhãn khác: quyết định "Duyệt", "Yêu cầu sửa", "Từ chối"; vai t
 - Không nói rõ sai email hay sai mật khẩu. Thông báo kèm **số lần thử còn lại** là mong muốn của mockup; **backend chưa đếm lần thử và chưa khóa tài khoản** (xem "Việc chưa chốt"). Bản làm thật chỉ hiện "Email hoặc mật khẩu không đúng."
 - Chọn vai trò (`/choose-role`) chỉ hiện khi tài khoản có nhiều vai trò: `GET /me` trả danh sách `roles`, bấm một vai trò gọi `POST /auth/switch-role` để lấy token mới. Đổi vai trò sau đó ở chip người dùng góc dưới sidebar.
 - 403 nêu vai trò hiện tại, có đường về trang của tôi, và ghi lần truy cập vào nhật ký. Trang nào mở được theo vai trò do bảng trang theo vai trò quyết định (`frontend/src/auth/access.ts`), không viết cứng trong từng màn.
-- Sau khi đăng nhập, vào khung Trợ lý ở luồng tổng quan (hoặc luồng tạo đơn với giáo viên chưa có việc). F5 hoặc phiên hết hạn thì về màn Đăng nhập (MVP chưa lưu phiên bền vững).
+- Sau khi đăng nhập, vào khung Trợ lý ở luồng tổng quan (hoặc luồng tạo đơn với giáo viên chưa có việc). F5 không mất phiên: trang tải lại hiện "Đang khôi phục phiên đăng nhập…" rồi vào lại đúng chỗ (cookie httpOnly, `POST /auth/refresh`); hội thoại với Trợ lý chưa lưu thì vẫn mất khi tải lại. Đóng trình duyệt, bấm Đăng xuất, hoặc phiên quá hạn thì về màn Đăng nhập.
 
 ### 4.2 Nhật ký thay đổi
 ```

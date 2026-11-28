@@ -238,6 +238,68 @@ describe('createApi: 401', () => {
   })
 })
 
+describe('createApi: tự làm mới access token bằng cookie (POST /auth/refresh)', () => {
+  /** Server giả: token 'cu' bị từ chối 401, token 'moi' được nhận; /auth/refresh trả token mới hoặc 401. */
+  function renewing(refreshOk: boolean) {
+    let token: string | null = 'cu'
+    const onUnauthorizedMock = vi.fn()
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const path = new URL(String(input)).pathname
+      const auth = (init?.headers as Record<string, string>).Authorization
+      if (path.endsWith('/auth/refresh')) {
+        return refreshOk ? jsonResponse({ access_token: 'moi', user: {} }) : jsonResponse({ error: { code: 'unauthenticated', message: 'x' } }, 401)
+      }
+      if (auth === 'Bearer moi') return jsonResponse({ id: 'u1' })
+      return jsonResponse({ error: { code: 'unauthenticated', message: 'Token đã hết hạn' } }, 401)
+    })
+    const api = createApi({
+      fetch: fetchMock,
+      getBaseUrl: () => 'http://api.test',
+      getToken: () => token,
+      onUnauthorized: onUnauthorizedMock,
+      setToken: (t) => {
+        token = t
+      },
+    })
+    const paths = () => fetchMock.mock.calls.map((c) => new URL(String(c[0])).pathname.replace('/api/v1', ''))
+    return { api, fetchMock, onUnauthorizedMock, paths, token: () => token }
+  }
+
+  it('401 thì làm mới rồi gọi lại đúng một lần với token mới; không báo hết phiên', async () => {
+    const t = renewing(true)
+    await expect(t.api.me()).resolves.toEqual({ id: 'u1' })
+    expect(t.paths()).toEqual(['/me', '/auth/refresh', '/me'])
+    expect(t.token()).toBe('moi')
+    expect(t.onUnauthorizedMock).not.toHaveBeenCalled()
+    const refresh = t.fetchMock.mock.calls[1][1]
+    expect(refresh?.credentials).toBe('include') // gửi cookie httpOnly
+    expect((refresh?.headers as Record<string, string>)['X-Requested-With']).toBeTruthy() // server chống CSRF bằng header này
+    expect((refresh?.headers as Record<string, string>).Authorization).toBeUndefined()
+  })
+
+  it('nhiều lời gọi cùng nhận 401 dùng chung MỘT lần làm mới', async () => {
+    const t = renewing(true)
+    await Promise.all([t.api.me(), t.api.threads(), t.api.campuses()])
+    expect(t.paths().filter((p) => p === '/auth/refresh')).toHaveLength(1)
+    expect(t.onUnauthorizedMock).not.toHaveBeenCalled()
+  })
+
+  it('cookie cũng hết hạn: không gọi lại, báo hết phiên một lần và ném lỗi 401 gốc', async () => {
+    const t = renewing(false)
+    await expect(t.api.me()).rejects.toMatchObject({ status: 401, message: 'Token đã hết hạn' })
+    expect(t.paths()).toEqual(['/me', '/auth/refresh'])
+    expect(t.onUnauthorizedMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('lời gọi thường không mang cookie; chỉ các lời gọi /auth mới gửi credentials', async () => {
+    const t = renewing(true)
+    await t.api.me()
+    expect(t.fetchMock.mock.calls[0][1]?.credentials).toBeUndefined()
+    await t.api.login('a@x.vn', 'pw').catch(() => {})
+    expect(t.fetchMock.mock.calls.at(-1)?.[1]?.credentials).toBe('include')
+  })
+})
+
 describe('session', () => {
   beforeEach(() => clearSession())
 

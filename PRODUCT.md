@@ -35,7 +35,7 @@ Agent chỉ **đề xuất và giải thích**; mọi thao tác ghi đi qua nút
 
 ## Capabilities and Constraints
 
-- Frontend: React 19, Vite, TypeScript, Tailwind 4, React Router; SPA sau đăng nhập. Token chỉ giữ trong bộ nhớ (tải lại là đăng nhập lại).
+- Frontend: React 19, Vite, TypeScript, Tailwind 4, React Router; SPA sau đăng nhập. Access token chỉ giữ trong bộ nhớ; tải lại trang được khôi phục bằng cookie httpOnly (đóng trình duyệt hoặc Đăng xuất là hết phiên).
 - Không đổi API hay logic backend. Hợp đồng thẻ ở `docs/card-schema.md` (code thắng): frontend **không tự suy quyền**, chỉ vẽ `actions` server trả về; nút khóa hiện `disabled_reason`; sau khi bấm khóa nút và hiện "Đang lưu"; `409 version_conflict` thì tải lại luồng.
 - Mọi chuỗi hiển thị là tiếng Việt, ngày `dd/mm/yyyy`; **không bao giờ in mã trạng thái, `tone`, tên công cụ**; luôn in `label`.
 - Người xin nghỉ không thấy lý do xin miễn của người thay.

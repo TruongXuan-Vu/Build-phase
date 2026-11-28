@@ -26,7 +26,7 @@ import type {
   User,
 } from '../types/api.ts'
 import { getApiUrl } from './config.ts'
-import { getToken, handleUnauthorized } from './session.ts'
+import { getToken, handleUnauthorized, setToken } from './session.ts'
 import { readSse, type SseEvent } from './sse.ts'
 
 /** Lỗi chuẩn của backend ({"error": {"code", "message", "fields?"}}) hoặc lỗi mạng (status 0). */
@@ -50,6 +50,11 @@ export interface ApiDeps {
   getToken: () => string | null
   /** Gọi khi một lời gọi có đăng nhập nhận 401 (token sai/hết hạn): xóa phiên và về trang đăng nhập. */
   onUnauthorized: () => void
+  /**
+   * Nhận access token mới khi lớp API tự làm mới bằng cookie (POST /auth/refresh). Có hàm này thì một lời gọi nhận 401
+   * sẽ thử làm mới rồi gọi lại MỘT lần trước khi coi là hết phiên; không có thì 401 xử lý như trước.
+   */
+  setToken?: (token: string) => void
 }
 
 interface RequestOptions {
@@ -59,10 +64,14 @@ interface RequestOptions {
   query?: Record<string, string | undefined>
   /** false cho lời gọi chưa đăng nhập (login): không gắn token, 401 không xóa phiên. */
   auth?: boolean
+  /** true cho các lời gọi /auth cần gửi hoặc nhận cookie làm mới (httpOnly); lời gọi khác không mang cookie. */
+  cookies?: boolean
   signal?: AbortSignal
 }
 
 const PREFIX = '/api/v1'
+/** Endpoint xác thực bằng cookie chỉ nhận lời gọi có header này (server dùng để chống CSRF). */
+const APP_HEADER = { 'X-Requested-With': 'p069-web' }
 
 function isErrorBody(value: unknown): value is ApiErrorBody {
   const err = (value as ApiErrorBody | null)?.error
@@ -102,11 +111,47 @@ export function createApi(deps: ApiDeps) {
         headers,
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
         signal: opts.signal,
+        ...(opts.cookies ? { credentials: 'include' as const } : {}),
       })
     } catch {
       throw new ApiError(0, 'network_error', 'Không kết nối được máy chủ')
     }
     return { res, token }
+  }
+
+  const refreshOptions: RequestOptions = { method: 'POST', auth: false, cookies: true, headers: APP_HEADER }
+  let renewing: Promise<string | null> | null = null
+
+  /** Lấy access token mới bằng cookie làm mới. Nhiều lời gọi cùng nhận 401 dùng chung MỘT lần làm mới; thất bại trả null. */
+  function renew(): Promise<string | null> {
+    renewing ??= (async () => {
+      try {
+        const { res } = await send('/auth/refresh', refreshOptions, 'application/json')
+        if (!res.ok) return null
+        const data = (await res.json()) as Partial<LoginResponse> | null
+        if (typeof data?.access_token !== 'string') return null
+        deps.setToken?.(data.access_token)
+        return data.access_token
+      } catch {
+        return null
+      } finally {
+        renewing = null
+      }
+    })()
+    return renewing
+  }
+
+  /**
+   * Gửi một lời gọi; nếu access token bị từ chối (401, vd hết hạn sau 60 phút) thì làm mới bằng cookie và gọi lại một
+   * lần, để người dùng không bị đẩy về trang đăng nhập giữa chừng. 401 nghĩa là server chưa làm gì nên gọi lại an toàn.
+   */
+  async function sendRenewing(path: string, opts: RequestOptions, accept: string): Promise<{ res: Response; token: string | null }> {
+    const first = await send(path, opts, accept)
+    if (first.res.status !== 401 || opts.auth === false || first.token === null || !deps.setToken) return first
+    // Token đã được thay trong lúc chờ (lời gọi khác vừa làm mới, hoặc người dùng đăng nhập lại): dùng luôn token đó.
+    const current = deps.getToken()
+    const fresh = current !== first.token ? current : await renew()
+    return fresh ? send(path, opts, accept) : first
   }
 
   async function failure(res: Response, token: string | null, auth: boolean): Promise<ApiError> {
@@ -135,7 +180,7 @@ export function createApi(deps: ApiDeps) {
 
   async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     const auth = opts.auth !== false
-    const { res, token } = await send(path, opts, 'application/json')
+    const { res, token } = await sendRenewing(path, opts, 'application/json')
     if (!res.ok) throw await failure(res, token, auth)
 
     let data: unknown = null
@@ -154,7 +199,7 @@ export function createApi(deps: ApiDeps) {
 
   /** Mở stream SSE (POST): lỗi trước khi stream bắt đầu (401/404/400) ném ApiError như request thường. */
   async function stream(path: string, body: unknown, signal?: AbortSignal): Promise<AsyncGenerator<SseEvent>> {
-    const { res, token } = await send(path, { method: 'POST', body, signal }, 'text/event-stream')
+    const { res, token } = await sendRenewing(path, { method: 'POST', body, signal }, 'text/event-stream')
     if (!res.ok) throw await failure(res, token, true)
     if (!res.body) throw new ApiError(res.status, 'invalid_response', 'Phản hồi không đúng định dạng')
     return readSse(res.body)
@@ -169,9 +214,15 @@ export function createApi(deps: ApiDeps) {
         method: 'POST',
         body: role ? { email, password, role } : { email, password },
         auth: false,
+        cookies: true, // server đặt cookie làm mới (httpOnly) để tải lại trang không phải đăng nhập lại
       }),
-    /** Đổi vai trò đang dùng (người có nhiều vai trò, T-046): cấp token mới, không cần mật khẩu. */
-    switchRole: (role: string) => request<LoginResponse>('/auth/switch-role', { method: 'POST', body: { role } }),
+    /** Đổi vai trò đang dùng (người có nhiều vai trò, T-046): cấp token mới, không cần mật khẩu. Cookie làm mới đổi theo. */
+    switchRole: (role: string) =>
+      request<LoginResponse>('/auth/switch-role', { method: 'POST', body: { role }, cookies: true }),
+    /** Khôi phục phiên sau khi tải lại trang: cookie làm mới còn hạn thì nhận access token mới; không thì ApiError 401. */
+    refresh: () => request<LoginResponse>('/auth/refresh', refreshOptions),
+    /** Xóa cookie làm mới ở server (đăng xuất thật, tải lại trang không vào lại được). */
+    logout: () => request<null>('/auth/logout', refreshOptions),
     me: () => request<User>('/me'),
 
     /** Luồng ở sidebar Trợ lý (docs/card-schema.md mục 6). */
@@ -272,4 +323,5 @@ export const api = createApi({
   getBaseUrl: getApiUrl,
   getToken,
   onUnauthorized: handleUnauthorized,
+  setToken,
 })

@@ -63,6 +63,17 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"  # chỉ HMAC; không cho phép "none"
     jwt_expire_minutes: int = Field(default=60, ge=1, le=60 * 24 * 7)
+    # Giữ đăng nhập qua tải lại trang: token làm mới nằm trong cookie httpOnly (JavaScript không đọc được), chỉ gửi tới
+    # /api/v1/auth. Mỗi lần làm mới gia hạn thêm REFRESH_EXPIRE_HOURS, nhưng không quá REFRESH_MAX_DAYS kể từ lúc đăng nhập.
+    refresh_expire_hours: int = Field(default=12, ge=1, le=24 * 30)
+    refresh_max_days: int = Field(default=7, ge=1, le=90)
+    # false (mặc định): cookie phiên, đóng trình duyệt là hết (an toàn hơn cho máy dùng chung ở phòng giáo viên).
+    # true: cookie sống qua lần mở lại trình duyệt, tới khi token làm mới hết hạn (hợp với thiết bị cá nhân).
+    auth_cookie_persistent: bool = False
+    # lax: giao diện và API cùng site (localhost:3000 với localhost:8000, hoặc cùng tên miền). none: khác site (bắt buộc HTTPS).
+    auth_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    # Để trống = tự chọn: bật khi production hoặc SameSite=none. Chỉ gửi cookie qua HTTPS khi bật.
+    auth_cookie_secure: bool | None = None
 
     # Vector Store + RAG quy chế (src/services/policy_index.py). Biến môi trường cùng tên thắng giá trị trong .env.
     chroma_persist_dir: str = "./data/chroma"
@@ -73,6 +84,12 @@ class Settings(BaseSettings):
     # LangSmith: bật mà key là chuỗi mẫu thì chỉ sinh lỗi trong log (app cảnh báo lúc khởi động)
     langchain_tracing_v2: bool = False
     langchain_api_key: str = ""
+
+    @field_validator("auth_cookie_secure", mode="before")
+    @classmethod
+    def _blank_means_auto(cls, value: object) -> object:
+        """`AUTH_COOKIE_SECURE=` (để trống như trong .env.example) nghĩa là tự chọn, không phải lỗi cấu hình."""
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("database_url")
     @classmethod

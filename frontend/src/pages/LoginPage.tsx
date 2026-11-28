@@ -24,7 +24,7 @@ const MOCK_ACCOUNTS = [
 
 /** Màn S0 — Đăng nhập. Tài khoản nhiều vai trò thì sang màn chọn vai trò (T-046). */
 export default function LoginPage() {
-  const { user, expired, login } = useAuth()
+  const { user, expired, restoring, login } = useAuth()
   const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -38,6 +38,13 @@ export default function LoginPage() {
       <Navigate to="/choose-role" replace state={{ from }} />
     ) : (
       <Navigate to={from} replace />
+    )
+  // Mở thẳng /login khi cookie làm mới còn hạn: chờ khôi phục xong rồi mới quyết định hiện biểu mẫu hay vào thẳng.
+  if (restoring)
+    return (
+      <p role="status" className="m-0 px-6 py-6 text-center text-muted-foreground">
+        Đang khôi phục phiên đăng nhập…
+      </p>
     )
 
   async function fillMock(mail: string) {

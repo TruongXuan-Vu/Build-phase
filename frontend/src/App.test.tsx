@@ -1,19 +1,23 @@
 import { screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession } from './lib/session.ts'
-import { renderApp } from './test/helpers.tsx'
+import { renderApp, stubBackend } from './test/helpers.tsx'
 
 describe('App routing', () => {
-  beforeEach(() => clearSession())
+  beforeEach(() => {
+    clearSession()
+    stubBackend({}) // lúc mở trang app hỏi server còn phiên không (POST /auth/refresh): ở đây là không
+  })
+  afterEach(() => vi.unstubAllGlobals())
 
-  it('chưa đăng nhập vào trang chủ thì về màn Đăng nhập', () => {
+  it('chưa đăng nhập vào trang chủ thì về màn Đăng nhập', async () => {
     renderApp('/')
-    expect(screen.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeInTheDocument()
   })
 
-  it('màn Đăng nhập không cần đăng nhập và có tên dự án ở header', () => {
+  it('màn Đăng nhập không cần đăng nhập và có tên dự án ở header', async () => {
     renderApp('/login')
-    expect(screen.getByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Điều phối dạy thay' })).toBeInTheDocument()
   })
 

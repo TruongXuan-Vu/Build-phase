@@ -956,6 +956,9 @@ export async function mockFetch(input: RequestInfo | URL, init?: RequestInit): P
   const viewerNow = userFromAuth(headers)
   const assistant = mockAssistant(method, path, viewerNow, body, url.searchParams, USERS)
   if (assistant) return assistant
+  // Mock không có cookie làm mới: tải lại trang là đăng nhập lại (dữ liệu mock cũng về ban đầu khi tải lại).
+  if (method === 'POST' && path === '/auth/refresh') return err(401, 'unauthenticated', 'Chưa đăng nhập')
+  if (method === 'POST' && path === '/auth/logout') return new Response(null, { status: 204 })
   if (method === 'POST' && path === '/auth/switch-role') {
     if (!viewerNow) return err(401, 'unauthenticated', 'Thiếu token đăng nhập')
     if (body.role !== viewerNow.role) return err(403, 'forbidden', 'Bạn không có vai trò này')

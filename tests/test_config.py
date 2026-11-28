@@ -62,3 +62,15 @@ def test_algorithm_none_is_rejected():
 def test_expire_minutes_must_be_positive():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, jwt_expire_minutes=0)
+
+
+def test_blank_cookie_secure_means_auto_so_the_example_env_file_loads(monkeypatch):
+    """`.env.example` để `AUTH_COOKIE_SECURE=` trống: chép nguyên sang `.env` thì app vẫn phải khởi động được."""
+    monkeypatch.setenv("AUTH_COOKIE_SECURE", "")
+    assert Settings(_env_file=None).auth_cookie_secure is None
+    monkeypatch.setenv("AUTH_COOKIE_SECURE", "true")
+    assert Settings(_env_file=None).auth_cookie_secure is True
+    monkeypatch.delenv("AUTH_COOKIE_SECURE")  # biến môi trường thắng file: bỏ đi để đọc đúng giá trị trong file mẫu
+    example = Settings(_env_file=".env.example")
+    assert example.auth_cookie_secure is None and example.auth_cookie_samesite == "lax"
+    assert (example.refresh_expire_hours, example.refresh_max_days, example.auth_cookie_persistent) == (12, 7, False)

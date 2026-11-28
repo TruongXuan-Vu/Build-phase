@@ -5,8 +5,11 @@
  * Vì sao: token trong localStorage/sessionStorage đọc được bằng JavaScript, nên một lỗ XSS đánh cắp
  * được token và dùng lại ở nơi khác sau khi người dùng đã rời trang. Giữ trong bộ nhớ thì XSS vẫn gọi
  * được API trong lúc trang còn mở, nhưng không mang token đi được.
- * Đổi lại: tải lại trang (F5) hoặc đóng tab là mất phiên, phải đăng nhập lại.
- * Hướng tốt hơn về sau cần backend hỗ trợ: cookie httpOnly + SameSite (kèm chống CSRF) và refresh token.
+ *
+ * Tải lại trang (F5) không còn mất phiên: lúc đăng nhập server đặt thêm cookie httpOnly chứa token làm mới
+ * (JavaScript không đọc được, chỉ gửi tới /api/v1/auth). Trang tải lại gọi POST /auth/refresh để lấy access token mới
+ * (AuthProvider), và lớp API tự làm mới khi access token hết hạn giữa chừng (lib/api.ts). Mặc định là cookie phiên:
+ * đóng trình duyệt thì hết; bấm Đăng xuất thì server xóa cookie.
  */
 
 type Listener = () => void
