@@ -12,29 +12,30 @@
 subjects:
   - name: "Toán"
     department: "Toán"
-    aliases: ["Toán"]
+    aliases: ["Toán", "Tooán", "Ôn Toán"]  # "Ôn ...": tiết ôn có giáo viên đứng lớp, xếp theo môn được ôn
   - name: "Ngữ văn"
     department: "Ngữ văn"
-    aliases: ["Ngữ văn", "Văn"]
+    aliases: ["Ngữ văn", "Văn", "Ôn Văn"]
   - name: "Tiếng Anh"
     department: "Tiếng Anh"
     aliases: ["T Anh", "Tiếng Anh", "Anh"]
   - name: "Khoa học tự nhiên"
     department: "Khoa học tự nhiên"
-    aliases: ["KHTN", "Khoa học tự nhiên"]
+    # Bảng phân công chuyên môn ghi theo phân môn (Vật lí, Hóa học, Sinh học); thời khóa biểu chỉ ghi KHTN
+    aliases: ["KHTN", "Khoa học tự nhiên", "Vật lí", "Hóa học", "Sinh học"]
   - name: "Lịch sử và Địa lí"
     department: "Lịch sử - Địa lí"
     # "Đia" (thiếu dấu, một ô) được hiểu là Địa lí: giả định, cần người nạp xác nhận
-    aliases: ["LS&ĐL", "LS ĐL", "Lịch sử và Địa lí", "Đia"]
+    aliases: ["LS&ĐL", "LS ĐL", "Lịch sử và Địa lí", "Đia", "Lịch sử", "Địa lí"]
   - name: "Giáo dục công dân"
     department: "Giáo dục công dân"
-    aliases: ["GDCD", "Giáo dục công dân"]
+    aliases: ["GDCD", "Giáo dục công dân", "CDCD"]
   - name: "Giáo dục thể chất"
     department: "Giáo dục thể chất"
-    aliases: ["GDTC", "Thể dục"]
+    aliases: ["GDTC", "Thể dục", "CGTC"]
   - name: "Nghệ thuật"
     department: "Nghệ thuật"
-    aliases: ["N thuật", "Nghệ thuật", "Âm nhạc", "Mỹ thuật"]
+    aliases: ["N thuật", "Nghệ thuật", "Âm nhạc", "Mỹ thuật", "Mĩ thuật"]
   - name: "Công nghệ"
     department: "Công nghệ - Tin học"
     aliases: ["C nghệ", "Công nghệ"]
@@ -49,7 +50,7 @@ subjects:
     aliases: ["SHDC", "Sinh hoạt dưới cờ"]
   - name: "Nội dung giáo dục địa phương"
     department: "Hoạt động trải nghiệm"
-    aliases: ["NDGDĐP", "NDGDP", "NDGD ĐP", "NDGDDP", "GDDP", "ND ĐP", "NDNDGDĐP", "Nội dung giáo dục địa phương"]
+    aliases: ["NDGDĐP", "NDGDP", "NDGD ĐP", "NDGDDP", "GDDP", "ND ĐP", "NDNDGDĐP", "NDGĐP", "Nội dung giáo dục địa phương"]
 
 # (Sinh hoạt dưới cờ có giáo viên đứng lớp nên vẫn được nạp như một tiết: giáo viên bận tiết đó.)
 #

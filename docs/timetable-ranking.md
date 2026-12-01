@@ -40,6 +40,24 @@ Script xử lý: `Thứ N` thành `weekday = N - 1`; ô có hai giáo viên tác
 
 Seed demo: mỗi mã thành tài khoản `gv01@demo.vn` (vai trò teacher, mật khẩu dev công khai, chỉ chạy khi `APP_ENV` khác production), tổ chuyên môn theo môn dạy chính (`department` trong `config/subject_aliases.yaml`, giả định). Hai học kỳ nạp hai lần với `--valid-from` khác nhau.
 
+**Sáng và chiều chung một sheet.** File có khối buổi chiều nằm dưới khối buổi sáng trong cùng sheet (hàng tên lớp lặp lại, tiết đánh số lại từ 1) thì tiết buổi chiều được đánh số nối tiếp tiết lớn nhất của buổi sáng (sáng 5 tiết thì chiều là 6, 7, 8). Giao diện hiện đúng số này ("Tiết 6"), chưa có nhãn buổi.
+
+### 3b. Dữ liệu thật của một trường cho production
+
+Đường demo ở trên ẩn danh thành mã và tạo tài khoản mẫu, không dùng cho production. Trường chạy thật nạp bằng hai lệnh, dùng thêm **bảng phân công chuyên môn** để biết người thật:
+
+```bash
+python scripts/import_school.py "phan-cong.xls" "tkb.xls" --positions "phan-cong.docx" --valid-from 2026-11-30
+# soát `report` trong data/school_2026-11-30.json (CHỨA TÊN THẬT, đã gitignore), sửa file gốc nếu cần rồi chạy lại
+python scripts/seed_school.py data/school_2026-11-30.json --tenant truong     # DB lấy từ DATABASE_URL, chạy được ở production
+```
+
+- **Người** lấy từ bảng phân công `.xls` (mỗi người một nhóm dòng, mỗi dòng một môn, mỗi lớp một cột số tiết, cột "CN lớp"). File `.docx` (tùy chọn) cho cột "Chức vụ": `HT` thành hiệu trưởng, `PHT` thành thành viên BGH, `TT <tổ>` thành tổ trưởng của tổ đó, `TP <tổ>` là giáo viên của tổ đó; chỉ đọc bảng đầu tiên có cột này (các bảng sau trong file là lần phân công cũ). Người chưa có tổ được xếp theo môn dạy chính (`DEPARTMENT_BY_SUBJECT` trong `src/services/staff_import.py`, hai tổ KHTN và KHXH); trường soát lại trong JSON.
+- **Tên tắt trong thời khóa biểu** được gắn vào đúng một người bằng cách thu hẹp dần: người được phân công đúng môn và lớp của ô, rồi người dạy môn đó ở lớp khác, rồi cả danh sách. Chữ đứng trước tên gọi là gợi ý họ hoặc tên đệm, chữ cái đứng sau là chữ phân biệt hai người trùng họ tên; một ô có thể là hai người. Ô không gắn được thì **không nạp** và nằm trong `report.unresolved`; không đoán và không tách người ảo như đường demo.
+- **Tài khoản**: tên đăng nhập là họ tên viết liền không dấu cộng `@<email-domain>` (mặc định `demo.vn`). Người mới nhận mật khẩu ngẫu nhiên, ghi vào `data/school_credentials.local.csv` (cục bộ) trước khi commit DB; chạy lại không đổi mật khẩu, chỉ cập nhật họ tên, vai trò, tổ. Ứng dụng chưa có chức năng đổi mật khẩu.
+- **Bản thời khóa biểu mới** (ngày áp dụng mới) tự đóng bản cũ còn mở vào ngày trước đó. Cùng ngày áp dụng mà nội dung khác bản đã nạp thì script từ chối, không xóa dòng cũ.
+- `report` còn có: người đứng hai lớp cùng tiết (thường là ô hai giáo viên dạy luân phiên: cả hai đều bị coi là bận), tiết dạy ngoài bảng phân công, tên lệch giữa hai file, người chưa xếp tổ. Màn hình chỉ in số đếm.
+
 ## 4. Gợi ý người thay (tất định, không LLM)
 
 Code: `src/core/ranking.py` (hàm thuần), `src/services/suggestions.py` (nạp DB), nối vào `src/services/cards.py`. Chỉ **gợi ý**: không ghi gì; người điều phối chốt bằng nút trên thẻ. Chỉ tính khi mở một luồng hoặc `GET /cases/{id}/cards` cho người điều phối của ca (không tính khi liệt kê sidebar, không tính cho người xin nghỉ hay người thay). Pack không có khối `substitute` (vd `bo07`) thì không có gợi ý.
