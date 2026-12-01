@@ -108,6 +108,7 @@ class SheetResult:
     duplicate_slots: int = 0
     rows_without_period: int = 0
     odd_days: int = 0
+    blocks: int = 1  # số khối buổi trong sheet (2 = sáng và chiều chung một sheet)
 
 
 def _find_header(sheet: SheetLike) -> int | None:
@@ -149,8 +150,17 @@ def parse_sheet(sheet: SheetLike, aliases: Aliases) -> SheetResult:
     result.classes = [c for c, _ in columns]
     weekday: int | None = None
     seen: set[tuple[str, str, int, int, str]] = set()
+    offset = block_max = 0
     for r in range(labels + 1, sheet.nrows):
         row = sheet.row_values(r)
+        if all(c < len(row) and text_of(row[c]).upper() == cls for cls, c in columns):
+            # Hàng tên lớp lặp lại = khối buổi sau trong cùng sheet (sáng rồi chiều), tiết lại đánh số từ 1. Đánh số nối
+            # tiếp tiết lớn nhất của khối trước (sáng 5 tiết thì chiều là 6, 7, 8): nếu không, một người dạy tiết 1 sáng
+            # và tiết 1 chiều bị coi là đứng hai lớp cùng lúc.
+            # shortcut: giao diện hiện "Tiết 6" cho tiết 1 buổi chiều; cần nhãn buổi thì thêm số tiết buổi sáng vào pack.
+            offset, block_max, weekday = offset + block_max, 0, None
+            result.blocks += 1
+            continue
         day_cell = text_of(row[0]) if row else ""
         if day_cell:
             digits = re.search(r"\d+", day_cell)
@@ -165,7 +175,8 @@ def parse_sheet(sheet: SheetLike, aliases: Aliases) -> SheetResult:
             if any(text_of(v) for v in row[2:]):
                 result.rows_without_period += 1  # chân trang, ghi chú: không đọc nội dung
             continue
-        period = int(period_cell)
+        block_max = max(block_max, int(period_cell))
+        period = offset + int(period_cell)
         for class_id, c in columns:
             subject_raw = text_of(row[c]) if c < len(row) else ""
             teacher_raw = text_of(row[c + 1]) if c + 1 < len(row) else ""
@@ -348,6 +359,7 @@ def _report(
                 "used": r.skipped_reason is None,
                 "skipped_reason": r.skipped_reason,
                 "classes": len(r.classes),
+                "blocks": r.blocks,
                 "slots": len(r.slots),
                 "multi_teacher_cells": r.multi_teacher_cells,
                 "duplicate_slots_removed": r.duplicate_slots,

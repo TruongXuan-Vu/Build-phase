@@ -21,7 +21,7 @@ FAKE_NAMES = ["Giáo viên Một", "Giáo viên Hai", "Giáo viên Ba", "Giáo v
 FOOTER = ["Ấp Mẫu, ngày 01 tháng 01 năm 2026", "Nguyễn Văn Chữ Ký"]
 
 
-def build(path: Path, *, saturday: bool = False, homonym: bool = False) -> Path:
+def build(path: Path, *, saturday: bool = False, homonym: bool = False, afternoon: bool = False) -> Path:
     """Sheet "TKB sáng" (hai lớp 6A, 6B) + sheet "TKB chiều" (hoạt động, không có cột GV)."""
     wb = xlwt.Workbook()
     ws = wb.add_sheet("TKB sáng")
@@ -53,6 +53,19 @@ def build(path: Path, *, saturday: bool = False, homonym: bool = False) -> Path:
             if value:
                 ws.write(r, c, value)
     footer_row = 6 + len(rows) + 1
+    if afternoon:  # khối buổi chiều trong CÙNG sheet: tiêu đề, hàng tên lớp lặp lại (không có "Thứ"), tiết đánh số lại từ 1
+        ws.write(footer_row, 0, "THỜI KHÓA BIỂU BUỔI CHIỀU")
+        ws.write(footer_row + 1, 2, "6A")
+        ws.write(footer_row + 1, 4, "6B")
+        # người dạy 6A tiết 1 sáng thứ 2 (FAKE_NAMES[0]) dạy 6B tiết 1 chiều thứ 2: cùng số tiết nhưng khác buổi
+        pm_rows = [(2, 1, "Tin", FAKE_NAMES[2], "Toán", FAKE_NAMES[0]), (None, 2, "Toán", FAKE_NAMES[0], "Tin", FAKE_NAMES[2])]
+        for r, (day, period, m1, g1, m2, g2) in enumerate(pm_rows, start=footer_row + 2):
+            if day:
+                ws.write(r, 0, float(day))
+            ws.write(r, 1, float(period))
+            for c, value in zip((2, 3, 4, 5), (m1, g1, m2, g2), strict=True):
+                ws.write(r, c, value)
+        footer_row += 2 + len(pm_rows) + 1
     ws.write(footer_row, 2, FOOTER[0])  # chân trang có chữ ký: không được đọc, không được in
     ws.write(footer_row + 1, 2, FOOTER[1])
     pm = wb.add_sheet("TKB chiều")
@@ -91,6 +104,20 @@ def test_reads_layout_weekdays_periods_and_ignores_title_and_footer(tmp_path, al
     assert {s["period"] for s in data["slots"] if s["weekday"] == 1} == {1, 2, 3}
     assert data["report"]["sheets"][0]["rows_without_period_ignored"] == 2  # hai dòng chân trang
     assert data["report"]["sheets"][1]["skipped_reason"].startswith("không có cột GV")
+
+
+def test_an_afternoon_block_in_the_same_sheet_continues_the_period_numbers(tmp_path, aliases):
+    """Sáng và chiều chung một sheet, tiết chiều đánh số lại từ 1: tiết chiều nối tiếp tiết lớn nhất buổi sáng (4 -> 5, 6),
+    nên người dạy tiết 1 sáng và tiết 1 chiều không bị coi là hai người trùng tên đứng hai lớp cùng lúc."""
+    results, data = run(build(tmp_path / "tkb.xls", afternoon=True), aliases)
+    morning_only = run(build(tmp_path / "tkb2.xls"), aliases)[1]
+    assert results[0].blocks == 2 and data["report"]["sheets"][0]["blocks"] == 2
+    assert {s["period"] for s in data["slots"] if s["weekday"] == 1} == {1, 2, 3, 5, 6}  # tiết 4 sáng không có giáo viên
+    assert sorted(subject for _, subject in by_class(data, "6B", 1, 5)) == ["Toán"]
+    assert len(data["slots"]) == len(morning_only["slots"]) + 4
+    assert data["report"]["totals"]["teachers"] == morning_only["report"]["totals"]["teachers"]  # không sinh người ảo
+    assert data["report"]["homonym_splits"] == {"names_split": 0, "extra_identities": 0}
+    assert data["report"]["teacher_conflicts"] == []
 
 
 def test_saturday_is_weekday_6_and_flagged(tmp_path, aliases):
