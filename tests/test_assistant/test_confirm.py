@@ -182,7 +182,19 @@ async def test_cancelling_a_stream_midway_leaves_the_thread_usable_and_saves_no_
 
 
 @pytest.mark.parametrize(
-    "query", ["không gửi đơn nữa", "Đừng gửi đơn", "chưa gửi đơn vội", "thôi khỏi gửi đơn", "Tôi không muốn nộp đơn"]
+    "query",
+    [
+        "không gửi đơn nữa",
+        "Đừng gửi đơn",
+        "chưa gửi đơn vội",
+        "thôi khỏi gửi đơn",
+        "Tôi không muốn nộp đơn",
+        "khoan gửi đơn",
+        "Khoan, khoan gửi đơn đã",
+        "đừng gửi",
+        "không gửi nữa",
+        "khoan gửi",
+    ],
 )
 def test_negated_submit_requests_do_not_route_to_submit(query):
     assert submit_route(query) is None
@@ -208,6 +220,9 @@ def test_negation_after_the_verb_or_without_accents_does_not_submit(query):
         "Không sao, gửi đơn giúp tôi",
         "Tôi chưa gửi đơn, gửi giúp tôi",  # mệnh đề cuối là yêu cầu gửi
         "Gửi đơn đi thôi",
+        "Gửi đơn đi, khỏi cần hỏi lại",  # "khỏi cần" phủ định việc hỏi lại, không phủ định việc gửi
+        "Gửi đơn đi, không cần xác nhận lại đâu",
+        "Gửi đơn đi, hỏi lại làm gì",
     ],
 )
 def test_negation_in_another_clause_does_not_block_a_real_submit(query):
@@ -373,9 +388,11 @@ async def test_confirmation_names_who_really_approves_and_coordinates(
 @pytest.mark.parametrize(
     "text",
     [
-        "Tôi đã gửi đơn và đã báo tổ trưởng.",  # việc khác trong CÙNG câu với lời nhận hợp lệ
-        "Mình đã gửi đơn, đồng thời bố trí người dạy thay.",
-        "Tôi đã gửi đơn; tổ trưởng đã được thông báo.",
+        "Mình đã gửi đơn, đồng thời bố trí người dạy thay.",  # việc khác trong CÙNG câu với lời nhận hợp lệ
+        "Tôi đã gửi đơn và đã báo cô Lan.",  # báo người không nhận đơn
+        "Tôi đã gửi đơn và thông báo cho phụ huynh.",
+        "Tôi đã gửi đơn; học sinh đã được thông báo.",
+        "Tôi đã gửi đơn và đã duyệt đơn.",
         "Em đã gửi email cho cô Lan.",  # "gửi" nhưng không phải gửi đơn
     ],
 )
@@ -390,6 +407,11 @@ def test_other_writes_in_the_same_sentence_as_the_submit_claim_are_dropped(text)
         "Tôi đã gửi đơn của bạn.",
         "Tôi đã gửi giúp bạn đơn nghỉ phép năm, đơn đang chờ được duyệt.",
         "Tôi đã gửi đơn tới Hiệu trưởng, bạn vẫn rút được khi chưa duyệt.",
+        # gửi đơn là đưa đơn tới người duyệt và người điều phối: nói "đã báo" họ là tả đúng việc gửi
+        "Tôi đã gửi đơn và báo tổ trưởng.",
+        "Tôi đã gửi đơn và đã báo tổ trưởng.",
+        "Mình đã gửi đơn, đồng thời thông báo cho Ban Giám hiệu.",
+        "Tôi đã gửi đơn; tổ trưởng đã được thông báo.",
     ],
 )
 def test_the_confirmed_submit_claim_itself_is_kept(text):
@@ -397,8 +419,16 @@ def test_the_confirmed_submit_claim_itself_is_kept(text):
 
 
 def test_confirmed_submit_does_not_license_other_write_claims():
-    text = "Đơn đã được gửi. Tôi đã gửi đơn của bạn. Tôi cũng đã báo tổ trưởng. Trợ lý đã bố trí người dạy thay."
+    text = (
+        "Đơn đã được gửi. Tôi đã gửi đơn của bạn. Tôi cũng đã báo tổ trưởng. Tôi đã báo cô Lan. "
+        "Trợ lý đã bố trí người dạy thay."
+    )
     verdict = verify(text, citation_ids=set(), looked_up_policy=False, performed={"submit_my_leave"})
-    assert "Tôi đã gửi đơn của bạn." in verdict.answer
-    assert "báo tổ trưởng" not in verdict.answer and "bố trí người dạy thay" not in verdict.answer
+    assert "Tôi đã gửi đơn của bạn." in verdict.answer and "Tôi cũng đã báo tổ trưởng." in verdict.answer
+    assert "cô Lan" not in verdict.answer and "bố trí người dạy thay" not in verdict.answer
     assert verdict.issues == ["claimed_write"]
+
+
+def test_notifying_the_department_head_without_a_confirmed_submit_is_dropped():
+    verdict = verify("Tôi đã báo tổ trưởng.", citation_ids=set(), looked_up_policy=False)
+    assert verdict.issues == ["claimed_write"] and "tổ trưởng" not in verdict.answer

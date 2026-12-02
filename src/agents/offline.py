@@ -222,13 +222,14 @@ def absence_args(query: str) -> dict | None:
 _SUBMIT = re.compile(r"\b(?:gui|nop)\s+(?:giup\s+(?:toi\s+|minh\s+)?)?(?:cai\s+|lai\s+)?don\b|\bgui\s+duyet\b")
 # Phủ định đứng trước động từ gửi/nộp, trong CÙNG mệnh đề. So trên chữ CÓ dấu: "dung" không dấu lẫn với "đúng"/"dùng"
 # ("Đúng, gửi đơn đi"), nên "dung" chỉ tính là "đừng" khi cả câu viết không dấu ("dung gui don")
-_NEGATIONS = frozenset({"không", "đừng", "chưa", "khỏi", "thôi", "ko", "hông", "hủy", "huỷ"})
+_NEGATIONS = frozenset({"không", "đừng", "chưa", "khỏi", "thôi", "ko", "hông", "hủy", "huỷ", "khoan"})
 _NEGATIONS_FOLDED = frozenset({"khong", "chua", "khoi", "thoi", "ko", "huy"})
 _NEGATIONS_ASCII_ONLY = frozenset({"dung"})
 _CLAUSE_SPLIT = re.compile(r"[,;.!\n]+|\bnhưng\b")
 _NOT_NEGATION = re.compile(r"\bkhông (?:sao|có gì)\b")  # "Không sao, gửi đơn giúp tôi"
-# Phủ định đứng SAU động từ: "gửi đơn làm gì", "gửi đơn nữa làm gì", "..., không cần nữa", "khỏi cần gửi"
-_AFTER_NEGATION = re.compile(r"\blam gi\b|\bkhoi can\b|\bkhong can(?: phai)?(?: nua| dau)?$")
+# Phủ định đứng SAU động từ: "gửi đơn làm gì", "gửi đơn nữa làm gì", "..., không cần nữa". Phải chiếm TRỌN phần đuôi
+# (chỉ thêm tân ngữ phía trước, "nữa/đâu" phía sau): "gửi đơn đi, khỏi cần hỏi lại" là phủ định việc hỏi lại, không phải gửi
+_AFTER_NEGATION = re.compile(r"^(?:(?:cai|lai|don|nua) )*(?:lam gi|(?:khoi|khong) can(?: phai)?)(?: nua| dau)*$")
 
 
 def _negated_submit(query: str) -> bool:

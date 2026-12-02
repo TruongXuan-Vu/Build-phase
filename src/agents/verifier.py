@@ -27,17 +27,22 @@ _CLAIM = re.compile(
     rf"(giúp bạn\s+)?{_WRITE_VERBS}",
     re.IGNORECASE,
 )
-# Câu "đã làm" chỉ được giữ khi đúng việc người dùng đã xác nhận và đã chạy: gửi đơn cho phép "đã gửi/nộp", KHÔNG cho phép
-# câu kèm theo như "đã báo tổ trưởng", "đã bố trí người thay" (động từ viết không dấu).
-ALLOWED_CLAIMS: dict[str, frozenset[str]] = {"submit_my_leave": frozenset({"gui", "nop"})}
-# Việc được phép thì tân ngữ phải đúng: "đã gửi ĐƠN", không phải "đã gửi email cho cô Lan"
-ALLOWED_OBJECTS: dict[str, str] = {"gui": "don", "nop": "don"}
+# Câu "đã làm" chỉ được giữ khi đúng việc người dùng đã xác nhận và đã chạy (động từ viết không dấu). Gửi đơn là đưa đơn
+# tới người duyệt và người điều phối, nên cho phép "đã gửi/nộp đơn" và "đã báo tổ trưởng"; KHÔNG cho phép "đã bố trí
+# người thay", "đã duyệt", "đã báo cô Lan".
+ALLOWED_CLAIMS: dict[str, frozenset[str]] = {"submit_my_leave": frozenset({"gui", "nop", "bao", "thong bao"})}
+# Việc được phép thì tân ngữ phải đúng: "đã gửi ĐƠN", không phải "đã gửi email cho cô Lan"; "đã báo TỔ TRƯỞNG", không
+# phải "đã báo phụ huynh"
+_RECIPIENTS = ("to truong", "hieu truong", "ban giam hieu", "nguoi duyet")
+ALLOWED_OBJECTS: dict[str, tuple[str, ...]] = {
+    "gui": ("don",), "nop": ("don",), "bao": _RECIPIENTS, "thong bao": _RECIPIENTS,
+}  # fmt: skip
 # Trong câu đã có lời nhận "đã làm", dò thêm các việc ghi khác nối vào bằng "và/đồng thời/cũng/rồi/đã/vừa" hoặc bị động
 # "được thông báo" (trên chữ không dấu). "chờ được duyệt", "khi được duyệt" là nói việc sắp tới, không phải nhận đã làm.
 _MORE_ACTS = re.compile(
     r"\b(?:da|vua|dong thoi|cung|va|roi|(?<!cho )(?<!khi )duoc)\s+(?:giup ban\s+|duoc\s+)?"
     r"(gui|duyet|tao|huy|bo tri|phan cong|luu|xac nhan|nop|cap nhat|xoa|thu hoi|uy quyen|thong bao|bao)\b"
-    r"(?=((?:\s+\w+){0,3}))"  # tân ngữ: nhìn trước, không nuốt việc kế tiếp ("gửi đơn và đã báo")
+    r"(?=((?:\s+\w+){0,4}))"  # tân ngữ: nhìn trước, không nuốt việc kế tiếp ("gửi đơn và đã báo")
 )
 _CITE = re.compile(r"\[([A-Z][A-Z0-9_.-]{1,40})\]")
 _POLICY_HINT = ("quy dinh", "quy che", "ngay moi nam", "giay kham", "giay to", "duoc phep")
@@ -69,9 +74,13 @@ def _false_claim(sentence: str, allowed: frozenset[str]) -> bool:
     if any(fold(m.group(4)) not in allowed for m in claims):
         return True
     # Lời nhận hợp lệ ("Tôi đã gửi đơn"): mọi việc ghi khác trong CÙNG câu cũng phải đúng việc đã làm, đúng tân ngữ
-    for m in _MORE_ACTS.finditer(fold(sentence[claims[0].start() :])):
+    text = fold(sentence[claims[0].start() :])
+    for m in _MORE_ACTS.finditer(text):
         verb, obj = m.group(1), m.group(2).split()
-        if verb not in allowed or (verb in ALLOWED_OBJECTS and ALLOWED_OBJECTS[verb] not in obj):
+        if "duoc" in m.group(0).split():  # bị động: tân ngữ đứng trước ("tổ trưởng đã được thông báo")
+            obj += re.findall(r"\w+", text[: m.start()])[-3:]
+        objects = ALLOWED_OBJECTS.get(verb)
+        if verb not in allowed or (objects and not any(f" {o} " in f" {' '.join(obj)} " for o in objects)):
             return True
     return False
 
