@@ -164,7 +164,7 @@ Bảng này **suy ra từ engine**, không đặt luật mới. Nút "Bấm đư
 
 `T` không bao giờ tự duyệt hay tự điều phối đơn của mình. Hiệu trưởng không tạo đơn trong hệ thống (xin nghỉ ngoài hệ thống).
 
-Thẻ duyệt (`pending_approval`, `own_request`) có thêm dòng `facts` khi cần: "Ngày lễ trong khoảng" (ngày lễ nằm trong khoảng nghỉ, nên số ngày làm việc ít hơn số ngày lịch) và "Trùng ngày" (C-04: đơn đã gửi khác của cùng người trùng ngày; **chỉ cảnh báo, không chặn**, người duyệt quyết).
+Thẻ duyệt (`pending_approval`, `own_request`) có thêm dòng `facts` khi cần: "Ngày lễ trong khoảng" (ngày lễ nằm trong khoảng nghỉ, nên số ngày làm việc ít hơn số ngày lịch) và "Trùng ngày" (C-04: đơn đã gửi khác của cùng người trùng ngày; **chỉ cảnh báo, không chặn**, người duyệt quyết). Dòng "Trùng việc đã nhận" nêu tiết dạy thay đang nhận và giờ dạy bù đã hẹn trong ngày nghỉ (chỉ ở chi tiết ca, không ở danh sách).
 
 ### 5.2 Tiết (sau duyệt)
 

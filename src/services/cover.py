@@ -23,6 +23,7 @@ from src.services.calendar import teaching_days
 
 AUDIT_CONFIRM, AUDIT_DECLINE = "cover.confirm", "cover.decline"
 AUDIT_NO_SHOW, AUDIT_AUTO_DONE, AUDIT_MAKEUP_SLOT = "cover.no_show", "case.auto_done", "case.makeup_slot"
+AUDIT_ON_LEAVE = "cover.on_leave"
 AUDIT_WITHDRAW = f"case.{Action.REQUEST_EXEMPTION.value}"
 COORDINATOR_ONLY_REASON_ACTIONS = frozenset({AUDIT_DECLINE})
 SELF_STUDY_NOTE = "Lớp tự học: tiết đã qua mà không có người dạy thay, cần dạy bù"
@@ -302,6 +303,28 @@ def withdraw(
     return case
 
 
+def release_for_leave(session: Session, leave: Case, *, actor_id: str, config: ApprovalConfig | None = None) -> list[str]:
+    """Đơn nghỉ được duyệt: tiết dạy thay trong ngày nghỉ về lại tổ trưởng, giờ dạy bù đã hẹn phải hẹn lại."""
+    teacher = leave.requester_id
+    freed: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    duties = periods.duties_on(session, leave.tenant_id, teacher, leave.date_from, leave.date_to)
+    for p in duties:
+        was = p.status
+        if was == pf.MAKEUP:
+            old = {"old_makeup_date": p.makeup_date.isoformat(), "old_makeup_period": p.makeup_period}
+            periods.set_status(session, p, was, was, makeup_date=None, makeup_period=None)
+            freed[p.case_id].append(_entry(p, was, **old))
+            continue
+        substitutes.active_proposal(session, p).status = substitutes.RELEASED
+        periods.set_status(session, p, was, pf.OPEN)
+        freed[p.case_id].append(_entry(p, was, teacher_id=teacher))
+    for case_id, entries in sorted(freed.items()):
+        _rederive(session, session.get(Case, case_id), _cfg(config), actor_id=actor_id, action=AUDIT_ON_LEAVE,
+                  entries=entries, extra={"teacher_id": teacher})  # fmt: skip
+    session.flush()
+    return [p.id for p in duties]
+
+
 def _done_proposal(session: Session, p: CasePeriod) -> SubstituteProposal | None:
     return session.scalars(
         select(SubstituteProposal)
@@ -555,19 +578,20 @@ def _reopen_info(session: Session, case: Case) -> dict[str, dict[str, Any]]:
         .where(
             AuditLog.tenant_id == case.tenant_id,
             AuditLog.case_id == case.id,
-            AuditLog.action.in_((AUDIT_DECLINE, AUDIT_NO_SHOW, AUDIT_WITHDRAW)),
+            AuditLog.action.in_((AUDIT_DECLINE, AUDIT_NO_SHOW, AUDIT_WITHDRAW, AUDIT_ON_LEAVE)),
         )
         .order_by(AuditLog.id)
     )
     for a in rows:
         d = a.tool_result or {}
-        kind = {AUDIT_DECLINE: "declined", AUDIT_NO_SHOW: "no_show"}.get(a.action)
+        kind = {AUDIT_DECLINE: "declined", AUDIT_NO_SHOW: "no_show", AUDIT_ON_LEAVE: "on_leave"}.get(a.action)
         if a.action == AUDIT_WITHDRAW:
             if d.get("mode") != "release":
                 continue
             kind = "withdrawn"
         ids = [e.get("period_id") for e in d.get("periods", [])] or [d.get("period_id")]
-        info = {"kind": kind, "reason": d.get("reason"), "by": a.actor_id or d.get("teacher_id"), "at": a.at}
+        by = d.get("teacher_id") if a.action == AUDIT_ON_LEAVE else a.actor_id or d.get("teacher_id")
+        info = {"kind": kind, "reason": d.get("reason"), "by": by, "at": a.at}
         for pid in ids:
             if pid:
                 out[pid] = info

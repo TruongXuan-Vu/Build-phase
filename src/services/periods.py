@@ -5,7 +5,7 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
 from src.core import period_fsm as pf
@@ -170,6 +170,62 @@ def find_leave_conflict(session: Session, period: CasePeriod, teacher_id: str) -
         f"đang nghỉ từ {other.date_from.isoformat()} đến {other.date_to.isoformat()} (ca {other.id}), "
         f"trùng {_label(period)}"
     )
+
+
+def duties_on(session: Session, tenant_id: str, teacher_id: str, date_from: date, date_to: date) -> list[CasePeriod]:
+    """Tiết ngoài thời khóa biểu mà người này phải đứng lớp: dạy thay đang nhận và dạy bù đã hẹn."""
+    covering = (
+        select(SubstituteProposal.case_period_id)
+        .where(
+            SubstituteProposal.tenant_id == tenant_id,
+            SubstituteProposal.teacher_id == teacher_id,
+            SubstituteProposal.status.in_(substitutes.ACTIVE_STATUSES),
+        )
+        .scalar_subquery()
+    )
+    rows = session.scalars(
+        select(CasePeriod)
+        .join(Case, Case.id == CasePeriod.case_id)
+        .where(
+            CasePeriod.tenant_id == tenant_id,
+            Case.state.in_(pf.POST_APPROVAL_STATES),
+            or_(
+                and_(
+                    CasePeriod.id.in_(covering),
+                    CasePeriod.status.in_((pf.ASSIGNED, pf.EXEMPTION_REQUESTED_PERIOD)),
+                    CasePeriod.date.between(date_from, date_to),
+                ),
+                and_(
+                    Case.requester_id == teacher_id,
+                    CasePeriod.status == pf.MAKEUP,
+                    CasePeriod.makeup_date.between(date_from, date_to),
+                ),
+            ),
+        )
+    )
+    return sorted(rows, key=lambda p: (*_duty_time(p), p.id))
+
+
+def _duty_time(p: CasePeriod) -> tuple[date, int]:
+    return (p.makeup_date, p.makeup_period or 0) if p.status == pf.MAKEUP else (p.date, p.period or 0)
+
+
+def duties_warning(duties: list[CasePeriod]) -> str | None:
+    if not duties:
+        return None
+    then = []
+    if any(p.status != pf.MAKEUP for p in duties):
+        then.append("tiết dạy thay về lại tổ trưởng để tìm người khác")
+    if any(p.status == pf.MAKEUP for p in duties):
+        then.append("giờ dạy bù phải hẹn lại")
+    return f"Đang nhận {'; '.join(_duty_text(p) for p in duties)}. Đơn được duyệt thì {', '.join(then)}"
+
+
+def _duty_text(p: CasePeriod) -> str:
+    day, number = _duty_time(p)
+    parts = ["dạy bù" if p.status == pf.MAKEUP else "dạy thay", f"tiết {number}" if number else ""]
+    parts += [f"lớp {p.class_id}" if p.class_id else "", f"ngày {day:%d/%m/%Y}"]
+    return " ".join(x for x in parts if x)
 
 
 def period_label(period: CasePeriod) -> str:

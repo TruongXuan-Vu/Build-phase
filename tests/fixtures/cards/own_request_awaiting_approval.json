@@ -48,6 +48,16 @@
           ]
         },
         {
+          "type": "facts",
+          "title": null,
+          "rows": [
+            {
+              "label": "Người dạy thay",
+              "value": "Hệ thống gợi ý, tổ trưởng chọn. Bạn thấy tên từng tiết sau khi đơn được duyệt"
+            }
+          ]
+        },
+        {
           "type": "timeline",
           "title": "Diễn biến",
           "events": [

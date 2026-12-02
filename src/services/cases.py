@@ -334,6 +334,11 @@ def _transition(
             detail["discarded_periods"] = discarded
     if package is not None:
         detail.update(_apply_package(session, package))
+        from src.services import cover
+
+        released = cover.release_for_leave(session, case, actor_id=user.id, config=cfg)
+        if released:
+            detail["released_duties"] = released
     if action is Action.APPROVE_CANCEL:
         released = substitutes.release_active(session, case)
         if released:
