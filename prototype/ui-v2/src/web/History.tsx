@@ -35,8 +35,8 @@ export function HistoryPage({ id, mobile }: { id: string | null; mobile?: boolea
       const sel = id ?? (mobile ? null : all[0].id)
       if (mobile && sel) return <div className="space-y-3"><Button icon="left" onClick={() => go('history')}>Về danh sách</Button><ThreadCards threadId={sel} /></div>
       return (
-        <div className="grid items-start gap-3 min-[1280px]:grid-cols-[360px_minmax(0,1fr)]">
-          <section className="surface p-3" aria-label="Lịch sử">
+        <div className="grid items-start gap-3 min-[1280px]:h-full min-[1280px]:grid-cols-[320px_minmax(0,1fr)] min-[1280px]:grid-rows-[minmax(0,1fr)]">
+          <section className="surface scroll-thin max-h-full overflow-y-auto p-3" aria-label="Lịch sử">
             {GROUPS.map(([g, label]) => {
               const items = all.filter((t) => t.group === g)
               return items.length > 0 && (
@@ -45,7 +45,7 @@ export function HistoryPage({ id, mobile }: { id: string | null; mobile?: boolea
               )
             })}
           </section>
-          {sel && <ThreadCards key={sel} threadId={sel} />}
+          {sel && <div className="scroll-thin max-h-full overflow-y-auto"><ThreadCards key={sel} threadId={sel} /></div>}
         </div>
       )
     }}</Loaded>

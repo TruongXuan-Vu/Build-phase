@@ -11,7 +11,14 @@ from sqlalchemy import select
 from src.agents.tools.context import ToolContext
 from src.core import clock
 from src.core.errors import NotFound
-from src.core.labels import case_state_label, fmt_date, fmt_range, period_status_label
+from src.core.labels import (
+    DRAFT_FIELD_LABELS,
+    case_state_label,
+    fmt_date,
+    fmt_range,
+    period_status_label,
+    weekday_label,
+)
 from src.db.models import CasePeriod, SubstituteProposal, User
 from src.services import calendar, leave_balance, policy
 from src.services import cases as case_svc
@@ -69,7 +76,9 @@ class DaysArgs(_Args):
 
 
 class DraftArgs(_Args):
-    leave_type: str | None = Field(default=None, max_length=500)
+    leave_type: str | None = Field(
+        default=None, max_length=500, description="một loại nghỉ của trường, suy từ lý do; không suy được thì bỏ trống"
+    )
     date_from: date | None = None
     date_to: date | None = None
     reason: str | None = Field(default=None, max_length=2000)
@@ -339,12 +348,17 @@ def _match_leave_type(ctx: ToolContext, raw: str | None) -> str | None:
     return None
 
 
-DRAFT_FIELD_LABELS = {
-    "leave_type": "loại nghỉ",
-    "date_from": "ngày bắt đầu",
-    "date_to": "ngày kết thúc",
-    "reason": "lý do",
-}
+def _spoken_range(date_from: date, date_to: date) -> str:
+    first = f"{weekday_label(date_from)} {fmt_date(date_from)}"
+    return first if date_from == date_to else f"{first} đến {weekday_label(date_to)} {fmt_date(date_to)}"
+
+
+def _not_a_working_day(ctx: ToolContext, date_from: date, date_to: date) -> str:
+    holidays = "; ".join(f"{fmt_date(h.day)} {h.name}" for h in calendar.holidays_in(date_from, date_to, ctx.pack))
+    return (
+        f"{_spoken_range(date_from, date_to)} không có ngày làm việc nào{f' ({holidays})' if holidays else ''}, nên không cần "
+        "xin nghỉ và chưa soạn đơn. Nếu người hỏi muốn nghỉ ngày khác thì cần cho biết ngày đó."
+    )
 
 
 def draft_leave_request(ctx: ToolContext, args: DraftArgs) -> ToolResult:
@@ -353,6 +367,8 @@ def draft_leave_request(ctx: ToolContext, args: DraftArgs) -> ToolResult:
         return ToolResult(f"{who} không tạo đơn nghỉ trong hệ thống.", ok=False)
     code = _match_leave_type(ctx, args.leave_type)
     date_to = args.date_to or args.date_from
+    if args.date_from and date_to and args.date_from <= date_to and working_days(args.date_from, date_to) == 0:
+        return ToolResult(_not_a_working_day(ctx, args.date_from, date_to))
     draft: dict[str, Any] = {
         "leave_type": code,
         "date_from": args.date_from.isoformat() if args.date_from else None,
@@ -368,8 +384,6 @@ def draft_leave_request(ctx: ToolContext, args: DraftArgs) -> ToolResult:
     if args.date_from and date_to:
         if date_to < args.date_from:
             problems.append("Ngày kết thúc sớm hơn ngày bắt đầu")
-        elif working_days(args.date_from, date_to) == 0:
-            problems.append("Khoảng ngày không có ngày làm việc nào")
         else:
             draft["working_days"] = working_days(args.date_from, date_to)
     warnings: list[str] = []
@@ -416,9 +430,13 @@ def draft_leave_request(ctx: ToolContext, args: DraftArgs) -> ToolResult:
             cites.append(policy.cite(ctx.pack, snippet))
     if missing:
         ask = ", ".join(DRAFT_FIELD_LABELS[m] for m in missing)
-        text = f"Bản nháp còn thiếu: {ask}."
+        text = f"Đã soạn bản nháp đơn (chưa gửi, chưa lưu), còn thiếu: {ask}. Người hỏi điền ngay trên bản nháp hoặc trả lời ở đây."
     else:
-        text = 'Đã soạn bản nháp đơn (chưa gửi, chưa lưu). Bấm "Tạo đơn nháp" trên thẻ để lưu.'
+        said = f"{next(x.name for x in ctx.pack.leave_types if x.code == code)}, {_spoken_range(args.date_from, date_to)}"
+        text = (
+            f"Đã soạn bản nháp đơn (chưa gửi, chưa lưu): {said}. Người hỏi mở bản nháp để xem, sửa nếu cần rồi bấm "
+            '"Tạo đơn nháp" để lưu.'
+        )
     if problems:
         text += " Cần xem lại: " + "; ".join(problems) + "."
     if warnings:

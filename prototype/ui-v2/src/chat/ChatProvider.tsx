@@ -4,10 +4,12 @@ import { apiQuery, queryClient, refetchAll, useApi } from '../api/queries.ts'
 import type { Card, Message } from '../api/types.ts'
 import { messageOf, useWrite } from '../cards/useWrite'
 import { useMe } from '../state/session'
+import { go } from '../state/nav'
 import { useViewing } from '../state/viewing'
 import { applyEvent, newTurn, type Extras, type Turn } from './turn'
 
 const conversation = apiQuery('/api/v1/assistant/conversation')
+export interface Draft { card: Card; caseId?: string; dropped?: boolean }
 const DROPPED = 'Mất kết nối giữa chừng nên chưa có câu trả lời.'
 
 function useChatState() {
@@ -17,10 +19,13 @@ function useChatState() {
   const { busy: resuming, write } = useWrite()
   const storeKey = `ui-v2.chat.${me.id}`
   const [extras, setExtras] = useState<Record<string, Extras>>(() => JSON.parse(sessionStorage.getItem(storeKey) ?? '{}'))
+  const draftKey = `ui-v2.draft.${me.id}`
+  const [draft, setDraft] = useState<Draft | null>(() => JSON.parse(sessionStorage.getItem(draftKey) ?? 'null'))
   const [turn, setTurn] = useState<Turn | null>(null)
   const [before, setBefore] = useState<Message[]>([])
   const abort = useRef<AbortController | null>(null)
   useEffect(() => sessionStorage.setItem(storeKey, JSON.stringify(extras)), [extras, storeKey])
+  useEffect(() => sessionStorage.setItem(draftKey, JSON.stringify(draft)), [draft, draftKey])
   useEffect(() => () => abort.current?.abort(), [])
 
   const send = async (text: string) => {
@@ -33,6 +38,11 @@ function useChatState() {
       for await (const evt of await api.stream('/api/v1/chat/stream', { message: text, viewing_thread_id: viewing?.threadId ?? null }, ctl.signal)) {
         t = applyEvent(t, evt)
         setTurn(t)
+        const card = evt.event === 'card' ? t.cards.at(-1) : undefined
+        if (card?.type === 'leave_draft') {
+          setDraft({ card })
+          go('mine')
+        }
       }
       if (!t.end) t = { ...t, end: 'error', note: DROPPED }
     } catch (e) {
@@ -54,12 +64,9 @@ function useChatState() {
   const answer = (resume: 'approve' | 'reject') =>
     write(() => api.post('/api/v1/chat/resume', { json: { session_id: q.data!.session_id, resume } }), null)
 
-  const replaceCard = async (messageId: string, card: Card, caseId: string) => {
-    const t = await api.get('/api/v1/threads/{thread_id}', { path: { thread_id: `case:${caseId}` } })
-    setExtras((x) => ({ ...x, [messageId]: { ...x[messageId], cards: x[messageId].cards.flatMap((c) => (c.id === card.id ? t.cards : [c])) } }))
-  }
+  const settleDraft = (v: Pick<Draft, 'caseId' | 'dropped'>) => setDraft((d) => d && { ...d, ...v })
 
-  return { q, messages: turn ? before : (q.data?.messages ?? []), pending: turn ? null : (q.data?.pending ?? null), extras, turn, send, stop, answer, resuming, replaceCard }
+  return { q, messages: turn ? before : (q.data?.messages ?? []), pending: turn ? null : (q.data?.pending ?? null), extras, turn, send, stop, answer, resuming, draft, settleDraft }
 }
 
 const Ctx = createContext<ReturnType<typeof useChatState> | null>(null)

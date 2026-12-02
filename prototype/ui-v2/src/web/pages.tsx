@@ -12,7 +12,7 @@ import { WeekBoard } from './WeekBoard'
 
 interface PageProps { id: string | null; mobile?: boolean }
 
-const TimetablePage = ({ mobile }: PageProps) => <WeekBoard mobile={mobile} fill={330} />
+const TimetablePage = ({ mobile }: PageProps) => <WeekBoard mobile={mobile} />
 
 const PAGES: Record<View, ComponentType<PageProps>> = {
   overview: OverviewPage, timetable: TimetablePage, leave: RequestsPage, mine: MinePage, todo: TodoPage,

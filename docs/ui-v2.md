@@ -24,10 +24,9 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 ┌───────────────────────────────────────────────────────────────────────┐
 │ ●● Trợ lý dạy thay                                        🔔 BQ ▾  │  thanh trên cùng, tối đặc, dính đỉnh
 ├──────────────┬─┬──────────────────────────────────────────────────────┤
-│ Trợ lý       │┃│  Đơn nghỉ                     (tiêu đề trang 44px)   │
+│ Trợ lý       │┃│  [Tổng quan | Thời khóa biểu | Đơn của tôi | …]       │
 │ điều phối    │┃│  ┌ thẻ trắng: đơn, căn cứ quy chế ────────────────┐  │
 │ (kính 45%)   │┃│  └────────────────────────────────────────────────┘  │
-│              │┃│  (trên thẻ đơn: thanh chọn trang [Tổng quan|TKB|Đơn|Yêu cầu]) │
 │  bong bóng   │┃│  ┌ thẻ trắng: thời khóa biểu, ô ma = đề xuất ─────┐  │
 │  trắng       │┃│  │                                                │  │
 │              │┃│  └────────────────────────────────────────────────┘  │
@@ -37,8 +36,10 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 ```
 
 - **Tràn màn hình**: không có khung nổi, không lề ngoài, không bo góc ngoài. Nền pastel cố định phía sau mọi thứ.
+- **Vừa một màn hình** (từ 1100px): cửa sổ không cuộn. Tổng quan và Thời khóa biểu co hàng theo chiều cao còn lại; danh sách và bảng dài cuộn trong khung của chúng. `npm run fit` đo ở 1280x720, 1366x768, 1440x900, 1920x1080.
+- **Bản nháp Trợ lý soạn** mở ở thẻ giữa băng chuyền Đơn của tôi; popup sửa ngay loại nghỉ, ngày, lý do và có một nút "Tạo đơn nháp". Trong hội thoại chỉ có một dòng dẫn tới đơn.
 - **Thanh trên cùng** (trước đây là sidebar): chỉ còn logo, tên trường, chuông, người dùng; **không điều hướng trang**. Dưới 1280px chỉ còn avatar (tên vẫn đọc được qua `title` và chữ ẩn cho trình đọc màn hình).
-- **Thanh chọn trang** nằm ngay dưới tiêu đề trang, trên mọi trang: thẻ trắng chứa các trang của vai trò (danh sách ở `src/state/nav.ts`). Trang đang chọn: nền xám nhạt, chữ đậm, gạch dưới tối, `aria-current="page"`; quá hẹp thì cuộn ngang.
+- **Thanh chọn trang** nằm trên cùng vùng nội dung của mọi trang; trang không có tiêu đề lớn vì tên trang đã ở thanh này: thẻ trắng chứa các trang của vai trò (danh sách ở `src/state/nav.ts`). Trang đang chọn: nền xám nhạt, chữ đậm, gạch dưới tối, `aria-current="page"`; quá hẹp thì cuộn ngang.
 - **Khung chat đổi độ rộng được**: kéo thanh chia, hoặc focus vào nó rồi dùng ← → (Shift: bước 64px), Home/End; bấm đúp để về 340px. Độ rộng lưu trong `localStorage`. Thanh chia có `role="separator"` với `aria-valuenow`. Dưới 1100px chat nằm trên nội dung, không có thanh chia.
 - Dưới 900px: thẻ thống kê tự xuống dòng, bảng rộng cuộn trong khung của nó.
 

@@ -11,7 +11,7 @@ import { ChangeNotices } from './DataChange'
 import { ThreadButton } from './History'
 import { WeekBoard } from './WeekBoard'
 
-const SHOWN = 4
+const SHOWN = 2
 
 function MyDay() {
   const me = useMe()
@@ -20,7 +20,7 @@ function MyDay() {
   if (!q.data || !q.data.days.some((d) => d.date === iso)) return null
   const cells = q.data.periods.flatMap((p) => cellAt(q.data, { mode: 'teacher', id: me.id }, iso, p.period) ?? [])
   const cover = cells.filter((c) => c.ghost).length, away = cells.filter((c) => !c.ghost && c.change).length
-  return <p className="mt-1 text-ink-2">Hôm nay bạn có {cells.length - away} tiết{cover ? `, trong đó ${cover} tiết dạy thay hoặc dạy bù` : ''}{away ? `; ${away} tiết bạn nghỉ` : ''}.</p>
+  return <p className="text-ink-2">Hôm nay bạn có {cells.length - away} tiết{cover ? `, trong đó ${cover} tiết dạy thay hoặc dạy bù` : ''}{away ? `; ${away} tiết bạn nghỉ` : ''}.</p>
 }
 
 function Briefing() {
@@ -34,15 +34,17 @@ function Briefing() {
   }
   const open = (t: Thread) => { const v = viewOf(t); go(v, v === 'mine' ? t.case_id! : v === 'leave' ? t.id : undefined) }
   return (
-    <section className="surface p-4" aria-labelledby="brief-h">
+    <section className="surface px-4 py-2" aria-labelledby="brief-h">
       <Loaded q={q} label="việc chờ bạn" height="h-20">{(all) => {
         const mine = all.filter((t) => t.group === 'need_action')
         return (
           <>
-            <h2 id="brief-h" className="text-2xl font-extrabold">{mine.length ? `${mine.length} việc đang chờ bạn` : 'Không có việc nào chờ bạn'}</h2>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <h2 id="brief-h" className="text-lg font-extrabold">{mine.length ? `${mine.length} việc đang chờ bạn` : 'Không có việc nào chờ bạn'}</h2>
             {(me.role === 'teacher' || me.role === 'dept_head') && <MyDay />}
-            {mine.length > 0 && <ul className="mt-3 grid gap-2 md:grid-cols-2">{mine.slice(0, SHOWN).map((t) => <li key={t.id}><ThreadButton t={t} on={false} open={() => open(t)} /></li>)}</ul>}
-            {mine.length > SHOWN && <Button className="mt-2" onClick={() => go('history')}>Xem cả {mine.length} việc</Button>}
+            {mine.length > SHOWN && <Button className="ml-auto !min-h-9" onClick={() => go('history')}>Xem cả {mine.length} việc</Button>}
+            </div>
+            {mine.length > 0 && <ul className="mt-2 grid gap-2 md:grid-cols-2">{mine.slice(0, SHOWN).map((t) => <li key={t.id}><ThreadButton t={t} on={false} open={() => open(t)} /></li>)}</ul>}
           </>
         )
       }}</Loaded>
@@ -52,10 +54,10 @@ function Briefing() {
 
 export function OverviewPage({ mobile }: { mobile?: boolean }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <Briefing />
       <ChangeNotices />
-      <WeekBoard mobile={mobile} paging={false} fill={620} />
+      <WeekBoard mobile={mobile} paging={false} />
     </div>
   )
 }

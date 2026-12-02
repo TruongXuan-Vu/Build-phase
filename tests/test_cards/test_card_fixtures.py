@@ -26,7 +26,7 @@ CARD_TYPES = {
     "handover_draft",
 }
 # thẻ chỉ khóa theo vai trò: người nghỉ luôn đủ vai trò, nên nút của handover_notes không có trạng thái khóa
-NEVER_LOCKED = {"handover_notes"}
+NEVER_LOCKED = {"handover_notes", "leave_draft"}
 
 
 def render(name: str) -> str:

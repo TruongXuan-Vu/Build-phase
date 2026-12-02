@@ -2,10 +2,13 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api/client.ts'
 import { useApi } from '../api/queries.ts'
-import type { CaseOut } from '../api/types.ts'
+import type { Card, CaseOut } from '../api/types.ts'
+import { ActionDialog } from '../cards/Actions'
+import { fillBody, initialValues, type Values } from '../cards/fill'
 import { FIELD } from '../cards/Inputs'
 import { useWrite } from '../cards/useWrite'
-import { fmtRange } from '../data/dates'
+import { useChat } from '../chat/ChatProvider'
+import { addDays, fmtRange } from '../data/dates'
 import { go } from '../state/nav'
 import { useNow, usePeriodLabel, useSchool } from '../state/school'
 import { useMe } from '../state/session'
@@ -103,20 +106,82 @@ function LeaveFace({ c, type, near }: { c: CaseOut; type: string; near: boolean 
   )
 }
 
-function LeaveFlow({ items, openId, typeName, create }: { items: CaseOut[]; openId: string | null; typeName: (c: CaseOut) => string; create: ReactNode }) {
+const DRAFT = 'draft'
+const factsOf = (card: Card) => Object.fromEntries(card.blocks.flatMap((b) => (b.type === 'facts' ? b.rows.map((r) => [r.label, r.value]) : [])))
+const checksOf = (card: Card) => card.blocks.flatMap((b) => (b.type === 'checks' ? b.items : []))
+
+function Checks({ card }: { card: Card }) {
+  const items = checksOf(card)
+  return items.length ? <ul className="space-y-1.5">{items.map((x) => <li key={x.result} className="flex items-start gap-2 text-[14px] text-ink"><Icon n="warn" size={16} className="mt-0.5 text-warn-fg" />{x.result}</li>)}</ul> : null
+}
+
+function DraftPeriods({ from, to }: { from: string; to: string }) {
+  const me = useMe()
+  const period = usePeriodLabel()
+  const week = useApi('/api/v1/timetable', { query: { week_of: from, teacher_id: me.id } }).data
+  if (!week || to > addDays(week.week_start, 6)) return null
+  const slots = week.slots.filter((s) => s.date >= from && s.date <= to)
+  if (!slots.length) return <p className="text-[15px] text-ink-2">Bạn không có tiết dạy nào trong thời gian này.</p>
+  return (
+    <ul className="space-y-2 text-[15px] text-ink-2" aria-label="Các tiết cần người dạy thay">
+      {slots.slice(0, 5).map((s) => <li key={s.slot_id + s.date} className="flex items-baseline gap-2"><span className="size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-ink-2" aria-hidden="true" /><span>{[from !== to && fmtRange(s.date, s.date), period(s.period), `Lớp ${s.class_id}`, s.subject].filter(Boolean).join(' · ')}</span></li>)}
+      {slots.length > 5 && <li>và {slots.length - 5} tiết nữa</li>}
+    </ul>
+  )
+}
+
+function DraftFace({ card }: { card: Card }) {
+  const f = factsOf(card)
+  const { date_from: from, date_to: to } = initialValues(card.actions[0].inputs) as Record<string, string>
+  return (
+    <span className="flex h-full flex-col gap-2 overflow-hidden rounded-2xl bg-white p-6 text-left ring-[3px] ring-inset ring-ink">
+      <span><Badge tone="neutral" icon="edit">Trợ lý vừa soạn, chưa lưu</Badge></span>
+      <span className="text-xs font-semibold uppercase tracking-wide text-ink-2">{f['Loại nghỉ'] === 'Chưa rõ' ? 'Chưa chọn loại nghỉ' : f['Loại nghỉ']}</span>
+      <span className="text-[26px] font-semibold leading-tight text-ink">{from && to >= from ? fmtRange(from, to) : 'Chưa chọn ngày'}</span>
+      <span className="line-clamp-2 text-[15px] text-ink-2">Lý do: {f['Lý do'] === 'Chưa rõ' ? 'chưa ghi' : f['Lý do']}</span>
+      <span className="mt-2 block min-h-0 flex-1 space-y-3 overflow-hidden">{from && to >= from && <DraftPeriods from={from} to={to} />}<Checks card={card} /></span>
+      <span className="flex items-center gap-1 border-t border-divider pt-3 text-[15px] font-semibold text-ink">Xem, sửa và tạo đơn<Icon n="right" size={14} /></span>
+    </span>
+  )
+}
+
+function DraftDialog({ card }: { card: Card }) {
+  const { settleDraft } = useChat()
+  const { busy, write } = useWrite()
+  const [error, setError] = useState('')
+  const action = card.actions[0]
+  const run = async (values: Values) => {
+    setError('')
+    const r = await write(() => api.json(action.method, action.path, { json: fillBody(action, values) }), 'Đã tạo đơn nháp. Xem lại rồi bấm Gửi duyệt.')
+    if (!r.ok) return setError(r.error)
+    const { id } = r.data as CaseOut
+    settleDraft({ caseId: id })
+    go('mine', id)
+  }
+  const drop = () => { settleDraft({ dropped: true }); go('mine') }
+  return <ActionDialog action={action} busy={busy} error={error} onRun={(v) => void run(v)} onClose={() => go('mine')} extra={<Button v="ghost" disabled={busy} className="mr-auto" data-action="drop_draft" onClick={drop}>Bỏ bản nháp</Button>}><Checks card={card} /></ActionDialog>
+}
+
+type Item = { id: string; draft: Card } | { id: string; draft?: undefined; c: CaseOut }
+
+function LeaveFlow({ cases, draft, openId, typeName, create }: { cases: CaseOut[]; draft: Card | null; openId: string | null; typeName: (c: CaseOut) => string; create: ReactNode }) {
+  const items: Item[] = [...cases.map((c) => ({ id: c.id, c })), ...(draft ? [{ id: DRAFT, draft }] : [])]
   const [at, setAt] = useState(openId)
   useEffect(() => { if (openId) setAt(openId) }, [openId])
   const found = items.findIndex((c) => c.id === at)
   const idx = found < 0 ? items.length - 1 : found
   const cur = items[idx]
-  const opened = items.find((c) => c.id === openId)
-  useSetViewing(threadOf(cur), `đơn nghỉ ${fmtRange(cur.date_from, cur.date_to)}`)
+  const opened = cases.find((c) => c.id === openId)
+  const name = (it: Item) => (it.draft ? 'Bản nháp Trợ lý vừa soạn' : `${typeName(it.c)} ${fmtRange(it.c.date_from, it.c.date_to)}`)
+  useSetViewing(cur.draft ? null : threadOf(cur.c), cur.draft ? '' : `đơn nghỉ ${fmtRange(cur.c.date_from, cur.c.date_to)}`)
+  const draftId = draft?.id
+  useEffect(() => { if (draftId) setAt(DRAFT) }, [draftId])
   return (
     <section className="surface flex flex-1 flex-col p-3" aria-label="Các đơn nghỉ của bạn">
       <div className="flex flex-1 flex-col justify-center rounded-2xl bg-neutral-bg p-3">
-        <CoverFlow items={items} idx={idx} setIdx={(n) => setAt(items[n].id)} keyOf={(c) => c.id} labelOf={(c) => `${typeName(c)} ${fmtRange(c.date_from, c.date_to)}`} label="Các đơn nghỉ của bạn" height="clamp(400px, calc(100dvh - 400px), 640px)" width={480}
-          render={(c, i) => (
-            <button type="button" data-mine={c.id} onClick={() => go('mine', c.id)} aria-label={`${typeName(c)} ${fmtRange(c.date_from, c.date_to)}, ${badgeOf(c)[0]}. Mở chi tiết`} className="block h-full w-full rounded-2xl text-left"><LeaveFace c={c} type={typeName(c)} near={Math.abs(i - idx) <= 1} /></button>
+        <CoverFlow items={items} idx={idx} setIdx={(n) => setAt(items[n].id)} keyOf={(it) => it.id} labelOf={name} label="Các đơn nghỉ của bạn" height="clamp(320px, calc(100dvh - 290px), 640px)" width={480}
+          render={(it, i) => (
+            <button type="button" data-mine={it.id} onClick={() => go('mine', it.id)} aria-label={it.draft ? `${name(it)}. Xem, sửa và tạo đơn` : `${name(it)}, ${badgeOf(it.c)[0]}. Mở chi tiết`} className="block h-full w-full rounded-2xl text-left">{it.draft ? <DraftFace card={it.draft} /> : <LeaveFace c={it.c} type={typeName(it.c)} near={Math.abs(i - idx) <= 1} />}</button>
           )} />
       </div>
       <div className="mt-3 flex justify-center">{create}</div>
@@ -133,10 +198,11 @@ function MyCase({ c }: { c: CaseOut }) {
   return <div className="space-y-3"><Stepper state={c.state} /><ThreadCards threadId={threadOf(c)} /></div>
 }
 
-function LeaveList({ items, typeName, create }: { items: CaseOut[]; typeName: (c: CaseOut) => string; create: ReactNode }) {
+function LeaveList({ items, draft, typeName, create }: { items: CaseOut[]; draft: Card | null; typeName: (c: CaseOut) => string; create: ReactNode }) {
   return (
     <section className="surface space-y-2 p-3" aria-label="Các đơn nghỉ của bạn">
       {create}
+      {draft && <button type="button" data-mine={DRAFT} onClick={() => go('mine', DRAFT)} className="block h-72 w-full rounded-2xl text-left"><DraftFace card={draft} /></button>}
       <ul className="space-y-1.5">
         {items.toReversed().map((c) => {
           const [label, tone] = badgeOf(c)
@@ -162,17 +228,20 @@ export function MinePage({ id, mobile }: { id: string | null; mobile?: boolean }
   const types = useSchool().data?.leave_types
   const typeName = (c: CaseOut) => types?.find((t) => t.code === c.leave_type)?.name ?? 'Đơn nghỉ'
   const [creating, setCreating] = useState(false)
+  const { draft: made } = useChat()
+  const draft = made && !made.caseId && !made.dropped ? made.card : null
   const create = <Button v="primary" icon="edit" data-action="new_leave" onClick={() => setCreating(true)}>Tạo đơn</Button>
   return (
     <div className="flex flex-col gap-3">
       <Loaded q={q} label="đơn của bạn" height="h-96">{(all) => {
         const items = all.filter((c) => c.requester_id === me.id).sort((a, b) => a.date_from.localeCompare(b.date_from) || a.created_at.localeCompare(b.created_at))
-        if (!items.length) return <EmptyState icon="file" title="Bạn chưa có đơn nghỉ nào" text='Nói với Trợ lý một câu, ví dụ "Em xin nghỉ thứ Ba tuần sau vì đi khám bệnh", hoặc tạo đơn ở đây.' action={create} />
-        if (!mobile) return <LeaveFlow items={items} openId={id} typeName={typeName} create={create} />
+        if (!items.length && !draft) return <EmptyState icon="file" title="Bạn chưa có đơn nghỉ nào" text='Nói với Trợ lý một câu, ví dụ "Em xin nghỉ thứ Ba tuần sau vì đi khám bệnh", hoặc tạo đơn ở đây.' action={create} />
+        if (!mobile) return <LeaveFlow cases={items} draft={draft} openId={id} typeName={typeName} create={create} />
         const sel = items.find((c) => c.id === id)
         if (sel) return <div className="space-y-3"><Button icon="left" onClick={() => go('mine')}>Về danh sách</Button><MyCase key={sel.id} c={sel} /></div>
-        return <LeaveList items={items} typeName={typeName} create={create} />
+        return <LeaveList items={items} draft={draft} typeName={typeName} create={create} />
       }}</Loaded>
+      {draft && id === DRAFT && <DraftDialog card={draft} />}
       {creating && <NewLeave onClose={() => setCreating(false)} />}
     </div>
   )

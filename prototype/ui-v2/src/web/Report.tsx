@@ -49,7 +49,7 @@ export function ReportPage({ mobile }: { mobile?: boolean }) {
                     {rows.map((r) => <li key={r.teacher_id} className="rounded-xl bg-white p-3 ring-1 ring-line"><p className="font-semibold text-ink">{r.name}<span className="ml-2 text-[13px] font-medium text-ink-2">{r.department}</span></p><p className="text-[14px] text-ink-2">{r.timetable_periods_per_week}/{r.standard_periods_per_week} tiết mỗi tuần · dạy thay {r.substitute_done} · sắp dạy {r.substitute_pending}</p>{over(r) > 0 && <Badge tone="pending">Vượt {over(r)} tiết</Badge>}</li>)}
                   </ul>
                 ) : (
-                  <div className="scroll-thin max-h-[620px] overflow-auto rounded-xl border border-line bg-white" tabIndex={0} role="region" aria-label="Bảng dạy thay theo giáo viên">
+                  <div className="scroll-thin min-h-60 flex-[1_1_0] overflow-auto rounded-xl border border-line bg-white" tabIndex={0} role="region" aria-label="Bảng dạy thay theo giáo viên">
                     <table className="w-full min-w-[760px] text-left text-[14px]">
                       <caption className="sr-only">Dạy thay và định mức theo giáo viên</caption>
                       <thead className="sticky top-0 bg-neutral-bg text-[13px] text-ink-2"><tr>{['Giáo viên', 'Tổ', 'Tiết mỗi tuần', 'Định mức', 'Đã dạy thay', 'Sắp dạy thay', 'Vượt định mức'].map((x) => <th key={x} scope="col" className="px-3 py-2">{x}</th>)}</tr></thead>

@@ -51,6 +51,15 @@ export function Dialog({ title, onClose, children, actions, sheet, wide, aside }
       prev?.focus()
     }
   }, [])
+  useEffect(() => {
+    const onLostFocus = (e: KeyboardEvent) => {
+      if (document.activeElement !== document.body || [...document.querySelectorAll('[role=dialog]')].at(-1) !== ref.current) return
+      if (e.key === 'Escape') onClose()
+      else if (e.key === 'Tab') { e.preventDefault(); ref.current?.focus() }
+    }
+    document.addEventListener('keydown', onLostFocus)
+    return () => document.removeEventListener('keydown', onLostFocus)
+  }, [onClose])
   const onKey = (e: React.KeyboardEvent) => {
     e.stopPropagation()
     if (e.key === 'Escape') onClose()

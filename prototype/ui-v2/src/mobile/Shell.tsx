@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChatPanel } from '../chat/ChatPanel'
+import { useChat } from '../chat/ChatProvider'
 import { go, navFor, useRoute } from '../state/nav'
 import { roleLabel, useMe } from '../state/session'
 import { AccountMenu } from '../ui/Account'
@@ -15,6 +16,8 @@ export function MobileShell() {
   const { n, target } = useBell()
   const [chatOpen, setChatOpen] = useState(false)
   const [more, setMore] = useState(false)
+  const draftId = useChat().draft?.card.id
+  useEffect(() => setChatOpen(false), [draftId])
   const nav = navFor(me.role)
   const page = nav.find((x) => x.v === route.view) ?? nav[0]
   const bar = nav.length > IN_BAR ? nav.slice(0, IN_BAR - 1) : nav
@@ -49,7 +52,7 @@ export function MobileShell() {
       </nav>
       {chatOpen && (
         <div className="fixed inset-0 z-40 flex flex-col justify-end" style={{ background: 'rgba(15,23,42,0.45)' }} onMouseDown={(e) => e.target === e.currentTarget && setChatOpen(false)}>
-          <div className="relative h-[84%]" role="dialog" aria-modal="true" aria-label="Trợ lý">
+          <div className="relative h-[84%]" onClick={(e) => (e.target as Element).closest('[data-chat-link]') && setChatOpen(false)} role="dialog" aria-modal="true" aria-label="Trợ lý">
             <div className="absolute inset-x-0 top-0 z-10 flex justify-center pt-2"><span className="h-1.5 w-12 rounded-full bg-ink/40" aria-hidden="true" /></div>
             <ChatPanel onClose={() => setChatOpen(false)} className="h-full rounded-b-none rounded-t-[24px] bg-[rgba(246,248,250,0.94)] !pt-3 [-webkit-backdrop-filter:blur(24px)] [backdrop-filter:blur(24px)]" />
           </div>

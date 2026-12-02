@@ -10,6 +10,7 @@
     "e2e": "node scripts/e2e.mjs",
     "a11y": "node scripts/a11y.mjs",
     "screens": "node scripts/screens.mjs",
+    "fit": "node scripts/fit.mjs",
     "test:resize": "node scripts/resize-test.mjs",
     "gen:api": "node scripts/gen-api.mjs",
     "test": "node --test \"tests/*.test.ts\""

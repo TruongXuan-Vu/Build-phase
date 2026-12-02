@@ -75,7 +75,7 @@ check('Phím mũi tên đổi ô', (await focused('data-rc')) !== from)
 let bare = 0
 for (let i = 0; i < 60; i++) {
   await p.keyboard.press('Tab')
-  if (await p.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return false; const c = getComputedStyle(e); return c.boxShadow === 'none' && c.outlineStyle === 'none' })) bare++
+  if (await p.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return false; const c = getComputedStyle(e.closest('.composer textarea') ? e.closest('.composer') : e); return c.boxShadow === 'none' && c.outlineStyle === 'none' })) bare++
 }
 check('Mọi điểm dừng trong 60 lần Tab có vòng tiêu điểm', bare === 0)
 check('Không phần tử nào trong lưới có lớp mờ', (await blurred(p, '[role=grid], [role=grid] *')) === 0)

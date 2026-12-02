@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api/client.ts'
 import type { Card, CardAction } from '../api/types.ts'
@@ -10,7 +10,7 @@ import { useWrite } from './useWrite'
 
 const isCard = (v: unknown): v is Card => typeof v === 'object' && v !== null && 'blocks' in v && 'actions' in v
 
-export function ActionDialog({ action, busy, error, onRun, onClose }: { action: CardAction; busy: boolean; error: string; onRun: (v: Values) => void; onClose: () => void }) {
+export function ActionDialog({ action, busy, error, onRun, onClose, children, extra }: { action: CardAction; busy: boolean; error: string; onRun: (v: Values) => void; onClose: () => void; children?: ReactNode; extra?: ReactNode }) {
   const [values, setValues] = useState(() => initialValues(action.inputs))
   const [tried, setTried] = useState(false)
   const missing = missingInputs(action.inputs, values)
@@ -20,11 +20,13 @@ export function ActionDialog({ action, busy, error, onRun, onClose }: { action: 
   }
   return createPortal(
     <Dialog title={action.confirm?.title ?? action.label} onClose={onClose} actions={<>
+      {extra}
       <Button onClick={onClose} disabled={busy}>Để sau</Button>
-      <Button v={action.kind === 'danger' ? 'danger' : 'primary'} disabled={busy} onClick={submit}>{busy ? 'Đang lưu…' : action.label}</Button>
+      <Button v={action.kind === 'danger' ? 'danger' : 'primary'} disabled={busy} data-action={`${action.id}_run`} onClick={submit}>{busy ? 'Đang lưu…' : action.label}</Button>
     </>}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit() }}>
         {action.confirm && <p>{action.confirm.consequence}</p>}
+        {children}
         {(action.inputs ?? []).map((i) => (
           <InputField key={i.name} input={i} value={values[i.name]} invalid={tried && missing.includes(i)} onChange={(v) => setValues((x) => ({ ...x, [i.name]: v }))} />
         ))}

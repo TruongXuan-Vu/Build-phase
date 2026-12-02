@@ -49,9 +49,9 @@ def _viewing(thread_id: str | None, session: Session, user: CurrentUser, config:
     return {"thread_id": thread.id, "case_id": thread.case_id, "summary": f"{thread.title} ({thread.subtitle})"}
 
 
-def _payload(message: str, ctx: ToolContext, viewing: dict | None = None, memory: list[str] | None = None) -> dict:
-    """Luôn ghi `viewing` và `memory` (kể cả rỗng) để lượt sau của cùng phiên không dùng lại giá trị cũ."""
-    return {"query": message, "asker": describe_asker(ctx), "viewing": viewing, "memory": list(memory or [])}
+def _payload(message: str, ctx: ToolContext, viewing: dict | None, memory: list[str], recent: list[str]) -> dict:
+    """Luôn ghi `viewing`, `memory`, `recent` (kể cả rỗng) để lượt sau của cùng phiên không dùng lại giá trị cũ."""
+    return {"query": message, "asker": describe_asker(ctx), "viewing": viewing, "memory": memory, "recent": recent}
 
 
 def _require_own_thread(session_id: str, user: CurrentUser) -> None:
@@ -101,9 +101,9 @@ async def chat(
     try:
         viewing = _viewing(request.viewing_thread_id, session, user, config)
         async with chat_threads.turn(agent, session_id):
-            memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
+            memory, recent = await run_in_threadpool(memo.start_turn, bind, user, request.message)
             result = await agent.ainvoke(
-                _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
+                _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory, recent),
                 config=_config(session_id, ctx),
             )
             response = _to_chat_response(result, session_id)
@@ -145,10 +145,10 @@ async def chat_stream_endpoint(
     async def turn() -> AsyncIterator:
         try:
             async with chat_threads.turn(agent, session_id):
-                memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
+                memory, recent = await run_in_threadpool(memo.start_turn, bind, user, request.message)
                 events = chat_stream.stream_events(
                     agent,
-                    _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
+                    _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory, recent),
                     _config(session_id, ctx),
                     session_id,
                     build_cards,

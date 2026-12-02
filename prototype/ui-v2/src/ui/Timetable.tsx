@@ -17,7 +17,7 @@ interface Props {
   selected?: string | null
   onSelect?: (c: Change) => void
   compact?: boolean
-  fill?: number
+  fill?: boolean
 }
 
 function useLive(week: Week) {
@@ -33,7 +33,7 @@ function NowBar({ week }: { week: Week }) {
   const period = (n: number) => week.periods.find((p) => p.period === n)?.label ?? `Tiết ${n}`
   const text = pos.kind === 'in' ? `${period(pos.period)} đang diễn ra, còn ${pos.left} phút` : pos.kind === 'break' ? `Giải lao, ${pos.next.label.toLowerCase()} vào sau ${pos.left} phút` : pos.text
   return (
-    <p className="mb-2 flex flex-wrap items-center gap-2 px-1 text-[13px] text-ink-2" data-testid="now-bar">
+    <p className="mb-1.5 flex flex-wrap items-center gap-2 px-1 text-[13px] text-ink-2" data-testid="now-bar">
       <span className="inline-flex items-center gap-1.5 rounded-full bg-now px-2.5 py-0.5 font-semibold text-white"><span className="size-2 rounded-full bg-white" aria-hidden="true" />Bây giờ {now.hhmm}</span>
       <span className="font-medium text-ink">{fmtDay(today)}: {text}</span>
     </p>
@@ -60,18 +60,17 @@ export function Timetable({ week, who, caption, selected, onSelect, compact, fil
     else return
     e.preventDefault()
   }
-  const rowMin = compact ? 58 : 66
   return (
-    <div className="overflow-hidden rounded-[var(--radius-card)]">
+    <div className="flex flex-auto flex-col">
       <NowBar week={week} />
-      <div ref={ref} role="grid" aria-label={caption} aria-rowcount={periods.length + 1} className="grid" style={{ gridTemplateColumns: `${compact ? 38 : 64}px repeat(${days.length}, minmax(0, 1fr))`, gap: compact ? 3 : 5 }}>
+      <div ref={ref} role="grid" aria-label={caption} aria-rowcount={periods.length + 1} className={`grid flex-auto ${compact ? '' : `tt ${fill ? 'tt-fill' : ''}`}`} style={{ gridTemplateColumns: `${compact ? 38 : 64}px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: `auto repeat(${periods.length}, minmax(${compact ? '58px' : 'var(--row-min)'}, 1fr))`, gap: compact ? 3 : 4 }}>
         <div role="row" className="contents">
           <div role="columnheader" className="sr-only">Tiết</div>
           <div aria-hidden="true" />
           {days.map((d) => {
             const isToday = d.date === today
             return (
-              <div key={d.date} role="columnheader" className={`rounded-lg px-1 py-1.5 text-center ${isToday ? 'bg-btn-primary text-white' : 'bg-neutral-bg text-ink'}`}>
+              <div key={d.date} role="columnheader" className={`rounded-lg px-1 py-1 text-center ${isToday ? 'bg-btn-primary text-white' : 'bg-neutral-bg text-ink'}`}>
                 <div className="text-[13px] font-semibold leading-tight">{(compact ? DAY_SHORT : DAY_NAMES)[weekdayOf(d.date)]}</div>
                 <div className={`text-xs leading-tight ${isToday ? 'text-white' : 'text-ink-2'}`}>{fmtShort(d.date)}{!compact && (d.holiday ? ` · ${d.holiday}` : isToday ? ' · Hôm nay' : '')}</div>
               </div>
@@ -82,9 +81,9 @@ export function Timetable({ week, who, caption, selected, onSelect, compact, fil
           const afternoon = p.session === 'afternoon' && periods[r - 1]?.session === 'morning'
           return (
             <div key={p.period} role="row" className="contents">
-              <div role="rowheader" className={`flex flex-col items-center justify-center rounded-lg bg-neutral-bg px-1 text-center ${afternoon ? 'mt-2' : ''}`}>
-                <span className="text-[13px] font-semibold leading-tight">{compact ? p.short : p.label.replace('Chiều · ', 'Chiều ')}</span>
-                {!compact && <span className="text-[11px] font-medium text-ink-2">{p.starts_at}</span>}
+              <div role="rowheader" className={`flex flex-col items-center justify-center overflow-hidden rounded-lg bg-neutral-bg px-1 text-center leading-tight ${afternoon ? 'mt-1.5' : ''}`}>
+                <span className="text-[13px] font-semibold leading-tight">{compact ? p.short : p.label.replace('Chiều · Tiết ', 'Chiều ')}</span>
+                {!compact && <span className="tt-time text-[11px] font-medium leading-tight text-ink-2">{p.starts_at}</span>}
               </div>
               {days.map((d, c) => {
                 const cell = cellAt(week, who, d.date, p.period)
@@ -99,17 +98,17 @@ export function Timetable({ week, who, caption, selected, onSelect, compact, fil
                     aria-label={`${fmtDay(d.date)}, ${p.label}${who.mode === 'class' ? `, lớp ${who.id}` : ''}: ${ariaOf(cell, d.holiday)}${isNow ? '. Đang diễn ra' : ''}${pick ? '. Nhấn Enter để mở' : ''}`}
                     aria-selected={onSelect ? isSel : undefined} title={ch?.label}
                     onFocus={() => setPos({ r, c })} onClick={() => pick && onSelect(ch)} onKeyDown={(e) => onKey(e, r, c, ch)}
-                    className={`relative flex scroll-mb-40 flex-col justify-between overflow-hidden rounded-[var(--radius-cell)] px-1.5 py-1 text-left text-ink ${afternoon ? 'mt-2' : ''} ${ch ? `cell-${ch.status}` : ''} ${pick ? 'cursor-pointer' : ''} ${cell ? 'border border-cell-edge bg-white' : d.holiday ? 'bg-neutral-bg' : ''} ${isNow ? 'ring-2 ring-inset ring-now' : ''}`}
-                    style={{ minHeight: fill ? `clamp(${rowMin}px, calc((100dvh - ${fill}px) / ${periods.length}), 104px)` : rowMin, boxShadow: isSel ? '0 0 0 3px #1a1f1c, 0 0 0 5px #fff' : undefined }}>
+                    className={`tt-cell relative flex scroll-mb-40 flex-col overflow-hidden rounded-[var(--radius-cell)] px-1.5 py-1 text-left text-ink ${afternoon ? 'mt-1.5' : ''} ${ch ? `cell-${ch.status}` : ''} ${pick ? 'cursor-pointer' : ''} ${cell ? 'border border-cell-edge bg-white' : d.holiday ? 'bg-neutral-bg' : ''} ${isNow ? 'ring-2 ring-inset ring-now' : ''}`}
+                    style={{ boxShadow: isSel ? '0 0 0 3px #1a1f1c, 0 0 0 5px #fff' : undefined }}>
                     {line !== null && <span className="pointer-events-none absolute inset-x-0 z-0 h-0.5 bg-now" style={{ top: `calc(${(line * 100).toFixed(1)}% - 1px)` }} aria-hidden="true"><span className="absolute -top-[3px] left-0 size-2 rounded-full bg-now" /></span>}
                     {cell && look ? (
-                      <>
-                        <div className="relative z-[1] min-w-0">
+                      <div className={`tt-body relative z-[1] flex min-w-0 flex-auto flex-col justify-between ${ch ? 'tt-changed' : ''}`}>
+                        <div className="tt-what min-w-0">
                           <div className={`flex items-center gap-1 font-semibold leading-snug ${compact ? 'text-[12px]' : 'text-sm'}`}><span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: look.dot, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.3)' }} aria-hidden="true" /><span className="truncate">{look.short}</span></div>
                           <div className={`font-medium leading-snug ${compact ? 'line-clamp-2 text-[11px]' : 'truncate text-[13px]'}`}>{cell.detail}</div>
                         </div>
-                        {ch && <div className={`relative z-[1] mt-0.5 flex items-center gap-1 rounded-md px-1 py-px text-[11px] font-bold leading-snug ${STATUS_LOOK[ch.status]}`}><Icon n={STATUS_ICON[ch.status]} size={12} />{!compact && <span className="truncate">{badgeText(ch, who)}</span>}</div>}
-                      </>
+                        {ch && <div className={`flex min-w-0 items-center gap-1 rounded-md px-1 py-px text-[11px] font-bold leading-snug ${STATUS_LOOK[ch.status]}`}><Icon n={STATUS_ICON[ch.status]} size={12} />{!compact && <span className="truncate">{badgeText(ch, who)}</span>}</div>}
+                      </div>
                     ) : <span className="m-auto text-xs font-medium text-ink-3" aria-hidden="true">{d.holiday ? 'Nghỉ' : compact ? '' : 'Trống'}</span>}
                   </div>
                 )

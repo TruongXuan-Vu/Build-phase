@@ -121,6 +121,7 @@ Chưa dựng index hoặc thiếu model thì rơi về tìm từ khóa. Đoạn 
 | Ca và tiết của mình | `list_my_cases`, `get_case_status`, `list_my_substitute_periods`, `get_handover_note` |
 | Nghỉ phép | `check_leave_balance`, `count_working_days`, `draft_leave_request` |
 | Quy chế | `lookup_policy` |
+| Đọc dữ liệu trường | `read_school_data`: LLM chỉ chọn bộ dữ liệu (`timetable`, `staff`) và bộ lọc; code gọi đúng hàm dịch vụ mà giao diện dùng, với quyền của người hỏi, trong phiên chỉ đọc. Thêm dữ liệu mới thì thêm một mục vào `DATASETS`, không thêm tool |
 | Điều phối, theo vai trò | `suggest_substitutes`, `cases_to_approve`, `my_work_overview`, `absences_in_range` (ai nghỉ trong tuần hay khoảng ngày) |
 | Công bằng dạy thay | `my_substitute_summary`, `explain_assignment` |
 
