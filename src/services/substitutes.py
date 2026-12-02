@@ -3,7 +3,7 @@
 BỐ TRÍ THEO TỪNG TIẾT: mỗi bản ghi gắn với một tiết của ca (`case_period_id`), `rank` đếm trong từng tiết, và mỗi
 tiết chỉ có MỘT bản ghi đang hiệu lực. Trạng thái và quyền của từng tiết nằm ở src/core/period_fsm.py.
 
-HIỆN TẠI: người điều phối (tổ trưởng cùng tổ, hiệu trưởng, BGH được ủy quyền) bố trí tay qua
+HIỆN TẠI: người điều phối (tổ trưởng cùng tổ, hoặc Ban Giám hiệu dự phòng) bố trí tay qua
 POST /cases/{id}/assignment; mỗi lần tạo một bản ghi `assigned`. Người thay KHÔNG từ chối tùy ý: họ báo hoàn thành
 (`done`) hoặc xin miễn kèm lý do (`exemption_requested`); người điều phối xử lý xin miễn bằng giữ phân công
 (`assigned`), đổi người hoặc dạy bù (bản ghi cũ thành `released`). Không có thuật toán xếp hạng.
@@ -55,6 +55,17 @@ def list_proposals(session: Session, case: Case) -> list[SubstituteProposal]:
             )
         )
     )
+
+
+def release_active(session: Session, case: Case) -> list[str]:
+    """Giải phóng mọi người thay đang được bố trí của ca (ca bị hủy sau khi đã duyệt); trả id người được giải phóng."""
+    released: list[str] = []
+    for prop in list_proposals(session, case):
+        if prop.status in ACTIVE_STATUSES:
+            prop.status = RELEASED
+            released.append(prop.teacher_id)
+    session.flush()
+    return released
 
 
 def active_proposal(session: Session, period: CasePeriod) -> SubstituteProposal | None:

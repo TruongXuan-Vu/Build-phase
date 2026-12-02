@@ -19,20 +19,20 @@ SUBSTITUTE = Actor("u-sub", "teacher", "Toán")
 PRINCIPAL = Actor("u-principal", "principal")
 HEAD_TOAN = Actor("u-head", "dept_head", "Toán")
 HEAD_VAN = Actor("u-head-van", "dept_head", "Văn")
-BGH_A = Actor("u-bgh-a", "bgh", None, {"campus-a": "u-principal"})  # có ủy quyền hiệu lực cho campus-a
-BGH_NO_DELEGATION = Actor("u-bgh-b", "bgh", None, {})
-BGH_OTHER_CAMPUS = Actor("u-bgh-c", "bgh", None, {"campus-b": "u-principal"})
+BGH_A = Actor("u-bgh-a", "bgh")  # phó hiệu trưởng: cùng quyền duyệt với hiệu trưởng, không cần ủy quyền
+BGH_B = Actor("u-bgh-b", "bgh")
 ADMIN = Actor("u-admin", "admin")
 
 
-def facts(state, *, requester_role="teacher", department="Toán", campus="campus-a", substitute=None):
+def facts(state, *, requester_role="teacher", department="Toán", substitute=None, cancel_requested=False, done=False):
     return CaseFacts(
         state=state,
         requester_id=REQUESTER,
         requester_role=requester_role,
         requester_department=department,
-        campus_id=campus,
         substitute_id=substitute,
+        cancel_requested=cancel_requested,
+        any_period_done=done,
     )
 
 
@@ -43,9 +43,10 @@ def step(state, action, actor, *, option=None, cfg=CFG, **kw):
 # ---------- cấu hình ----------
 
 
-def test_default_config_is_one_step_by_campus():
-    assert CFG.approver_role == "principal" and CFG.delegate_role == "bgh" and CFG.allow_delegation
-    assert CFG.route_by == "campus"
+def test_default_config_is_one_step_by_the_board_without_delegation():
+    assert CFG.approver_role == "principal" and CFG.co_approver_role == "bgh"
+    assert CFG.deciding_roles == ("principal", "bgh")
+    assert not hasattr(CFG, "allow_delegation") and not hasattr(CFG, "route_by")
     assert CFG.requester_roles == ("teacher", "dept_head", "bgh")
     assert CFG.coordinator_roles == ("dept_head", "principal", "bgh")
     pack = pack_dict()
@@ -56,11 +57,9 @@ def test_default_config_is_one_step_by_campus():
 
 def test_coordinator_scope_comes_from_roles_in_config():
     assert CFG.coordinator_scope("principal") == "tenant"
-    assert CFG.coordinator_scope("bgh") == "delegation"
+    assert CFG.coordinator_scope("bgh") == "tenant"  # một cơ sở: phó hiệu trưởng cả trường như hiệu trưởng
     assert CFG.coordinator_scope("dept_head") == "department"
     assert CFG.coordinator_scope("teacher") is None
-    no_delegation = from_pack(pack_dict(allow_delegation=False))
-    assert no_delegation.coordinator_scope("bgh") == "department"
 
 
 @pytest.mark.parametrize(
@@ -68,12 +67,12 @@ def test_coordinator_scope_comes_from_roles_in_config():
     [
         ({}, "approver_role"),
         ({"approver_role": ""}, "approver_role"),
-        ({"approver_role": "p", "allow_delegation": "yes"}, "allow_delegation"),
-        ({"approver_role": "p", "delegate_role": ""}, "delegate_role"),
+        ({"approver_role": "p", "allow_delegation": True}, "allow_delegation"),
+        ({"approver_role": "p", "delegate_role": "d"}, "co_approver_role"),
         ({"approver_role": "p", "requester_roles": None}, "requester_roles"),
         ({"approver_role": "p", "coordinator_roles": ["c"], "substitute_roles": []}, "substitute_roles"),
-        ({"approver_role": "p", "delegate_role": "p"}, "khác approver_role"),
-        ({"approver_role": "p", "route_by": "days"}, "route_by"),
+        ({"approver_role": "p", "co_approver_role": "p"}, "khác approver_role"),
+        ({"approver_role": "p", "route_by": "campus"}, "route_by"),
         ({"approver_role": "p", "coordinator_roles": []}, "coordinator_roles"),
         ({"approver_role": "p", "requester_roles": [""]}, "requester_roles"),
         ({"approver_role": "p", "levels": [{"level": 1, "role": "x"}]}, "levels"),
@@ -83,7 +82,7 @@ def test_coordinator_scope_comes_from_roles_in_config():
 def test_invalid_or_legacy_config_is_rejected(approval, match):
     with pytest.raises(ValueError, match=match):
         # nền hợp lệ tối thiểu + khối substitute (rỗng) để kiểm tra từng khóa; mỗi mục ghi đè khóa cần thử
-        from_pack({"approval": {"requester_roles": ["x"], "delegate_role": "d", **approval}, "substitute": {}})
+        from_pack({"approval": {"requester_roles": ["x"], "co_approver_role": "d", **approval}, "substitute": {}})
 
 
 def test_role_names_are_free_strings_from_config():
@@ -91,7 +90,7 @@ def test_role_names_are_free_strings_from_config():
         {
             "approval": {
                 "approver_role": "hieu_truong",
-                "delegate_role": "pho_hieu_truong",
+                "co_approver_role": "pho_hieu_truong",
                 "requester_roles": ["giao_vien"],
                 "coordinator_roles": ["to_truong", "hieu_truong"],
                 "substitute_roles": ["giao_vien"],
@@ -134,8 +133,8 @@ def test_resubmit_after_changes_requested_goes_back_to_awaiting_approval():
     assert (t.from_state, t.to_state) == ("changes_requested", "awaiting_approval")
 
 
-@pytest.mark.parametrize("state", ["draft", "submitted", "changes_requested", "awaiting_approval"])
-def test_requester_can_cancel_until_approved(state):
+@pytest.mark.parametrize("state", ["draft", "submitted", "changes_requested", "awaiting_approval", "returned"])
+def test_requester_can_withdraw_until_approved(state):
     t = step(state, "cancel", TEACHER)
     assert (t.to_state, t.actor_id) == ("cancelled", REQUESTER)
 
@@ -143,18 +142,59 @@ def test_requester_can_cancel_until_approved(state):
 @pytest.mark.parametrize(
     "state", ["awaiting_substitute", "substitute_assigned", "exemption_requested", "makeup_pending"]
 )
-def test_cancel_after_approval_is_unsupported(state):
-    with pytest.raises(InvalidTransition, match="chưa hỗ trợ"):
+def test_withdraw_after_approval_is_refused_and_points_to_cancel_request(state):
+    with pytest.raises(InvalidTransition, match="xin hủy nghỉ"):
         step(state, "cancel", TEACHER, substitute="u-sub")
+
+
+# ---------- xin hủy nghỉ sau khi đã duyệt ----------
+
+
+@pytest.mark.parametrize(
+    "state", ["awaiting_substitute", "substitute_assigned", "exemption_requested", "makeup_pending"]
+)
+def test_requester_asks_to_cancel_after_approval_and_state_does_not_change(state):
+    t = step(state, "request_cancel", TEACHER, substitute="u-sub")
+    assert (t.from_state, t.to_state, t.actor_id) == (state, state, REQUESTER)
+
+
+@pytest.mark.parametrize("state", ["draft", "awaiting_approval", "returned", "changes_requested"])
+def test_cancel_request_only_after_approval(state):
+    with pytest.raises(InvalidTransition, match="đã duyệt"):
+        step(state, "request_cancel", TEACHER)
+
+
+def test_cancel_request_needs_the_requester_no_pending_request_and_no_period_done():
+    with pytest.raises(Forbidden):
+        step("awaiting_substitute", "request_cancel", PRINCIPAL)
+    with pytest.raises(InvalidTransition, match="đang chờ"):
+        step("awaiting_substitute", "request_cancel", TEACHER, cancel_requested=True)
+    with pytest.raises(InvalidTransition, match="dạy bù xong"):
+        step("substitute_assigned", "request_cancel", TEACHER, done=True)
+
+
+@pytest.mark.parametrize("actor", [PRINCIPAL, BGH_A])
+def test_board_approves_or_denies_a_cancel_request(actor):
+    ok = step("substitute_assigned", "approve_cancel", actor, cancel_requested=True)
+    assert ok.to_state == "cancelled"
+    no = step("substitute_assigned", "deny_cancel", actor, cancel_requested=True)
+    assert no.to_state == "substitute_assigned"
+
+
+def test_cancel_decision_needs_a_pending_request_and_the_board():
+    with pytest.raises(InvalidTransition, match="không có yêu cầu"):
+        step("substitute_assigned", "approve_cancel", PRINCIPAL)
+    for actor in (HEAD_TOAN, TEACHER, ADMIN):
+        with pytest.raises(Forbidden):
+            step("substitute_assigned", "approve_cancel", actor, cancel_requested=True)
 
 
 # ---------- duyệt: một bước ----------
 
 
-def test_principal_approves_any_campus_directly():
-    for campus in ("campus-a", "campus-b", None):
-        t = step("awaiting_approval", "approve", PRINCIPAL, campus=campus)
-        assert (t.to_state, t.acting_for) == ("awaiting_substitute", None)
+def test_principal_approves_directly():
+    t = step("awaiting_approval", "approve", PRINCIPAL)
+    assert (t.to_state, t.actor_id) == ("awaiting_substitute", "u-principal")
 
 
 def test_one_approval_is_enough_no_second_level_and_no_day_threshold():
@@ -164,28 +204,48 @@ def test_one_approval_is_enough_no_second_level_and_no_day_threshold():
     assert not any(s.endswith("_review") for s in ALL_STATES)
 
 
-def test_delegated_bgh_approves_for_the_campus_and_records_acting_for():
-    t = step("awaiting_approval", "approve", BGH_A, campus="campus-a")
-    assert (t.to_state, t.actor_id, t.acting_for) == ("awaiting_substitute", "u-bgh-a", "u-principal")
+def test_any_vice_principal_approves_without_delegation():
+    for actor in (BGH_A, BGH_B):
+        t = step("awaiting_approval", "approve", actor)
+        assert (t.to_state, t.actor_id) == ("awaiting_substitute", actor.id)
 
 
 @pytest.mark.parametrize("action, to_state", [("reject", "rejected"), ("request_changes", "changes_requested")])
-def test_reject_and_request_changes_by_principal_or_delegate(action, to_state):
+def test_reject_and_request_changes_by_principal_or_vice_principal(action, to_state):
     assert step("awaiting_approval", action, PRINCIPAL).to_state == to_state
-    t = step("awaiting_approval", action, BGH_A)
-    assert (t.to_state, t.acting_for) == (to_state, "u-principal")
+    assert step("awaiting_approval", action, BGH_A).to_state == to_state
 
 
-@pytest.mark.parametrize("actor", [BGH_NO_DELEGATION, BGH_OTHER_CAMPUS])
-def test_bgh_without_effective_delegation_for_the_campus_is_forbidden(actor):
-    with pytest.raises(Forbidden, match="ủy quyền"):
-        step("awaiting_approval", "approve", actor, campus="campus-a")
+# ---------- trả lại cho tổ trưởng, tổ trưởng gửi lại ----------
 
 
-def test_case_without_campus_can_only_be_approved_by_principal():
-    assert step("awaiting_approval", "approve", PRINCIPAL, campus=None).to_state == "awaiting_substitute"
-    with pytest.raises(Forbidden):
-        step("awaiting_approval", "approve", BGH_A, campus=None)
+@pytest.mark.parametrize("actor", [PRINCIPAL, BGH_A])
+def test_board_returns_the_package_to_the_dept_head_not_the_requester(actor):
+    t = step("awaiting_approval", "return", actor)
+    assert t.to_state == "returned" and t.to_state != "changes_requested"
+
+
+def test_dept_head_of_the_same_department_resubmits_a_returned_package():
+    t = step("returned", "resubmit", HEAD_TOAN)
+    assert (t.from_state, t.to_state) == ("returned", "awaiting_approval")
+    for actor in (HEAD_VAN, TEACHER, SUBSTITUTE):  # tổ khác, người xin nghỉ, giáo viên khác: không gửi lại được
+        with pytest.raises(Forbidden):
+            step("returned", "resubmit", actor)
+    with pytest.raises(InvalidTransition):
+        step("awaiting_approval", "resubmit", HEAD_TOAN)
+
+
+def test_requester_cannot_edit_or_submit_a_returned_package():
+    with pytest.raises(InvalidTransition):
+        step("returned", "submit", TEACHER)
+
+
+def test_return_needs_coordinators_in_the_pack():
+    cfg = from_pack(
+        {"approval": {"approver_role": "m", "requester_roles": ["e"]}}
+    )  # pack doanh nghiệp: không có tổ trưởng
+    with pytest.raises(InvalidTransition, match="tổ trưởng"):
+        apply_action(facts("awaiting_approval"), "return", Actor("x", "m"), cfg)
 
 
 def test_bgh_requests_are_approved_by_principal_only_even_with_delegation():
@@ -210,14 +270,14 @@ def test_others_including_dept_head_cannot_approve(actor):
 
 def test_nobody_approves_their_own_case():
     me_principal = Actor(REQUESTER, "principal")
-    me_bgh = Actor(REQUESTER, "bgh", None, {"campus-a": "u-principal"})
+    me_bgh = Actor(REQUESTER, "bgh")
     for actor in (me_principal, me_bgh):
         with pytest.raises(Forbidden, match="tự duyệt"):
             step("awaiting_approval", "approve", actor, requester_role=actor.role)
 
 
-def test_delegation_can_be_switched_off_by_config():
-    cfg = from_pack(pack_dict(allow_delegation=False))
+def test_co_approver_is_optional_in_config():
+    cfg = from_pack(pack_dict(co_approver_role=None))
     with pytest.raises(Forbidden):
         step("awaiting_approval", "approve", BGH_A, cfg=cfg)
     assert step("awaiting_approval", "approve", PRINCIPAL, cfg=cfg).to_state == "awaiting_substitute"
@@ -238,8 +298,8 @@ def test_two_approvers_the_second_one_gets_invalid_transition():
 
 
 def test_principal_assigns_for_any_case():
-    t = step("awaiting_substitute", "assign", PRINCIPAL, campus=None, department=None)
-    assert (t.from_state, t.to_state, t.acting_for) == ("awaiting_substitute", "substitute_assigned", None)
+    t = step("awaiting_substitute", "assign", PRINCIPAL, department=None)
+    assert (t.from_state, t.to_state) == ("awaiting_substitute", "substitute_assigned")
 
 
 def test_dept_head_assigns_only_for_own_department():
@@ -249,12 +309,9 @@ def test_dept_head_assigns_only_for_own_department():
             step("awaiting_substitute", "assign", actor, department=dept)
 
 
-def test_delegated_bgh_assigns_for_own_campus_only():
-    t = step("awaiting_substitute", "assign", BGH_A, campus="campus-a")
-    assert t.acting_for == "u-principal"
-    for actor in (BGH_NO_DELEGATION, BGH_OTHER_CAMPUS):
-        with pytest.raises(Forbidden):
-            step("awaiting_substitute", "assign", actor, campus="campus-a")
+def test_any_vice_principal_assigns_for_any_case():
+    for actor in (BGH_A, BGH_B):
+        assert step("awaiting_substitute", "assign", actor).to_state == "substitute_assigned"
 
 
 def test_requester_and_non_coordinators_cannot_assign():
@@ -266,7 +323,7 @@ def test_requester_and_non_coordinators_cannot_assign():
         step("awaiting_substitute", "assign", me_head, requester_role="dept_head")
 
 
-def test_bgh_requests_can_still_be_assigned_by_delegate_or_principal():
+def test_bgh_requests_can_still_be_assigned_by_vice_principal_or_principal():
     assert step("awaiting_substitute", "assign", BGH_A, requester_role="bgh").to_state == "substitute_assigned"
 
 
@@ -312,7 +369,7 @@ def test_resolve_exemption_three_options(option, to_state):
 
 
 def test_resolve_exemption_needs_coordinator_of_the_case():
-    for actor in (HEAD_VAN, BGH_NO_DELEGATION, BGH_OTHER_CAMPUS, SUBSTITUTE, TEACHER, ADMIN):
+    for actor in (HEAD_VAN, SUBSTITUTE, TEACHER, ADMIN):
         with pytest.raises(Forbidden):
             step("exemption_requested", "resolve_exemption", actor, option="keep", substitute="u-sub")
 
@@ -343,7 +400,7 @@ def test_makeup_pending_is_completed_by_a_coordinator_not_the_substitute():
     for actor in (PRINCIPAL, HEAD_TOAN, BGH_A):
         t = step("makeup_pending", "report_done", actor)
         assert t.to_state == "completed"
-    for actor in (HEAD_VAN, TEACHER, SUBSTITUTE, BGH_NO_DELEGATION):
+    for actor in (HEAD_VAN, TEACHER, SUBSTITUTE, ADMIN):
         with pytest.raises(Forbidden):
             step("makeup_pending", "report_done", actor)
 
@@ -407,7 +464,7 @@ def test_no_transition_without_a_person(actor, action):
 
 
 def test_exhaustive_matrix_every_result_carries_the_actor_and_valid_states():
-    actors = [TEACHER, SUBSTITUTE, PRINCIPAL, HEAD_TOAN, HEAD_VAN, BGH_A, BGH_NO_DELEGATION, ADMIN]
+    actors = [TEACHER, SUBSTITUTE, PRINCIPAL, HEAD_TOAN, HEAD_VAN, BGH_A, BGH_B, ADMIN]
     produced = 0
     for state, action, actor, role, sub, option in itertools.product(
         sorted(ALL_STATES),
@@ -425,9 +482,13 @@ def test_exhaustive_matrix_every_result_carries_the_actor_and_valid_states():
         assert isinstance(t, Transition) and t.action == action
         assert t.actor_id == actor.id  # luôn gắn với người thực hiện
         assert t.from_state == state and t.to_state in ALL_STATES
-        if t.acting_for is not None:  # chỉ khi hành động theo ủy quyền, và đúng hiệu trưởng đã ủy quyền
-            assert actor.role == "bgh" and t.acting_for == "u-principal"
-        assert t.to_state != state or action in (Action.ASSIGN, Action.RESOLVE_EXEMPTION)
+        assert not hasattr(t, "acting_for")  # không còn hành động "theo ủy quyền"
+        assert t.to_state != state or action in (
+            Action.ASSIGN,
+            Action.RESOLVE_EXEMPTION,
+            Action.REQUEST_CANCEL,
+            Action.DENY_CANCEL,
+        )
     assert produced > 0
 
 

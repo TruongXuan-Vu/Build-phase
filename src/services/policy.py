@@ -1,7 +1,7 @@
 """Kho quy chế để agent trích dẫn (T-015): đoạn văn có mã, dựng TỪ PACK và từ các file `policy_corpus` của pack.
 
 Hai nguồn, cùng một hình dạng `PolicySnippet(id, source, title, text)`:
-1. Sinh từ cấu hình pack (loại nghỉ, người duyệt, ủy quyền, điều phối, xin miễn...). Vì sinh từ chính cấu hình mà code
+1. Sinh từ cấu hình pack (loại nghỉ, người duyệt, điều phối, xin miễn...). Vì sinh từ chính cấu hình mà code
    dùng, câu trích không thể lệch với điều hệ thống thật sự làm. Mã dạng `PACK-...`.
 2. File markdown trong `policy_corpus` (nếu có trên đĩa): mỗi mục `## [MÃ] Tiêu đề` là một đoạn. File không có thì bỏ
    qua (pack mẫu trỏ tới văn bản chưa đưa vào repo).
@@ -79,11 +79,11 @@ def pack_snippets(pack: Pack) -> list[PolicySnippet]:
             "PACK-APPROVAL",
             src,
             "Ai duyệt đơn",
-            f"Đơn nghỉ được duyệt MỘT bước. {approver} duyệt đơn của mọi cơ sở"
+            f"Đơn nghỉ được duyệt MỘT bước. {approver} duyệt"
             + (
-                f"; {label(ap.delegate_role, ap.delegate_role)} chỉ duyệt khi được {approver} ủy quyền cho đúng cơ sở của "
-                "đơn, trong khoảng ngày ủy quyền"
-                if ap.allow_delegation and ap.delegate_role
+                f"; {label(ap.co_approver_role, ap.co_approver_role)} cùng quyền duyệt, không cần ủy quyền. Ai duyệt "
+                "trước thì người kia không duyệt lại được"
+                if ap.co_approver_role
                 else ""
             )
             + f". Người tạo đơn: {requesters}. {approver} xin nghỉ ngoài hệ thống.",
@@ -91,7 +91,7 @@ def pack_snippets(pack: Pack) -> list[PolicySnippet]:
     )
     if ap.coordinator_roles:
         coordinators = ", ".join(label(r, r) for r in ap.coordinator_roles)
-        leaders = {ap.approver_role, ap.delegate_role}
+        leaders = {ap.approver_role, ap.co_approver_role}
         dept = [label(r, r) for r in ap.coordinator_roles if r not in leaders]
         backup = [label(r, r) for r in ap.coordinator_roles if r in leaders]
         if ap.leadership_backup_only and dept and backup:

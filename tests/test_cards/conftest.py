@@ -6,7 +6,6 @@ from tests.test_cases.conftest import (  # noqa: F401  (fixture dùng lại)
     client,
     engine,
     flow,
-    grant,
     set_today,
     timetable,
 )

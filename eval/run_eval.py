@@ -728,10 +728,10 @@ def run_rules(pack_path: str) -> list[Result]:
     rule = pack.substitute
     assert rule is not None
     facts = fsm.CaseFacts(state=fsm.AWAITING_APPROVAL, requester_id="gv-1", requester_role="teacher",
-                          requester_department="Toán", campus_id="campus-a", department_head_available=True)  # fmt: skip
+                          requester_department="Toán", department_head_available=True)  # fmt: skip
     head = fsm.Actor(id="tt-toan", role="dept_head", department="Toán")
     principal = fsm.Actor(id="ht", role="principal")
-    bgh = fsm.Actor(id="bgh", role="bgh", delegated={"campus-a": "ht"})
+    bgh = fsm.Actor(id="bgh", role="bgh")
     after = fsm.CaseFacts(**{**facts.__dict__, "state": fsm.AWAITING_SUBSTITUTE})
     no_head = fsm.CaseFacts(**{**after.__dict__, "department_head_available": False})
     out: list[Result] = []
@@ -743,7 +743,8 @@ def run_rules(pack_path: str) -> list[Result]:
         "Tổ trưởng chỉ điều phối")  # fmt: skip
     add("r-02", "rule_1811", {"hiệu trưởng duyệt được": fsm.apply_action(facts, "approve", principal, cfg).to_state
                               == fsm.AWAITING_SUBSTITUTE})  # fmt: skip
-    add("r-03", "rule_1811", {"BGH được ủy quyền duyệt được": fsm.apply_action(facts, "approve", bgh, cfg).acting_for == "ht"})
+    add("r-03", "rule_1811", {"phó hiệu trưởng duyệt được, không cần ủy quyền":
+                              fsm.apply_action(facts, "approve", bgh, cfg).to_state == fsm.AWAITING_SUBSTITUTE})  # fmt: skip
     add("r-04", "rule_1811", {
         "tổ trưởng cùng tổ điều phối": fsm.coordinator_authority(after, head, cfg) is None,
         "hiệu trưởng bị chặn khi tổ có tổ trưởng": _raises(lambda: fsm.coordinator_authority(after, principal, cfg)),
@@ -751,7 +752,7 @@ def run_rules(pack_path: str) -> list[Result]:
     }, "Lãnh đạo chỉ điều phối dự phòng")  # fmt: skip
     add("r-05", "rule_1811", {
         "hiệu trưởng điều phối khi tổ không có tổ trưởng": fsm.coordinator_authority(no_head, principal, cfg) is None,
-        "BGH điều phối theo ủy quyền khi tổ không có tổ trưởng": fsm.coordinator_authority(no_head, bgh, cfg) == "ht",
+        "phó hiệu trưởng điều phối khi tổ không có tổ trưởng": fsm.coordinator_authority(no_head, bgh, cfg) is None,
     })  # fmt: skip
     other = fsm.Actor(id="tt-van", role="dept_head", department="Văn")
     add("r-06", "rule_1811", {"tổ trưởng tổ khác bị chặn": _raises(lambda: fsm.coordinator_authority(after, other, cfg))})

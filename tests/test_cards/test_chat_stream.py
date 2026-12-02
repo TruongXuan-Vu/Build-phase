@@ -179,8 +179,7 @@ async def test_a_graph_that_fails_before_any_step_still_yields_error_not_a_dropp
     assert names(parse((await post(client, auth)).text)) == ["meta", "status", "error"]  # "Đang hiểu câu hỏi" phát ngay
 
 
-async def test_card_events_are_built_from_the_database_for_the_caller(client, auth, use_agent, flow, grant, timetable):
-    grant("u-bgh-a", "campus-a")
+async def test_card_events_are_built_from_the_database_for_the_caller(client, auth, use_agent, flow, timetable):
     timetable(sc.SLOTS)
     case = await sc.awaiting_approval(flow)
     refs = [f"case:{case['id']}", "case:khong-ton-tai", f"case:{case['id']}", "delegation:khong-co", 123]
@@ -197,9 +196,8 @@ async def test_card_events_are_built_from_the_database_for_the_caller(client, au
     assert "card" not in names(other_tenant)
 
 
-async def test_the_card_event_does_not_depend_on_what_the_llm_wrote(client, auth, use_agent, flow, grant, timetable):
+async def test_the_card_event_does_not_depend_on_what_the_llm_wrote(client, auth, use_agent, flow, timetable):
     """Agent chỉ nêu id luồng; nội dung và nút luôn do server dựng, nên LLM bịa nhãn nút cũng không có tác dụng."""
-    grant("u-bgh-a", "campus-a")
     timetable(sc.SLOTS)
     case = await sc.awaiting_approval(flow)
     forged = {"card_refs": [f"case:{case['id']}"], "cards": [{"actions": [{"label": "Xóa tất cả"}]}]}

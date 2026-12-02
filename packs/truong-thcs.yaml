@@ -32,11 +32,10 @@ leave_types:
     needs_attachment: false
     legal_basis: [BLLD-115-1]  # BLLĐ áp dụng cho nghỉ việc riêng, xem PHAMVI-BLLD
 
-approval:                    # MỘT bước duyệt, định tuyến theo cơ sở của người tạo đơn
-  approver_role: principal   # duyệt đơn của mọi cơ sở trong trường
-  allow_delegation: true     # hiệu trưởng được ủy quyền (theo cơ sở, theo khoảng ngày, thu hồi được)
-  delegate_role: bgh         # vai trò được ủy quyền; đơn của chính vai trò này chỉ hiệu trưởng duyệt
-  route_by: campus           # chỉ hỗ trợ campus; không định tuyến theo số ngày hay loại nghỉ
+approval:                    # MỘT bước duyệt bởi Ban Giám hiệu; một cơ sở; không ủy quyền (chốt 02/12/2026)
+  approver_role: principal   # hiệu trưởng duyệt
+  co_approver_role: bgh      # phó hiệu trưởng cùng quyền duyệt; ai duyệt trước thì người kia bị khóa (409).
+                             # Đơn của chính vai trò này chỉ hiệu trưởng duyệt
   principal_scope: tenant    # chờ phỏng vấn (PRD #9): hiện giả định một hiệu trưởng cấp trường
   requester_roles: [teacher, dept_head, bgh]       # hiệu trưởng xin nghỉ ngoài hệ thống
   coordinator_roles: [dept_head, principal, bgh]   # bố trí người thay, xử lý xin miễn, xếp dạy bù (tổ trưởng không duyệt)
@@ -50,7 +49,7 @@ substitute:                  # gợi ý người thay; hệ thống chỉ gợi 
   top_n: 3
   hard_constraints:          # lọc TRƯỚC: vi phạm là loại, 0% cho phép
     - no_timetable_conflict
-    - same_campus            # đã xác nhận với trường: người dạy thay chỉ lấy trong cơ sở của đơn (gợi ý và bố trí tay)
+    - same_campus: false     # một cơ sở (chốt 02/12/2026): không lọc người dạy thay theo cơ sở
     # Đã xác nhận với trường 18/11: KHÔNG có trần 5 tiết/ngày hay 18 tiết/tuần; định mức 19 tiết/tuần (THCS) chỉ để
     # thống kê, không phải điều kiện loại. Đơn vị khác muốn có trần thì thêm:
     # - max_periods_per_day: 5

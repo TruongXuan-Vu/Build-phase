@@ -23,8 +23,7 @@ EXTRA_SLOTS = [
 
 
 @pytest.fixture
-def world(flow, grant, timetable):
-    grant("u-bgh-a", "campus-a")
+def world(flow, timetable):
     timetable([*sc.SLOTS, *EXTRA_SLOTS])
     return flow
 
@@ -189,8 +188,9 @@ async def test_makeup_with_supervisor_goes_into_the_apply_plan_note(world, clien
     assert guard["makeup_date"] and "trông lớp" in guard["note"]
 
 
-async def test_teachers_of_another_campus_are_never_proposed(world, client, auth):
-    # Pack Trường: hard_constraints.same_campus. u-teacher-b (Toán, cơ sở B) trống tiết 2 và 3 nhưng không được gợi ý.
+async def test_single_campus_teachers_with_another_campus_id_are_still_proposed(world, client, auth):
+    # Một cơ sở (chốt 02/12/2026): pack Trường tắt same_campus. u-teacher-b (Toán, campus_id cũ "B") trống tiết 2 và 3
+    # nên vẫn được xét gợi ý như mọi giáo viên khác.
     case = await sc.awaiting_substitute(world)
     rows = rows_of((await plan_card(client, auth, case))["period_plan"])
     named = {
@@ -199,4 +199,4 @@ async def test_teachers_of_another_campus_are_never_proposed(world, client, auth
         for x in [r["proposal"], *r["proposal"]["fallbacks"]]
         if x and x.get("teacher")
     }
-    assert named and "u-teacher-b" not in named
+    assert named and "u-teacher-b" in named

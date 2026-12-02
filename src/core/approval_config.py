@@ -1,10 +1,10 @@
 """Cấu hình duyệt (đầu vào của engine chuyển trạng thái) — Quy trình v2.
 
 Nguồn duy nhất là domain pack YAML (src/packs, chọn bằng PACK_PATH; mặc định packs/truong-thcs.yaml):
-`get_approval_config()` dựng từ `get_pack()`. Hình dạng khớp khối `approval` trong docs/pack-schema.md. Duyệt MỘT bước:
-người duyệt là hiệu trưởng (`approver_role`, mọi cơ sở) hoặc thành viên BGH (`delegate_role`) được hiệu trưởng ủy quyền
-cho cơ sở của đơn. Định tuyến theo CƠ SỞ của người tạo đơn, không theo số ngày hay loại nghỉ; nghỉ đột xuất (`urgent`)
-chỉ là cờ ưu tiên, không đổi luồng. Tên vai trò là chuỗi lấy từ cấu hình, không viết cứng trong engine hay route.
+`get_approval_config()` dựng từ `get_pack()`. Hình dạng khớp khối `approval` trong docs/pack-schema.md. Duyệt MỘT bước
+bởi Ban Giám hiệu: hiệu trưởng (`approver_role`) hoặc phó hiệu trưởng (`co_approver_role`) cùng quyền duyệt, KHÔNG có
+ủy quyền; ai duyệt trước thì người kia bị khóa (409). Một cơ sở: không định tuyến theo cơ sở, số ngày hay loại nghỉ;
+nghỉ đột xuất (`urgent`) chỉ là cờ ưu tiên. Tên vai trò là chuỗi lấy từ cấu hình, không viết cứng trong engine hay route.
 
 Giá trị mẫu CHƯA chốt: Quy trình v2 là ý kiến của thành viên nhóm, chưa kiểm chứng với trường.
 """
@@ -21,6 +21,9 @@ _LEGACY_KEYS = {
     "levels": "Quy trình v2 chỉ có MỘT bước duyệt (approver_role), không còn approval.levels",
     "assigner_role": "thay bằng approval.coordinator_roles",
     "substitute_role": "thay bằng approval.substitute_roles",
+    "allow_delegation": "đã bỏ ủy quyền duyệt; hiệu trưởng và co_approver_role cùng duyệt trực tiếp",
+    "delegate_role": "thay bằng approval.co_approver_role (cùng quyền duyệt, không cần ủy quyền)",
+    "route_by": "chỉ một cơ sở, không còn định tuyến theo cơ sở",
 }
 
 
@@ -34,9 +37,8 @@ class ApprovalConfig:
     """
 
     approver_role: str = "principal"
-    allow_delegation: bool = True
-    delegate_role: str = "bgh"
-    route_by: str = "campus"
+    # Phó hiệu trưởng (BGH): cùng quyền duyệt với hiệu trưởng, không cần ủy quyền. "" = chỉ approver_role duyệt.
+    co_approver_role: str = "bgh"
     requester_roles: tuple[str, ...] = ("teacher", "dept_head", "bgh")
     coordinator_roles: tuple[str, ...] = ("dept_head", "principal", "bgh")
     substitute_roles: tuple[str, ...] = ("teacher", "dept_head")
@@ -50,28 +52,26 @@ class ApprovalConfig:
     # người xin nghỉ). Mặc định giống pack trường mẫu; CaseFacts.department_head_available mặc định False.
     leadership_backup_only: bool = True
     # substitute.hard_constraints.same_campus: người dạy thay phải cùng cơ sở với đơn (gợi ý và bố trí tay)
-    substitute_same_campus: bool = True
+    substitute_same_campus: bool = False  # một cơ sở (chốt 02/12/2026): pack trường mẫu tắt same_campus
 
     def role_label(self, role: str) -> str:
         """Tên hiển thị của vai trò trong pack; không có thì trả lại chính tên vai trò."""
         return dict(self.role_labels).get(role, role)
 
     def coordinator_scope(self, role: str) -> str | None:
-        """Phạm vi của vai trò bố trí/xử lý xin miễn: "tenant" (hiệu trưởng), "delegation" (BGH, theo cơ sở được
-        ủy quyền) hoặc "department" (các vai trò còn lại, như tổ trưởng: cùng tổ với người xin nghỉ)."""
+        """Phạm vi của vai trò bố trí/xử lý xin miễn: "tenant" (Ban Giám hiệu: hiệu trưởng, phó hiệu trưởng) hoặc
+        "department" (các vai trò còn lại, như tổ trưởng: cùng tổ với người xin nghỉ)."""
         if role not in self.coordinator_roles:
             return None
-        if role == self.approver_role:
+        if role in self.deciding_roles:
             return "tenant"
-        if self.allow_delegation and role == self.delegate_role:
-            return "delegation"
         return "department"
 
     @property
     def deciding_roles(self) -> tuple[str, ...]:
-        """Vai trò được gọi /decision: người duyệt, và vai trò được ủy quyền khi cho phép ủy quyền."""
-        if self.allow_delegation and self.delegate_role:
-            return (self.approver_role, self.delegate_role)
+        """Vai trò được duyệt (Ban Giám hiệu): hiệu trưởng, và phó hiệu trưởng khi pack khai báo."""
+        if self.co_approver_role:
+            return (self.approver_role, self.co_approver_role)
         return (self.approver_role,)
 
 
@@ -125,8 +125,8 @@ def _role_labels(pack: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
 def from_pack(pack: Mapping[str, Any]) -> ApprovalConfig:
     """Đọc và kiểm tra khối `approval` (và `substitute`); cấu hình sai thì ném ValueError nêu đường dẫn khóa.
 
-    Không lấy vai trò mặc định: `approver_role`, `requester_roles` bắt buộc; `delegate_role` bắt buộc khi
-    `allow_delegation`; `coordinator_roles` và `substitute_roles` bắt buộc khi pack có khối `substitute`, và phải để
+    Không lấy vai trò mặc định: `approver_role`, `requester_roles` bắt buộc; `co_approver_role` tùy chọn;
+    `coordinator_roles` và `substitute_roles` bắt buộc khi pack có khối `substitute`, và phải để
     trống khi pack không có khối này (pack doanh nghiệp: không có luồng bố trí người thay)."""
     approval = pack.get("approval")
     if not isinstance(approval, Mapping):
@@ -138,17 +138,11 @@ def from_pack(pack: Mapping[str, Any]) -> ApprovalConfig:
     approver = approval.get("approver_role")
     if not isinstance(approver, str) or not approver:
         raise ValueError("approval.approver_role là bắt buộc (chuỗi không rỗng)")
-    allow = approval.get("allow_delegation", True)
-    if not isinstance(allow, bool):
-        raise ValueError("approval.allow_delegation phải là true hoặc false")
-    delegate = approval.get("delegate_role")
-    if allow and (not isinstance(delegate, str) or not delegate):
-        raise ValueError("approval.delegate_role là bắt buộc khi allow_delegation")
-    if allow and delegate == approver:
-        raise ValueError("approval.delegate_role phải khác approver_role")
-    route_by = approval.get("route_by", "campus")
-    if route_by != "campus":
-        raise ValueError(f"approval.route_by chỉ hỗ trợ 'campus', nhận {route_by!r}")
+    co_approver = approval.get("co_approver_role") or ""
+    if not isinstance(co_approver, str):
+        raise ValueError("approval.co_approver_role phải là chuỗi tên vai trò")
+    if co_approver == approver:
+        raise ValueError("approval.co_approver_role phải khác approver_role")
 
     substitute = pack.get("substitute")
     if substitute is not None and not isinstance(substitute, Mapping):
@@ -162,9 +156,7 @@ def from_pack(pack: Mapping[str, Any]) -> ApprovalConfig:
 
     return ApprovalConfig(
         approver_role=approver,
-        allow_delegation=allow,
-        delegate_role=delegate if allow and isinstance(delegate, str) else "",
-        route_by=route_by,
+        co_approver_role=co_approver,
         requester_roles=requester_roles,
         coordinator_roles=coordinator_roles,
         substitute_roles=substitute_roles,

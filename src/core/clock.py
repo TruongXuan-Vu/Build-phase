@@ -12,5 +12,5 @@ def now() -> datetime:
 
 
 def today() -> date:
-    """Hôm nay theo giờ Việt Nam; dùng để xét hiệu lực ủy quyền."""
+    """Hôm nay theo giờ Việt Nam."""
     return datetime.now(VN_TZ).date()

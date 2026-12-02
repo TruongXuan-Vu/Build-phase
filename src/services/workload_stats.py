@@ -5,7 +5,7 @@ dùng để loại hay xếp hạng người thay (xếp hạng xoay vòng dùng
 
 `my_summary` là số của CHÍNH người hỏi (ai có vai trò dạy thay cũng xem được) kèm số tổng hợp ẩn danh của tổ.
 
-Ai xem được `substitute_stats`: người duyệt, người được ủy quyền, người điều phối, quản trị (như danh bạ); vai trò điều phối phạm vi tổ (tổ
+Ai xem được `substitute_stats`: Ban Giám hiệu, người điều phối, quản trị (như danh bạ); vai trò điều phối phạm vi tổ (tổ
 trưởng) chỉ thấy người cùng tổ.
 """
 

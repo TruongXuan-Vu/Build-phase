@@ -26,7 +26,7 @@ def test_engine_blocks_leadership_only_while_the_department_has_its_own_head():
     assert apply_action(facts(department_head_available=False), "assign", PRINCIPAL, CFG).to_state == "substitute_assigned"
     assert apply_action(facts(department_head_available=True), "assign", HEAD, CFG).to_state == "substitute_assigned"
     relaxed = ApprovalConfig(leadership_backup_only=False)
-    assert apply_action(facts(department_head_available=True), "assign", PRINCIPAL, relaxed).acting_for is None
+    assert apply_action(facts(department_head_available=True), "assign", PRINCIPAL, relaxed).to_state == "substitute_assigned"
 
 
 def test_dept_head_still_cannot_approve():

@@ -1,6 +1,6 @@
 """Danh bạ trong trường (T-045): người dùng và cơ sở để giao diện chọn theo TÊN thay vì gõ id.
 
-Dùng cho: chọn người nhận ủy quyền (hiệu trưởng), chọn người thay (người điều phối), chọn cơ sở. Luôn lọc theo tenant
+Dùng cho: chọn người thay (người điều phối), chọn cơ sở. Luôn lọc theo tenant
 của người gọi. Không trả email hay mật khẩu băm: chỉ những gì cần để hiển thị và chọn.
 """
 
@@ -33,7 +33,7 @@ class DirectoryEntry:
 
 
 def can_browse(user: CurrentUser, cfg: ApprovalConfig) -> bool:
-    """Ai được xem danh bạ: người duyệt, người được ủy quyền, người điều phối, quản trị."""
+    """Ai được xem danh bạ: Ban Giám hiệu, người điều phối, quản trị."""
     allowed = {*cfg.deciding_roles, *cfg.coordinator_roles, *DIRECTORY_EXTRA_ROLES}
     return user.role in allowed
 

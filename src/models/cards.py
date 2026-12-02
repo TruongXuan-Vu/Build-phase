@@ -1,7 +1,7 @@
 """Hình dạng JSON của thẻ (card) và luồng (thread) — hợp đồng ở docs/card-schema.md.
 
-Thẻ KHÔNG lưu trong DB: `src/services/cards.py` dựng lại mỗi lần từ trạng thái ca/tiết + vai trò người xem + ủy quyền
-hiệu lực. Nút (`actions`) sinh từ dữ liệu đó, không do LLM viết, nên vẫn bấm được khi LLM lỗi.
+Thẻ KHÔNG lưu trong DB: `src/services/cards.py` dựng lại mỗi lần từ trạng thái ca/tiết + vai trò người xem.
+Nút (`actions`) sinh từ dữ liệu đó, không do LLM viết, nên vẫn bấm được khi LLM lỗi.
 
 Mọi chuỗi hiển thị là tiếng Việt. Các trường `code` chỉ để frontend chọn kiểu hiển thị (màu, biểu tượng), KHÔNG hiển
 thị cho người dùng; luôn hiển thị `label`.
@@ -21,7 +21,7 @@ CardType = Literal[
     "replan",  # lập lại phương án khi người thay xin miễn
     "assigned_to_me",  # "Bạn được bố trí" (người thay)
     "makeup_pending",  # tiết chờ dạy bù (người điều phối xác nhận)
-    "delegation_draft",  # bản nháp / hiện trạng ủy quyền duyệt
+    "delegation_draft",  # không còn dùng (đã bỏ ủy quyền duyệt 02/12/2026); giữ để hợp đồng không gãy
     "leave_draft",  # bản nháp đơn do Trợ lý soạn từ lời người dùng, CHƯA lưu (chỉ có trong /chat/stream)
     "handover_notes",  # ghi chú bàn giao bài dạy theo tiết đã lưu (người nghỉ sửa được; người điều phối xem)
     "handover_draft",  # bản nháp ghi chú bàn giao Trợ lý tách từ giáo án, CHƯA lưu (chỉ là kết quả của POST .../handover/draft)

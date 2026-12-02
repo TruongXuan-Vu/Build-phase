@@ -1,6 +1,6 @@
 """Fixture cho test API (Quy trình v2): app thật + SQLite trong bộ nhớ + người dùng hai tenant, hai cơ sở, hai tổ."""
 
-from datetime import date, timedelta
+from datetime import date
 
 import pytest
 import pytest_asyncio
@@ -12,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 from src.core import clock
 from src.core.security import create_access_token, hash_password
 from src.db.base import Base, get_session
-from src.db.models import Campus, Delegation, TimetableSlot, User
+from src.db.models import Campus, TimetableSlot, User
 
 _HASH = hash_password("mat-khau-test")
 
@@ -110,32 +110,6 @@ def auth():
 async def client(app):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
-
-
-@pytest.fixture
-def grant(engine):
-    """Cấp ủy quyền trực tiếp vào DB (để dựng cả trường hợp đã hết hạn hoặc bị thu hồi). Trả về id."""
-
-    def _grant(
-        delegate="u-bgh-a", campus="campus-a", start=-1, end=30, revoked=False, tenant="t1", principal="u-principal"
-    ):
-        today = clock.today()
-        with Session(engine) as s:
-            d = Delegation(
-                id=f"d-{delegate}-{campus}-{start}-{end}-{int(revoked)}",
-                tenant_id=tenant,
-                principal_id=principal,
-                delegate_id=delegate,
-                campus_id=campus,
-                valid_from=today + timedelta(days=start),
-                valid_to=today + timedelta(days=end),
-                revoked_at=clock.now() if revoked else None,
-            )
-            s.add(d)
-            s.commit()
-            return d.id
-
-    return _grant
 
 
 @pytest.fixture

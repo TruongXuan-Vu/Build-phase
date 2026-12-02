@@ -15,10 +15,8 @@ const BY_ROLE: Record<string, string[]> = {
     'pending_approval_principal',
     'period_plan_with_suggestions',
     'replan_principal',
-    'delegation_draft_principal_expiring',
-    'delegation_draft_principal_revoked',
   ],
-  bgh: ['pending_approval_decided_by_other', 'delegation_draft_delegate_readonly'],
+  bgh: ['pending_approval_decided_by_other'],
   admin: ['period_plan_admin_locked', 'replan_admin_locked', 'makeup_pending_admin_locked'],
 }
 

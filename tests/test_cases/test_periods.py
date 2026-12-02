@@ -483,9 +483,7 @@ async def test_failed_requests_leave_no_audit_row_and_no_period_change(flow, thr
     assert len(await flow.audit(detail)) == len(before)
 
 
-async def test_substitute_from_another_campus_is_refused(flow):
-    # Pack Trường: hard_constraints.same_campus (người dạy thay chỉ lấy trong cơ sở của đơn)
-    case = await flow.to_awaiting_substitute()  # đơn của u-teacher, cơ sở A
-    r = await flow.assign(case, "u-teacher-b", expect=400)  # u-teacher-b ở cơ sở B
-    assert r["error"]["fields"] == ["teacher_id"] and "cùng cơ sở" in r["error"]["message"]
-    assert (await flow.assign(case, "u-teacher3"))["state"] == "substitute_assigned"
+async def test_single_campus_substitute_is_not_filtered_by_campus(flow):
+    # Một cơ sở (chốt 02/12/2026): pack Trường tắt same_campus, campus_id cũ không chặn bố trí
+    case = await flow.to_awaiting_substitute()  # đơn của u-teacher, campus_id "campus-a"
+    assert (await flow.assign(case, "u-teacher-b"))["state"] == "substitute_assigned"  # campus_id "campus-b"

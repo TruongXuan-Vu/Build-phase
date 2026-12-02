@@ -14,7 +14,6 @@ from src.packs import reload_pack
 from tests.pack_util import pack_dict
 
 CASES = "/api/v1/cases"
-DELEGATIONS = "/api/v1/delegations"
 MON, TUE = "2026-11-23", "2026-11-24"
 
 # Tên vai trò mới của pack thử: mọi tên cũ của pack Trường đều đổi
@@ -105,7 +104,7 @@ def renamed(tmp_path, use_pack, add_users):
         data["roles"][new] = data["roles"].pop(old)
     a = data["approval"]
     a["approver_role"] = RENAMES["principal"]
-    a["delegate_role"] = RENAMES["bgh"]
+    a["co_approver_role"] = RENAMES["bgh"]
     a["requester_roles"] = [RENAMES[r] for r in ("teacher", "dept_head", "bgh")]
     a["coordinator_roles"] = [RENAMES[r] for r in ("dept_head", "principal", "bgh")]
     a["substitute_roles"] = [RENAMES[r] for r in ("teacher", "dept_head")]
@@ -162,17 +161,15 @@ async def test_renamed_roles_flow_submit_decide_assign(client, auth, renamed):
     assert done.status_code == 200, done.text
 
 
-async def test_renamed_delegation_roles(client, auth, renamed):
-    body = {"delegate_id": "n-pht", "campus_id": "campus-a", **span()}
-    assert (await client.post(DELEGATIONS, json=body, headers=auth("u-principal"))).status_code == 403  # tên cũ
-    created = await client.post(DELEGATIONS, json=body, headers=renamed["n-ht"])
-    assert created.status_code == 201, created.text
-
-    seen = await client.get(DELEGATIONS, headers=renamed["n-pht"])  # vai trò ủy quyền (tên mới) xem được
-    assert seen.status_code == 200 and [d["id"] for d in seen.json()] == [created.json()["id"]]
-    assert (await client.get(DELEGATIONS, headers=auth("u-bgh-a"))).status_code == 403  # tên cũ "bgh"
-    assert (await client.delete(f"{DELEGATIONS}/{created.json()['id']}", headers=renamed["n-pht"])).status_code == 403
-    assert (await client.delete(f"{DELEGATIONS}/{created.json()['id']}", headers=renamed["n-ht"])).status_code == 200
+async def test_renamed_co_approver_decides_without_any_delegation(client, auth, renamed):
+    case = await create(client, renamed["n-gv"])
+    r = await client.post(f"{CASES}/{case['id']}/submit", json={"version": case["version"]}, headers=renamed["n-gv"])
+    decision = {"action": "approve", "version": r.json()["version"]}
+    url = f"{CASES}/{case['id']}/decision"
+    assert (await client.post(url, json=decision, headers=auth("u-bgh-a"))).status_code == 403  # tên cũ "bgh"
+    ok = await client.post(url, json=decision, headers=renamed["n-pht"])  # phó hiệu trưởng (tên mới) duyệt thẳng
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["approver_id"] == "n-pht"
 
 
 # ---------- pack doanh nghiệp (packs/bo07.yaml) ----------
@@ -209,17 +206,13 @@ async def test_bo07_employee_creates_and_manager_approves(client, auth, bo07):
     assert ok.status_code == 200, ok.text
 
 
-async def test_bo07_manager_delegates_and_deputy_decides(client, bo07):
-    body = {"delegate_id": "b-dep", "campus_id": "campus-a", **span()}
-    assert (await client.post(DELEGATIONS, json=body, headers=bo07["b-emp"])).status_code == 403
-    assert (await client.post(DELEGATIONS, json=body, headers=bo07["b-mgr"])).status_code == 201
-
+async def test_bo07_deputy_decides_without_delegation(client, bo07):
     case = await create(client, bo07["b-emp"])
     r = await client.post(f"{CASES}/{case['id']}/submit", json={"version": case["version"]}, headers=bo07["b-emp"])
     decision = {"action": "approve", "version": r.json()["version"]}
     ok = await client.post(f"{CASES}/{case['id']}/decision", json=decision, headers=bo07["b-dep"])
     assert ok.status_code == 200, ok.text
-    assert (await client.get(DELEGATIONS, headers=bo07["b-dep"])).status_code == 200
+    assert ok.json()["approver_id"] == "b-dep"
 
 
 async def test_bo07_manager_cannot_create_a_case_and_nobody_coordinates(client, bo07):

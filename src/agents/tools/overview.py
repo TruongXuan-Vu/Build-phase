@@ -4,7 +4,7 @@ Vì sao tồn tại: `list_my_cases` chỉ xét đơn do chính người hỏi t
 cần tôi duyệt" nhận câu "bạn chưa có đơn" dù trong tổ có ca cần bố trí. Hai tool này đọc phạm vi xem như API
 (`case_svc.list_cases`) rồi trả lời theo đúng quyền của vai trò:
 
-- người duyệt (hiệu trưởng) và BGH được ủy quyền: đơn đang chờ CHÍNH họ duyệt (kiểm bằng luật duyệt của FSM);
+- Ban Giám hiệu (hiệu trưởng, phó hiệu trưởng): đơn đang chờ CHÍNH họ duyệt (kiểm bằng luật duyệt của FSM);
 - vai trò không duyệt (tổ trưởng, giáo viên, điều phối viên): nói rõ ai duyệt, rồi chỉ sang việc của vai trò đó;
 - người điều phối (tổ trưởng cùng tổ; lãnh đạo dự phòng): ca trong phạm vi và số tiết chưa có người dạy.
 
@@ -29,17 +29,13 @@ from src.core.errors import Forbidden
 from src.core.labels import case_state_label, fmt_date, fmt_range, weekday_label
 from src.db.models import CasePeriod, SubstituteProposal, User
 from src.services import cases as case_svc
-from src.services import delegations
 
 _HIDDEN_STATES = frozenset({fsm.DRAFT, fsm.CANCELLED})  # nháp chưa gửi và đơn đã hủy không phải "việc"
 
 
 def _approver_text(ctx: ToolContext) -> str:
     cfg = ctx.cfg
-    who = cfg.role_label(cfg.approver_role)
-    if cfg.allow_delegation and cfg.delegate_role:
-        who += f" hoặc {cfg.role_label(cfg.delegate_role)} được ủy quyền"
-    return who
+    return " hoặc ".join(cfg.role_label(r) for r in cfg.deciding_roles)
 
 
 def describe_asker(ctx: ToolContext | None) -> str:
@@ -48,16 +44,14 @@ def describe_asker(ctx: ToolContext | None) -> str:
         return "(không rõ người hỏi)"
     cfg, user = ctx.cfg, ctx.user
     parts = [cfg.role_label(user.role) + (f" (tổ {user.department})" if user.department else "")]
-    if user.role == cfg.approver_role:
-        parts.append("duyệt đơn nghỉ của cả trường")
-    elif cfg.allow_delegation and user.role == cfg.delegate_role:
-        parts.append("duyệt đơn nghỉ chỉ khi được ủy quyền cho cơ sở của đơn")
+    if user.role in cfg.deciding_roles:
+        parts.append("duyệt đơn nghỉ của cả trường (cùng quyền với người còn lại trong Ban Giám hiệu)")
     else:
         parts.append(f"KHÔNG duyệt đơn nghỉ (đơn do {_approver_text(ctx)} duyệt)")
     scope = cfg.coordinator_scope(user.role)
     if scope == "department":
         parts.append("bố trí người dạy thay cho các ca của người cùng tổ")
-    elif scope in ("tenant", "delegation"):
+    elif scope == "tenant":
         parts.append("chỉ bố trí người dạy thay dự phòng (khi tổ không có tổ trưởng, hoặc tổ trưởng là người nghỉ)")
     else:
         parts.append("không bố trí người dạy thay")
@@ -70,7 +64,7 @@ def _requester_name(s, case) -> str:
 
 
 def _approvable(s, ctx: ToolContext) -> list:
-    """Đơn đang chờ duyệt mà CHÍNH người hỏi duyệt được (đúng luật duyệt của FSM: không tự duyệt, đúng ủy quyền)."""
+    """Đơn đang chờ duyệt mà CHÍNH người hỏi duyệt được (đúng luật duyệt của FSM: không tự duyệt)."""
     actor = case_svc._actor(s, ctx.user, ctx.cfg)
     out = []
     for case in case_svc.list_cases(s, ctx.user, state=fsm.AWAITING_APPROVAL, config=ctx.cfg):
@@ -126,13 +120,6 @@ def cases_to_approve(ctx: ToolContext, _: NoArgs) -> ToolResult:
                     "nào chờ bố trí trong các ca bạn điều phối."
                 )
             return ToolResult(text, card_refs=[f"case:{c.id}" for c, _ in todo[:MAX_CASES]])
-        if cfg.allow_delegation and user.role == cfg.delegate_role and not delegations.delegated_campuses(
-            s, user.id, user.tenant_id
-        ):
-            return ToolResult(
-                f"Bạn chưa có ủy quyền duyệt còn hiệu lực, nên không có đơn nào chờ bạn duyệt; đơn do "
-                f"{cfg.role_label(cfg.approver_role)} duyệt."
-            )
         cases = _approvable(s, ctx)
         if not cases:
             return ToolResult("Hiện không có đơn nào chờ bạn duyệt.")
