@@ -82,7 +82,9 @@ def period(n: int, status: str, day: date = date(2026, 11, 23), slot: int | None
     )
 
 
-def proposal(n: int, teacher: str, status: str = "assigned", reason: str | None = None) -> SubstituteProposal:
+def proposal(
+    n: int, teacher: str, status: str = "assigned", reason: str | None = None, respond_by: datetime | None = None
+) -> SubstituteProposal:
     return SubstituteProposal(
         id=f"sp{n}",
         tenant_id="t1",
@@ -94,6 +96,7 @@ def proposal(n: int, teacher: str, status: str = "assigned", reason: str | None 
         violations=[],
         status=status,
         exemption_reason=reason,
+        respond_by=respond_by,
         created_at=T0,
     )
 
@@ -121,6 +124,7 @@ def make(
     today: date = date(2026, 11, 23),
     exemptions_left: int | None = 1,
     extras: svc.Extras | None = None,
+    reply_open: frozenset[str] = frozenset(),
 ) -> svc.CaseCardInput:
     return svc.CaseCardInput(
         case=case(state),
@@ -135,6 +139,7 @@ def make(
         campus_names=CAMPUSES,
         leave_type_names=LEAVE_TYPES,
         extras=extras or svc.Extras(),
+        reply_open=reply_open,
     )
 
 
@@ -348,6 +353,20 @@ SCENARIOS: dict[str, Callable[[], ThreadDetail]] = {
             _assigned_log(),
             today=date(2026, 11, 20),
             exemptions_left=1,
+        )
+    ),
+    # tiết 3 (24/11) còn hạn trả lời tới 08:25 23/11 giờ Việt Nam: xác nhận / từ chối kèm lý do; xin miễn chỉ còn tiết 1
+    "assigned_to_me_reply_window": lambda: _case_thread(
+        make(
+            "substitute_assigned",
+            "u-sub1",
+            [
+                (period(1, "assigned", slot=1), proposal(1, "u-sub1")),
+                (period(3, "assigned", date(2026, 11, 24), slot=3), proposal(3, "u-sub1", respond_by=datetime(2026, 11, 23, 1, 25, tzinfo=UTC))),
+            ],
+            _assigned_log(),
+            exemptions_left=1,
+            reply_open=frozenset({"p3"}),
         )
     ),
     "assigned_to_me_no_exemptions_left": lambda: _case_thread(

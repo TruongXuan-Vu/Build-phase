@@ -90,7 +90,7 @@ from src.models.cards import (
     TimelineBlock,
     TimelineEvent,
 )
-from src.services import calendar, periods, substitutes, suggestions
+from src.services import calendar, cover, periods, substitutes, suggestions
 from src.services import cases as case_svc
 from src.services import handover as handover_svc
 from src.services.audit import list_audit
@@ -152,6 +152,8 @@ class CaseCardInput:
     department_head_available: bool = False
     # {period_id: phương án dự kiến (`planned`)} tổ trưởng chuẩn bị trước duyệt; chỉ thẻ của BGH/tổ trưởng dùng
     planned: Mapping[str, SubstituteProposal] = field(default_factory=dict)
+    # Tiết người xem còn hạn xác nhận / từ chối phân công (cover.reply_open lúc dựng thẻ); xin miễn bị chặn ở các tiết này
+    reply_open: frozenset[str] = frozenset()
 
 
 def _picker_campus(inp: CaseCardInput) -> str | None:
@@ -1344,10 +1346,54 @@ def _replan(inp: CaseCardInput) -> Card:
 # ---------- thẻ 5: assigned_to_me ----------
 
 
+COVER_CONFIRM, COVER_DECLINE = "cover_confirm_", "cover_decline_"  # + period_id: mỗi tiết còn hạn trả lời một cặp nút
+
+
+def _reply_actions(inp: CaseCardInput, rows: list[tuple[CasePeriod, SubstituteProposal]]) -> list[CardAction]:
+    """Tiết còn hạn trả lời phân công: xác nhận, hoặc từ chối kèm lý do (bắt buộc). Endpoint theo tiết (src/api/cover.py)."""
+    actions: list[CardAction] = []
+    for p, prop in rows:
+        text = _lc(_period_text(p))
+        deadline = f"{_aware(prop.respond_by).astimezone(clock.VN_TZ):%H:%M %d/%m}"
+        path = f"/cover/periods/{p.id}"
+        actions += [
+            _action(
+                inp,
+                f"{COVER_CONFIRM}{p.id}",
+                f"Xác nhận dạy {text}",
+                "primary",
+                path=f"{path}/confirm",
+                confirm=ActionConfirm(
+                    title="Xác nhận dạy thay?",
+                    consequence=f"Bạn nhận dạy {text}. Đã xác nhận thì không từ chối được nữa; có việc đột xuất thì xin miễn.",
+                    irreversible=True,
+                ),
+            ),
+            _action(
+                inp,
+                f"{COVER_DECLINE}{p.id}",
+                f"Từ chối {text} kèm lý do",
+                "secondary",
+                path=f"{path}/decline",
+                body={"reason": "{{reason}}"},
+                inputs=[ActionInput(name="reason", kind="note", label="Lý do từ chối", required=True)],
+                confirm=ActionConfirm(
+                    title="Từ chối dạy thay?",
+                    consequence=f"Tiết quay lại cho tổ trưởng phân công người khác; chỉ người điều phối thấy lý do. "
+                    f"Hạn trả lời: {deadline}.",
+                    irreversible=True,
+                ),
+            ),
+        ]
+    return actions
+
+
 def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteProposal | None]]) -> Card:
     c = inp.case
     assigned = [(p, prop) for p, prop in mine if p.status == pf.ASSIGNED]
-    actions: list[CardAction] = []
+    replying = [(p, prop) for p, prop in assigned if p.id in inp.reply_open and prop is not None]
+    exemptable = [(p, prop) for p, prop in assigned if p.id not in inp.reply_open]  # còn hạn trả lời: xin miễn bị 409
+    actions = _reply_actions(inp, replying)
     if assigned:
         ok, err = _period_action_state(inp, assigned, Action.REPORT_DONE)
         actions.append(
@@ -1367,8 +1413,8 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
                 disabled_reason=err,
             )
         )
-        if inp.exemptions_left is None or inp.exemptions_left > 0:  # hết lượt thì ẩn nút
-            ex_ok, ex_err = _period_action_state(inp, assigned, Action.REQUEST_EXEMPTION)
+        if exemptable and (inp.exemptions_left is None or inp.exemptions_left > 0):  # hết lượt thì ẩn nút
+            ex_ok, ex_err = _period_action_state(inp, exemptable, Action.REQUEST_EXEMPTION)
             left = "" if inp.exemptions_left is None else f" Bạn còn {inp.exemptions_left} lượt xin miễn trong ca này."
             actions.append(
                 _action(
@@ -1380,7 +1426,7 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
                     body={"reason": "{{reason}}", "period_ids": "{{period_ids}}", "version": c.version},
                     inputs=[
                         ActionInput(name="reason", kind="note", label="Lý do chính đáng", required=True),
-                        _selection_input(ex_ok, "Xin miễn các tiết này", assigned),
+                        _selection_input(ex_ok, "Xin miễn các tiết này", exemptable),
                     ],
                     confirm=ActionConfirm(
                         title="Gửi xin miễn?",
@@ -1590,6 +1636,8 @@ def summarize_case_thread(inp: CaseCardInput, cards: list[Card]) -> ThreadSummar
         group = "waiting_others"
     state_label = case_state_label(c.state)
     hint = _NEED_HINTS.get(primary.id) if primary is not None else None
+    if primary is not None and primary.id.startswith(COVER_CONFIRM):
+        hint = "Cần trả lời phân công dạy thay"
     if hint and primary is not None and primary.id in ("assign_plan", "assign_one") and held_open_count(inp):
         hint = "Cần chốt tiết Ban Giám hiệu giữ lại"
     last = inp.audit[-1] if inp.audit else None
@@ -1722,6 +1770,11 @@ class _Loader:
             ),
             department_head_available=self._dept_head(case),
             planned=planned,
+            reply_open=frozenset(
+                p.id
+                for p, prop in views
+                if prop is not None and prop.teacher_id == self.user.id and cover.reply_open(prop, clock.now())
+            ),
         )
 
     def _dept_head(self, case: Case) -> bool:

@@ -143,8 +143,10 @@ Quy tắc thay vào `body_template`: một giá trị chuỗi **đúng bằng** 
 | `replan` | `resolve_replace` | Đổi sang người khác | `POST /cases/{id}/exemption/resolve` `{option: replace, note}` | `teacher_id`, `note` (như `assign_one`), `period_ids` | có |
 | | `resolve_keep` | Giữ nguyên người thay | cùng endpoint `{option: keep}` | `period_ids` | có |
 | | `resolve_makeup` | Chuyển sang dạy bù | cùng endpoint `{option: makeup}` | `makeup_date` (tùy chọn), `period_ids` | có |
-| `assigned_to_me` | `report_done` | Báo đã dạy xong | `POST /cases/{id}/report-done` | `period_ids` | có, không hoàn tác |
-| | `request_exemption` | Xin miễn kèm lý do | `POST /cases/{id}/exemption` | `reason` (bắt buộc), `period_ids` | có, không hoàn tác |
+| `assigned_to_me` | `cover_confirm_<period_id>` | Xác nhận dạy tiết … (nút chính; mỗi tiết còn hạn trả lời phân công một nút) | `POST /cover/periods/{period_id}/confirm` | không | có, không hoàn tác |
+| | `cover_decline_<period_id>` | Từ chối tiết … kèm lý do (mỗi tiết còn hạn trả lời một nút) | `POST /cover/periods/{period_id}/decline` `{reason}` | `reason` (kiểu `note`, bắt buộc) | có, không hoàn tác |
+| | `report_done` | Báo đã dạy xong | `POST /cases/{id}/report-done` | `period_ids` | có, không hoàn tác |
+| | `request_exemption` | Xin miễn kèm lý do (chỉ các tiết đã hết hạn trả lời; không còn tiết nào như vậy thì không có nút) | `POST /cases/{id}/exemption` | `reason` (bắt buộc), `period_ids` | có, không hoàn tác |
 | `makeup_pending` | `confirm_makeup` | Xác nhận đã dạy bù | `POST /cases/{id}/report-done` | `makeup_date` (bắt buộc nếu có tiết chưa có ngày dạy bù; `min` = ngày muộn nhất của các tiết gốc), `period_ids` | có, không hoàn tác |
 | `delegation_draft` | `renew` | Xác nhận gia hạn (nhãn "Cấp lại ủy quyền" trên bản đã thu hồi) | `POST /delegations` (tạo ủy quyền mới nối tiếp; bản cũ hết hạn hoặc thu hồi riêng; ủy quyền chồng nhau là hợp lệ, chỉ cần một cái hiệu lực). Là nút **chính** khi sắp hết hạn hoặc đã hết hạn, nút **phụ** khi còn dài hoặc đã thu hồi (khi đó hộp xác nhận nói rõ là tạo ủy quyền MỚI) | `valid_to` (mặc định = đề xuất) | có |
 | | `revoke` | Thu hồi ủy quyền | `DELETE /delegations/{id}` | không | có, không hoàn tác. Khóa khi đã thu hồi; **ẩn** khi đã hết hạn |

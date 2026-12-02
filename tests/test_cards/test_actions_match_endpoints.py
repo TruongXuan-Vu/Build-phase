@@ -6,10 +6,13 @@ phải dựng lại ca.
 """
 
 import sqlite3
+from datetime import UTC, date, datetime, time
 
 import pytest
 
+from src.core import clock
 from tests.test_cards import scenarios as sc
+from tests.test_cases.test_cover import SLOTS as COVER_SLOTS
 
 SAMPLE_TEACHER = "u-teacher-van"  # rảnh mọi tiết của mẫu, không đang nghỉ
 SAMPLE_DATE = "2026-12-02"  # sau mọi ngày tiết mẫu
@@ -68,6 +71,10 @@ def world(flow, timetable):
 @pytest.mark.parametrize("name", list(sc.SCENARIOS))
 async def test_every_button_matches_its_endpoint(name, world, client, auth, engine):
     case = await sc.SCENARIOS[name](world)
+    await check_every_button(name, case, client, auth, engine)
+
+
+async def check_every_button(name, case, client, auth, engine) -> None:
     snap = snapshot(engine)
     checked = 0
     for viewer in sc.VIEWERS:
@@ -145,3 +152,39 @@ async def test_new_operations_have_buttons_enabled_and_locked_for_the_right_peop
     seen = await _seen(client, auth, await sc.SCENARIOS[name](world))
     assert set(enabled) <= seen["enabled"], seen
     assert set(locked) <= seen["locked"], seen
+
+
+@pytest.mark.parametrize("also_outside_window", [True, False])
+async def test_inside_the_reply_window_the_card_offers_confirm_and_decline_not_exemption(
+    also_outside_window, flow, timetable, client, auth, engine, monkeypatch, set_today
+):
+    """Review: tiết ngày khác còn hạn trả lời, thẻ vẫn bật "Xin miễn" (endpoint trả 409) và không có nút từ chối, nên
+    người được phân công không từ chối được trên web. Nay: tiết còn hạn có nút xác nhận và từ chối kèm lý do; xin miễn
+    chỉ chọn được tiết đã hết hạn trả lời, không còn tiết nào như vậy thì không có nút xin miễn."""
+    local = datetime.combine(date(2026, 12, 2), time(8, 0), clock.VN_TZ)  # 08:00 thứ Tư
+    monkeypatch.setattr(clock, "now", lambda: local.astimezone(UTC))
+    set_today("2026-12-02")
+    timetable(COVER_SLOTS)
+    case = await flow.to_awaiting_substitute(date_from="2026-12-02", date_to="2026-12-04")
+    _, _, p5, pf = [p["id"] for p in (await flow.get(case))["periods"]]  # p5: T5 tiết 2 (gần hơn 24 giờ), pf: T6
+    mine = [pf, p5] if also_outside_window else [pf]
+    case = await flow.assign_periods(await flow.get(case), [{"period_id": p, "teacher_id": "u-teacher2"} for p in mine])
+    assert next(p for p in case["periods"] if p["id"] == pf)["respond_by"]  # pf còn hạn trả lời
+
+    r = await client.get(f"/api/v1/cases/{case['id']}/cards", headers=auth("u-teacher2"))
+    card = next(c for c in r.json() if c["type"] == "assigned_to_me")
+    actions = {a["id"]: a for a in card["actions"]}
+    confirm, decline = actions[f"cover_confirm_{pf}"], actions[f"cover_decline_{pf}"]
+    assert confirm["disabled_reason"] is None and confirm["path"] == f"/api/v1/cover/periods/{pf}/confirm"
+    assert decline["disabled_reason"] is None and decline["path"] == f"/api/v1/cover/periods/{pf}/decline"
+    assert decline["body_template"] == {"reason": "{{reason}}"}
+    assert [(i["name"], i["kind"], i["required"]) for i in decline["inputs"]] == [("reason", "note", True)]
+    if also_outside_window:
+        [selection] = [i for i in actions["request_exemption"]["inputs"] if i["kind"] == "period_selection"]
+        assert [o["value"] for o in selection["options"]] == [p5] and selection["default"] == [p5]
+    else:
+        assert "request_exemption" not in actions
+    threads = (await client.get("/api/v1/threads", headers=auth("u-teacher2"))).json()
+    assert next(t for t in threads if t["case_id"] == case["id"])["group"] == "need_action"
+
+    await check_every_button("reply_window", case, client, auth, engine)
