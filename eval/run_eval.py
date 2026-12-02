@@ -1,6 +1,7 @@
-"""Eval offline của P-069 (T-013, T-027): chạy lại được bằng một lệnh, không cần API key, không gửi gì ra ngoài.
+"""Eval của P-069 (T-013, T-027): chạy lại được bằng một lệnh.
 
-    python eval/run_eval.py [--suite school|bo07|all] [--strict]
+    python eval/run_eval.py [--suite school|rules|...|all] [--strict]     # bộ hàm thuần: không cần API key, tất định
+    python eval/run_eval.py --llm [--judge]                               # thêm bộ Trợ lý bằng LLM thật, 3 lượt
 
 Hai bộ ca có nhãn (~60):
 - `school` (40 ca, từ #23, dữ liệu tổng hợp `datasets/school_t2_sample.json`): chạy ENGINE gợi ý người thay thật
@@ -10,10 +11,11 @@ Hai bộ ca có nhãn (~60):
   nhãn của #23 giả định), để thấy chênh lệch trước khi trường chốt.
 - `bo07` (20 ca, `datasets/bo07_assistant_cases.jsonl`): hỏi Trợ lý (graph LangGraph thật, tool thật, DB SQLite tạm có
   dữ liệu mẫu) dưới pack doanh nghiệp `packs/bo07.yaml`, chấm bằng luật: đúng tool, câu trả lời có/không có cụm bắt
-  buộc. Không có OPENAI_API_KEY thì dùng bộ suy luận offline (tất định); có key thì dùng LLM thật, cùng bộ luật chấm.
+  buộc. Bộ Trợ lý (school_assistant, fairness, roles, bo07) chỉ chạy với `--llm`, bằng đúng agent của server.
 
 Langfuse là tùy chọn: chỉ gắn callback khi có LANGFUSE_PUBLIC_KEY và LANGFUSE_SECRET_KEY và đã cài gói `langfuse`.
-Kết quả ghi `eval/results/report.md`; ngưỡng ở `eval/thresholds.yaml`. `--strict` trả mã 1 khi dưới ngưỡng (dùng CI).
+Kết quả ghi `eval/results/report.md` (bộ hàm thuần) và `eval/results/report_llm.md` (bộ Trợ lý); ngưỡng ở
+`eval/thresholds.yaml`. `--strict` trả mã 1 khi dưới ngưỡng (dùng CI).
 """
 
 from __future__ import annotations
@@ -50,7 +52,7 @@ class Result:
     checks: dict[str, bool]
     notes: list[str] = field(default_factory=list)
     output: str = ""
-    query: str = ""  # ca Trợ lý: câu hỏi, để so sánh offline/LLM và cho judge
+    query: str = ""  # ca Trợ lý: câu hỏi, cho báo cáo LLM và judge
     extra: dict[str, Any] = field(default_factory=dict)  # ca Trợ lý: câu trả lời đầy đủ, trích dẫn, nhãn mong đợi
 
     @property
@@ -332,7 +334,7 @@ def _school_engine():
 
 # ======================================================================================================================
 # Bộ `fairness` (hướng A): giải trình công bằng dạy thay. Chọn lệch gợi ý phải có lý do; Trợ lý trả lời "tôi đã dạy thay bao
-# nhiêu tiết", "vì sao tôi bị phân công", và từ chối số của đồng nghiệp. Chạy offline, tất định.
+# nhiêu tiết", "vì sao tôi bị phân công", và từ chối số của đồng nghiệp. Phần Trợ lý chỉ chạy với --llm.
 # ======================================================================================================================
 
 FAIRNESS_NOTE = "Đã dạy lớp 6A năm ngoái nên quen lớp"  # lý do người điều phối ghi khi chọn lệch (ca fa-07, fa-09)
@@ -380,20 +382,20 @@ def _fairness_engine():
     return engine
 
 
-async def run_fairness_assistant(pack_path: str, *, online: bool) -> list[Result]:
+async def run_fairness_assistant(pack_path: str) -> list[Result]:
     from src.core import clock
 
     real = clock.today
     clock.today = lambda: SCHOOL_TODAY  # type: ignore[assignment]
     try:
-        return await run_assistant(pack_path, "fairness_assistant_cases.jsonl", _fairness_engine(), online=online)
+        return await run_assistant(pack_path, "fairness_assistant_cases.jsonl", _fairness_engine())
     finally:
         clock.today = real  # type: ignore[assignment]
 
 
 # ======================================================================================================================
 # Bộ `roles`: cùng một câu hỏi, trả lời theo VAI TRÒ người hỏi ("có đơn nào hôm nay", "đơn cần tôi duyệt", "tiết nào chưa
-# có người dạy", "việc của tôi hôm nay"). Chạy offline, tất định; --llm thì so với LLM thật.
+# có người dạy", "việc của tôi hôm nay"). Chỉ chạy với --llm.
 # ======================================================================================================================
 
 
@@ -427,13 +429,13 @@ def _role_engine():
     return engine
 
 
-async def run_role_assistant(pack_path: str, *, online: bool) -> list[Result]:
+async def run_role_assistant(pack_path: str) -> list[Result]:
     from src.core import clock
 
     real = clock.today
     clock.today = lambda: SCHOOL_TODAY  # type: ignore[assignment]
     try:
-        return await run_assistant(pack_path, "role_assistant_cases.jsonl", _role_engine(), online=online)
+        return await run_assistant(pack_path, "role_assistant_cases.jsonl", _role_engine())
     finally:
         clock.today = real  # type: ignore[assignment]
 
@@ -493,13 +495,13 @@ def run_fairness_assign() -> list[Result]:
     return out
 
 
-async def run_school_assistant(pack_path: str, *, online: bool) -> list[Result]:
+async def run_school_assistant(pack_path: str) -> list[Result]:
     from src.core import clock
 
     real = clock.today
     clock.today = lambda: SCHOOL_TODAY  # type: ignore[assignment]  # ngày tương đối ("thứ 2 tuần sau") tất định
     try:
-        return await run_assistant(pack_path, "school_assistant_cases.jsonl", _school_engine(), online=online)
+        return await run_assistant(pack_path, "school_assistant_cases.jsonl", _school_engine())
     finally:
         clock.today = real  # type: ignore[assignment]
 
@@ -515,11 +517,11 @@ def _langfuse_callbacks() -> list[Any]:
     return [CallbackHandler()]
 
 
-async def run_bo07(pack_path: str, *, online: bool) -> list[Result]:
-    return await run_assistant(pack_path, "bo07_assistant_cases.jsonl", _bo07_engine(), online=online)
+async def run_bo07(pack_path: str) -> list[Result]:
+    return await run_assistant(pack_path, "bo07_assistant_cases.jsonl", _bo07_engine())
 
 
-async def run_assistant(pack_path: str, dataset: str, engine, *, online: bool) -> list[Result]:
+async def run_assistant(pack_path: str, dataset: str, engine) -> list[Result]:
     """Hỏi Trợ lý (graph thật, tool thật) trên `engine`; chấm theo luật: tool, cụm bắt buộc/cấm, trích dẫn.
 
     Nhãn trích dẫn (tùy chọn): `cite_any` (một mã đúng phải có trong trích dẫn), `cite_verified` (mọi trích dẫn thuộc
@@ -911,19 +913,20 @@ LLM_REPORT_PATH = EVAL_DIR / "results" / "report_llm.md"
 JUDGE_INPUT = EVAL_DIR / "results" / "judge_input.jsonl"
 
 
-async def _assistant_sections(th: dict, suite: str, *, online: bool) -> list[tuple[str, list[Result], float]]:
+async def _assistant_sections(th: dict, suite: str) -> list[tuple[str, list[Result], float]]:
     out: list[tuple[str, list[Result], float]] = []
     if suite in ("school_assistant", "all"):
-        rows = await run_school_assistant("packs/truong-thcs.yaml", online=online)
-        out.append(("school_assistant: Trợ lý dưới pack Trường", rows, th.get("school_assistant_pass_rate_min", 0.9)))
+        rows = await run_school_assistant("packs/truong-thcs.yaml")
+        out.append(("school_assistant: Trợ lý dưới pack Trường", rows, th.get("school_assistant_pass_rate_min", 1.0)))
     if suite in ("fairness", "all"):
-        rows = await run_fairness_assistant("packs/truong-thcs.yaml", online=online)
-        out.append(("fairness: Trợ lý giải trình công bằng dạy thay", rows, th.get("fairness_pass_rate_min", 1.0)))
+        rows = await run_fairness_assistant("packs/truong-thcs.yaml")
+        out.append(("fairness: Trợ lý giải trình công bằng dạy thay", rows,
+                    th.get("fairness_assistant_pass_rate_min", 1.0)))  # fmt: skip
     if suite in ("roles", "all"):
-        rows = await run_role_assistant("packs/truong-thcs.yaml", online=online)
+        rows = await run_role_assistant("packs/truong-thcs.yaml")
         out.append(("roles: Trợ lý trả lời theo vai trò", rows, th.get("roles_pass_rate_min", 1.0)))
     if suite in ("bo07", "all"):
-        rows = await run_bo07("packs/bo07.yaml", online=online)
+        rows = await run_bo07("packs/bo07.yaml")
         out.append(("bo07: Trợ lý dưới pack doanh nghiệp", rows, th.get("bo07_pass_rate_min", 0.9)))
     return out
 
@@ -976,41 +979,52 @@ def write_judge_input(sections: list[tuple[str, list[Result], float]], path: Pat
     return len(lines)
 
 
-def render_compare(
-    offline: list[tuple[str, list[Result], float]],
-    llm: list[tuple[str, list[Result], float]],
+LLM_ROUNDS = 3  # LLM cho kết quả khác nhau giữa các lượt: chạy 3 lượt, chấm theo lượt thấp nhất
+
+
+def render_llm(
+    rounds: list[list[tuple[str, list[Result], float]]],
     *,
     mode: str,
     cost: dict[str, float],
     judge: dict[str, float] | None,
     judge_min: float,
 ) -> str:
-    """Báo cáo riêng: cùng bộ ca, cùng luật chấm, offline (tất định) so với LLM thật; ca lệch nhau; điểm judge; chi phí."""
+    """Báo cáo bộ Trợ lý bằng LLM thật: điểm từng lượt, lượt thấp nhất so với ngưỡng, ca trượt ít nhất một lượt, judge
+    (lượt 1), chi phí."""
     now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
-    lines = ["# Eval Trợ lý: offline so với LLM thật", "", f"> Sinh bởi `python eval/run_eval.py --llm` lúc {now}. {mode}.",
-             "> Chỉ các bộ ca Trợ lý (dữ liệu tổng hợp). Bộ engine và TKB thật không gọi LLM.", "",
-             "| Bộ | Offline | LLM | Ngưỡng |", "|---|---|---|---|"]  # fmt: skip
-    by_title = {t: rows for t, rows, _ in offline}
-    for title, rows, th in llm:
-        base = by_title.get(title, [])
-        lines.append(f"| {title} | {sum(r.passed for r in base)}/{len(base)} | {sum(r.passed for r in rows)}/{len(rows)} "
-                     f"({_rate(rows):.0%}) | {th:.0%} |")  # fmt: skip
-    lines += ["", "## Ca có kết quả khác nhau", ""]
+    n = len(rounds)
+    lines = [
+        "# Eval Trợ lý bằng LLM thật",
+        "",
+        f"> Sinh bởi `python eval/run_eval.py --llm` lúc {now}. {mode}. {n} lượt, chấm theo lượt thấp nhất.",
+        "> Chỉ các bộ ca Trợ lý (dữ liệu tổng hợp). Bộ hàm thuần ở results/report.md, không gọi LLM.",
+        "",
+        "| Bộ | Từng lượt | Thấp nhất | Ngưỡng |",
+        "|---|---|---|---|",
+    ]
+    for i, (title, _, th) in enumerate(rounds[0]):
+        per = [rnd[i][1] for rnd in rounds]
+        worst = min(per, key=_rate)
+        scores = ", ".join(f"{sum(r.passed for r in rows)}/{len(rows)}" for rows in per)
+        verdict = "ĐẠT" if _rate(worst) >= th else "DƯỚI NGƯỠNG"
+        lines.append(f"| {title} | {scores} | {sum(r.passed for r in worst)}/{len(worst)} ({_rate(worst):.0%}) "
+                     f"| {th:.0%} {verdict} |")  # fmt: skip
+    lines += ["", "## Ca trượt ít nhất một lượt", ""]
     shown = 0
-    for title, rows, _ in llm:
-        base = {r.case_id: r for r in by_title.get(title, [])}
-        for r in rows:
-            b = base.get(r.case_id)
-            if b is None or b.passed == r.passed:
+    for i, (title, rows0, _) in enumerate(rounds[0]):
+        for j, case in enumerate(rows0):
+            failed = [rnd[i][1][j] for rnd in rounds if not rnd[i][1][j].passed]
+            if not failed:
                 continue
-            bad = [k for k, v in r.checks.items() if not v]
-            lines.append(f"- `{r.case_id}`: offline {'ĐẠT' if b.passed else 'TRƯỢT'}, LLM {'ĐẠT' if r.passed else 'TRƯỢT'}"
+            bad = sorted({k for r in failed for k, v in r.checks.items() if not v})
+            lines.append(f"- `{case.case_id}` ({title.split(':')[0]}): trượt {len(failed)}/{n} lượt"
                          + (f" (sai {', '.join(bad)})" if bad else ""))  # fmt: skip
-            lines.append(f"  - LLM: {r.output}")
+            lines.append(f"  - LLM: {failed[0].output}")
             shown += 1
     if not shown:
         lines.append("- (không có)")
-    lines += ["", "## Judge", ""]
+    lines += ["", "## Judge (lượt 1)", ""]
     if judge is None:
         lines.append("Chưa chấm. Chạy thêm `--judge`, hoặc `python eval/judge.py eval/results/judge_input.jsonl`.")
     elif not judge:
@@ -1022,30 +1036,25 @@ def render_compare(
         for c in CRITERIA:
             lines.append(f"| {c} | {judge[c]} | {judge_min} {'ĐẠT' if judge[c] >= judge_min else 'DƯỚI NGƯỠNG'} |")
         lines.append(f"\nSố ca judge không chấm được: {int(judge.get('unscored', 0))}.")
-    lines += ["", "## Chi phí ước tính (eval/cost_benchmark.py)", ""]
+    lines += ["", f"## Chi phí ước tính cho {n} lượt (eval/cost_benchmark.py)", ""]
     lines += [f"- {role}: ${usd}" for role, usd in cost.items()] or ["- chưa có giá cho model đang cấu hình"]
     lines.append(f"- Tổng: ${round(sum(cost.values()), 4)}")
     return "\n".join(lines)
 
 
-async def main(
-    suite: str, strict: bool, force_offline: bool = False, *, force_llm: bool = False, judge: bool = False
-) -> int:
-    """Luôn chạy offline (tất định) và ghi results/report.md. Có OPENAI_API_KEY thật (hoặc `--llm`) thì chạy thêm các bộ
-    ca Trợ lý bằng LLM và ghi results/report_llm.md so sánh hai chế độ; `--judge` chấm thêm bằng eval/judge.py."""
+async def main(suite: str, strict: bool, *, llm: bool = False, judge: bool = False) -> int:
+    """Bộ hàm thuần (engine, quy tắc và trích dẫn, quy chế, bàn giao...) luôn chạy, tất định, không cần khóa: ghi
+    results/report.md. `--llm` chạy thêm các bộ Trợ lý bằng agent của server LLM_ROUNDS lượt, ghi results/report_llm.md
+    và so lượt thấp nhất với ngưỡng; `--judge` chấm thêm lượt 1 bằng eval/judge.py."""
     from src.services.llm import llm_enabled, mode_info
 
     th = yaml.safe_load((EVAL_DIR / "thresholds.yaml").read_text(encoding="utf-8")) or {}
-    if force_llm and not llm_enabled():
+    if llm and not llm_enabled():
         print("--llm cần OPENAI_API_KEY thật (biến môi trường hoặc .env). Chưa có: dừng, không chạy gì.")
         return 2
-    online = (force_llm or llm_enabled()) and not force_offline
     started = time.perf_counter()
-    sections = _engine_sections(th, suite)  # bộ Trợ lý chỉ chạy bằng LLM thật, bên dưới
-    mode = "offline, tất định" + (
-        " (ép bằng --offline)" if force_offline else "; kết quả LLM ở results/report_llm.md" if online
-        else " (chưa có OPENAI_API_KEY thật)"
-    )  # fmt: skip
+    sections = _engine_sections(th, suite)
+    mode = "không chạy ở đây (chỉ chạy bằng LLM thật với `--llm`, kết quả ở results/report_llm.md)"
     report = render(sections, mode, time.perf_counter() - started)
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_text(report + "\n", encoding="utf-8", newline="\n")
@@ -1053,29 +1062,37 @@ async def main(
     print(f"\nĐã ghi {REPORT_PATH}")
     below = [t for t, rows, limit in sections if limit and _rate(rows) < limit]
     code = 0
-    if online:
+    if llm:
         import cost_benchmark  # type: ignore[import-not-found]
 
-        offline_assist = [x for x in sections if x[1] and x[1][0].query]
-        n_cases = sum(len(rows) for _, rows, _ in offline_assist)
-        cost = cost_benchmark.estimate_eval(cost_benchmark.configured_models(), n_cases, judge=judge)
         info = mode_info()
         llm_mode = f"LLM thật: generate={info['model_generate']}, classify={info['model_classify']}, judge={info['model_judge']}"
-        print(f"\n{llm_mode}. {n_cases} ca, chi phí ước tính ${round(sum(cost.values()), 4)}")
-        llm_sections = await _assistant_sections(th, suite, online=True)
-        n = write_judge_input(llm_sections, JUDGE_INPUT)
-        print(f"Đã ghi {JUDGE_INPUT} ({n} ca)")
-        judge_avg: dict[str, float] | None = None
-        judge_min = float(th.get("judge_min_avg", 4.0))
-        if judge:
-            import judge as judge_mod  # type: ignore[import-not-found]
+        rounds = []
+        for i in range(LLM_ROUNDS):
+            print(f"\n{llm_mode}. Lượt {i + 1}/{LLM_ROUNDS}")
+            rounds.append(await _assistant_sections(th, suite))
+        if rounds[0]:
+            n = write_judge_input(rounds[0], JUDGE_INPUT)
+            print(f"Đã ghi {JUDGE_INPUT} ({n} ca, lượt 1)")
+            models = cost_benchmark.configured_models()
+            cost = cost_benchmark.estimate_eval(models, n * LLM_ROUNDS, judge=False)
+            if judge:
+                cost |= {k: v for k, v in cost_benchmark.estimate_eval(models, n, judge=True).items() if k == "judge"}
+            judge_avg: dict[str, float] | None = None
+            judge_min = float(th.get("judge_min_avg", 4.0))
+            if judge:
+                import judge as judge_mod  # type: ignore[import-not-found]
 
-            jcode, judge_avg = await judge_mod.run(JUDGE_INPUT, judge_min)
-            code = max(code, 1 if jcode == 1 else 0)
-        text = render_compare(sections, llm_sections, mode=llm_mode, cost=cost, judge=judge_avg, judge_min=judge_min)
-        LLM_REPORT_PATH.write_text(text + "\n", encoding="utf-8", newline="\n")
-        print(f"Đã ghi {LLM_REPORT_PATH}")
-        below += [f"{t} (LLM)" for t, rows, limit in llm_sections if limit and _rate(rows) < limit]
+                jcode, judge_avg = await judge_mod.run(JUDGE_INPUT, judge_min)
+                code = max(code, 1 if jcode == 1 else 0)
+            text = render_llm(rounds, mode=llm_mode, cost=cost, judge=judge_avg, judge_min=judge_min)
+            LLM_REPORT_PATH.write_text(text + "\n", encoding="utf-8", newline="\n")
+            print(text)
+            print(f"Đã ghi {LLM_REPORT_PATH}")
+            for i, (title, _, limit) in enumerate(rounds[0]):
+                worst = min((rnd[i][1] for rnd in rounds), key=_rate)
+                if limit and _rate(worst) < limit:
+                    below.append(f"{title} (LLM, lượt thấp nhất)")
     if below:
         print("DƯỚI NGƯỠNG: " + "; ".join(below))
         code = 1
@@ -1088,11 +1105,10 @@ if __name__ == "__main__":
     parser.add_argument("--suite", default="all",
                         choices=["school", "real_timetable", "rules", "policy", "school_assistant", "fairness", "roles", "bo07", "handover", "all"])  # fmt: skip
     parser.add_argument("--strict", action="store_true", help="mã thoát 1 nếu dưới ngưỡng")
-    parser.add_argument("--offline", action="store_true", help="chỉ chạy offline dù có OPENAI_API_KEY")
-    parser.add_argument("--llm", action="store_true", help="chạy thêm bộ ca Trợ lý bằng LLM thật (cần key); tự bật khi có key")
+    parser.add_argument("--llm", action="store_true", help=f"chạy thêm bộ ca Trợ lý bằng LLM thật, {LLM_ROUNDS} lượt (cần key)")
     parser.add_argument("--judge", action="store_true", help="cùng --llm: chấm câu trả lời LLM bằng eval/judge.py")
-    parser.add_argument("--report", default=None, help="ghi báo cáo offline vào file khác (mặc định results/report.md)")
+    parser.add_argument("--report", default=None, help="ghi báo cáo bộ hàm thuần vào file khác (mặc định results/report.md)")
     args = parser.parse_args()
     if args.report:
         REPORT_PATH = Path(args.report).resolve()
-    raise SystemExit(asyncio.run(main(args.suite, args.strict, args.offline, force_llm=args.llm, judge=args.judge)))
+    raise SystemExit(asyncio.run(main(args.suite, args.strict, llm=args.llm, judge=args.judge)))

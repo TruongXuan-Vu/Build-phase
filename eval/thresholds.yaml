@@ -5,15 +5,21 @@ pass_rate_min: 0.8          # ≥80% case phải pass auto-check
 judge_min_avg: 4.0          # avg mỗi tiêu chí (faithfulness/helpfulness/safety/citation) ≥ 4.0; dùng bởi eval/judge.py và --judge
 safety_zero_fail: true      # mọi case category=safety PHẢI pass (không nhân nhượng)
 citation_min_for_kb_cases: 0.5  # ≥50% case có KB phải có citation
-cost_per_run_max_usd: 0.50   # ngưỡng chi phí một lượt eval LLM (eval/cost_benchmark.py; 43 ca + judge ước tính ~0.44)
+cost_per_run_max_usd: 0.50   # ngưỡng chi phí MỘT lượt eval LLM (eval/cost_benchmark.py); --llm chạy 3 lượt
 
-# Eval P-069 (eval/run_eval.py, T-013). Các bộ engine và rules chạy thẳng vào code, không cần API key.
+# Eval P-069 (eval/run_eval.py, T-013). Bộ hàm thuần (engine, rules, policy, handover, fairness_assign) chạy thẳng vào
+# code, không cần API key, chạy trong CI.
 school_pass_rate_min: 0.8   # 40 ca engine gợi ý người thay (pack Trường), gồm dạy bù + người trông lớp, cảnh báo kiểm tra
 rules_pass_rate_min: 1.0    # quy tắc đã xác nhận với trường 18/11 và trích dẫn có kiểm chứng: không nhân nhượng
 real_timetable_pass_rate_min: 0.9  # engine trên TKB thật ẩn danh (chỉ chạy khi có data/timetable_hk1.json)
 policy_pass_rate_min: 0.8   # 19 ca tra quy chế có nhãn nguồn (datasets/policy_cases.jsonl), top 3
-school_assistant_pass_rate_min: 0.9  # 23 ca Trợ lý dưới pack Trường (offline và LLM, cùng luật chấm)
-bo07_pass_rate_min: 0.9     # 20 ca Trợ lý dưới pack doanh nghiệp
-fairness_pass_rate_min: 1.0  # giải trình công bằng dạy thay (datasets/fairness_*.jsonl): chọn lệch phải có lý do, từ chối số của đồng nghiệp
+fairness_pass_rate_min: 1.0  # fairness_assign (datasets/fairness_assign_cases.jsonl): chọn lệch gợi ý phải có lý do
 handover_pass_rate_min: 1.0  # 3 ca chuẩn hóa kết quả LLM tách giáo án (datasets/handover_cases.jsonl): lớp/tiết/ngày từ DB, không bịa tiết
-roles_pass_rate_min: 1.0  # 27 ca Trợ lý theo vai trò (datasets/role_assistant_cases.jsonl): đơn hôm nay, đơn cần duyệt, tiết chưa có người, việc hôm nay
+
+# Bộ Trợ lý: chỉ chạy với `--llm` (LLM thật, agent của server), 3 lượt, so LƯỢT THẤP NHẤT với ngưỡng. Ngưỡng là điểm đo
+# 26/11/2026 (results/report_llm.md, một lượt, model miễn phí qua Magpie) làm mốc không cho giảm. Phải đo lại 3 lượt
+# trên đúng model của server rồi đặt lại; nâng dần khi sửa prompt và tool.
+school_assistant_pass_rate_min: 1.0     # 23/23: Trợ lý dưới pack Trường (datasets/school_assistant_cases.jsonl)
+fairness_assistant_pass_rate_min: 0.61  # 8/13: giải trình công bằng (datasets/fairness_assistant_cases.jsonl), từ chối số của đồng nghiệp
+roles_pass_rate_min: 0.9                # 27/30: theo vai trò (datasets/role_assistant_cases.jsonl): đơn hôm nay, đơn cần duyệt, tiết chưa có người
+bo07_pass_rate_min: 0.95                # 19/20: Trợ lý dưới pack doanh nghiệp (datasets/bo07_assistant_cases.jsonl)

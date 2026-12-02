@@ -68,30 +68,71 @@ def test_real_timetable_suite_is_skipped_without_the_local_file(monkeypatch, tmp
     assert rows == [] and "không có" in why
 
 
-async def test_llm_run_writes_a_separate_comparison_report(monkeypatch, tmp_path):
-    """Không gọi LLM thật: giả lập có key, thay bộ ca Trợ lý bằng kết quả cho sẵn, kiểm báo cáo và judge_input."""
+def _paths(monkeypatch, tmp_path):
+    monkeypatch.setattr(run_eval, "REPORT_PATH", tmp_path / "report.md")
+    monkeypatch.setattr(run_eval, "LLM_REPORT_PATH", tmp_path / "report_llm.md")
+    monkeypatch.setattr(run_eval, "JUDGE_INPUT", tmp_path / "judge_input.jsonl")
+
+
+async def test_default_run_is_pure_functions_only_and_never_asks_the_assistant(monkeypatch, tmp_path):
+    async def must_not_run(*_a, **_k):
+        raise AssertionError("bộ Trợ lý chỉ chạy với --llm")
+
+    monkeypatch.setattr(run_eval, "run_assistant", must_not_run)
+    _paths(monkeypatch, tmp_path)
+    assert await run_eval.main("all", strict=True) == 0
+    text = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "rules: quy tắc 18/11" in text and "school_assistant" not in text and "--llm" in text
+    assert not (tmp_path / "report_llm.md").exists()
+
+
+async def test_llm_run_reports_every_round_and_gates_on_the_lowest(monkeypatch, tmp_path):
+    """Không gọi LLM thật: giả lập có key, bộ ca Trợ lý trả kết quả cho sẵn khác nhau giữa các lượt."""
     import src.services.llm as llm
 
     sys.path.insert(0, str(ROOT / "eval"))
     monkeypatch.setattr(llm, "llm_enabled", lambda: True)
+    passes = iter([3, 2, 3])  # lượt 2 trượt một ca
 
-    async def fake(pack_path, *, online):
+    async def fake(pack_path):
+        ok = next(passes)
         extra = {"response": "Đơn nháp đã soạn.", "citations": [], "expected": "phải có “nháp”"}
-        return [run_eval.Result(f"sa-{i}", "draft", {"tool": True}, [], "Đơn nháp đã soạn.", f"câu {i}", extra)
+        return [run_eval.Result(f"sa-{i}", "draft", {"tool": i < ok}, [], "Đơn nháp đã soạn.", f"câu {i}", extra)
                 for i in range(3)]  # fmt: skip
 
     monkeypatch.setattr(run_eval, "run_school_assistant", fake)
-    monkeypatch.setattr(run_eval, "REPORT_PATH", tmp_path / "report.md")
-    monkeypatch.setattr(run_eval, "LLM_REPORT_PATH", tmp_path / "report_llm.md")
-    monkeypatch.setattr(run_eval, "JUDGE_INPUT", tmp_path / "judge_input.jsonl")
-    code = await run_eval.main("school_assistant", strict=True)
-    assert code == 0
-    assert "offline, tất định" in (tmp_path / "report.md").read_text(encoding="utf-8")
+    _paths(monkeypatch, tmp_path)
+    code = await run_eval.main("school_assistant", strict=True, llm=True)
+    assert code == 1  # ngưỡng school_assistant 100%: lượt thấp nhất 2/3 là dưới ngưỡng
     text = (tmp_path / "report_llm.md").read_text(encoding="utf-8")
-    assert "| Bộ | Offline | LLM |" in text and "Chi phí ước tính" in text and "Chưa chấm" in text
+    assert "| 3/3, 2/3, 3/3 | 2/3 (67%) | 100% DƯỚI NGƯỠNG |" in text
+    assert "`sa-2` (school_assistant): trượt 1/3 lượt" in text and "Chưa chấm" in text and "cho 3 lượt" in text
     lines = (tmp_path / "judge_input.jsonl").read_text(encoding="utf-8").splitlines()
     keys = {"id", "query", "response", "citations", "expected"}
-    assert len(lines) == 3 and all(keys <= set(json.loads(x)) for x in lines)
+    assert len(lines) == 3 and all(keys <= set(json.loads(x)) for x in lines)  # judge chấm lượt 1
+
+
+async def test_llm_run_asks_the_servers_agent(monkeypatch, tmp_path):
+    """`--llm` hỏi đúng agent của server (`build_graph()` mặc định), không bộ suy luận nào khác: thay LLM bằng LLM giả."""
+    import src.services.llm as llm
+    from src.agents import graph
+    from tests.conftest import GuardedScript, echo_generate
+
+    sys.path.insert(0, str(ROOT / "eval"))
+    monkeypatch.setattr(llm, "llm_enabled", lambda: True)
+    reasoner = GuardedScript()
+    asked: list[str] = []
+
+    async def spy(state):
+        asked.append(state["query"])
+        return await reasoner(state)
+
+    monkeypatch.setattr(graph, "default_fns", lambda: (spy, echo_generate))
+    _paths(monkeypatch, tmp_path)
+    assert await run_eval.main("bo07", strict=False, llm=True) == 0
+    cases = (ROOT / "eval" / "datasets" / "bo07_assistant_cases.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(asked) >= 3 * len(cases)  # 3 lượt, mỗi ca ít nhất một vòng suy luận
+    assert "| bo07: Trợ lý dưới pack doanh nghiệp |" in (tmp_path / "report_llm.md").read_text(encoding="utf-8")
 
 
 async def test_llm_flag_without_a_key_stops_before_running(monkeypatch, tmp_path):
@@ -99,7 +140,7 @@ async def test_llm_flag_without_a_key_stops_before_running(monkeypatch, tmp_path
 
     monkeypatch.setattr(llm, "llm_enabled", lambda: False)
     monkeypatch.setattr(run_eval, "REPORT_PATH", tmp_path / "report.md")
-    assert await run_eval.main("rules", strict=True, force_llm=True) == 2
+    assert await run_eval.main("rules", strict=True, llm=True) == 2
     assert not (tmp_path / "report.md").exists()
 
 
