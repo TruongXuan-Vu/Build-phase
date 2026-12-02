@@ -81,6 +81,12 @@ class Settings(BaseSettings):
     embedding_backend: Literal["fastembed", "hash", "off"] = "fastembed"
     embedding_cache_dir: str = "./data/models"
 
+    # Dạy thay theo giờ (src/core/bell.py, src/services/cover.py). CHƯA CHỐT với trường, đây là giá trị mặc định:
+    # giờ chuông dạng "1=07:00-07:45;2=07:50-08:35" (trống = giờ chuông của bản thử ui-v2), và số giờ người được nhờ
+    # có để trả lời lời nhờ dạy thay (hạn thực tế không muộn hơn giờ vào tiết).
+    bell_schedule: str = ""
+    cover_reply_hours: float = Field(default=24.0, gt=0, le=24 * 14)
+
     # LangSmith: bật mà key là chuỗi mẫu thì chỉ sinh lỗi trong log (app cảnh báo lúc khởi động)
     langchain_tracing_v2: bool = False
     langchain_api_key: str = ""

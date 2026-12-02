@@ -223,7 +223,41 @@ class CasePeriod(Base):
     period: Mapped[int | None] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(24), default="open")
     makeup_date: Mapped[dt.date | None] = mapped_column(Date)
+    makeup_period: Mapped[int | None] = mapped_column(Integer)  # tiết dạy bù đã hẹn (cùng makeup_date), cover_0013
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class CoverRequest(Base):
+    """Lời nhờ dạy thay một tiết CHƯA GẤP (không phải hôm nay), tổ trưởng gửi cho một giáo viên (src/services/cover.py).
+
+    `status`: pending -> accepted (người được nhờ nhận: tiết thành assigned) | declined (không nhận, bắt buộc `reason`) |
+    expired (quá `deadline_at`). Tiết vẫn `open` khi lời nhờ đang chờ; mỗi tiết tối đa MỘT lời nhờ đang chờ (chỉ mục duy
+    nhất một phần). Migration cover_0012.
+    """
+
+    __tablename__ = "cover_requests"
+    __table_args__ = (
+        Index(
+            "uq_cover_requests_one_pending_per_period",
+            "case_period_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
+        Index("ix_cover_requests_teacher_status", "tenant_id", "teacher_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
+    case_id: Mapped[str] = mapped_column(String(64), ForeignKey("cases.id"), index=True)
+    case_period_id: Mapped[str] = mapped_column(String(64), ForeignKey("case_periods.id"), index=True)
+    teacher_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
+    requested_by: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    reason: Mapped[str | None] = mapped_column(Text)  # lý do không nhận
+    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class LessonHandover(Base):

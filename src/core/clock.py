@@ -14,3 +14,8 @@ def now() -> datetime:
 def today() -> date:
     """Hôm nay theo giờ Việt Nam; dùng để xét hiệu lực ủy quyền."""
     return datetime.now(VN_TZ).date()
+
+
+def local_now() -> datetime:
+    """Bây giờ theo giờ Việt Nam, suy từ `now()` (test thay `now` là đổi được cả giờ lẫn ngày)."""
+    return now().astimezone(VN_TZ)
