@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { api } from '../api/client.ts'
 import { queryClient } from '../api/queries.ts'
 import type { User } from '../api/types.ts'
+import { goHome, leaveForbiddenPage } from './nav'
 
 const SIGNED_IN = 'ui-v2.signedIn'
 interface Session {
@@ -29,12 +30,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     let current: User | null = null
+    let lastId: string | undefined
+    let restoring = !!localStorage.getItem(SIGNED_IN)
     api.onSession((s) => {
       const next = s?.user ?? null
       if (next) localStorage.setItem(SIGNED_IN, '1')
       else localStorage.removeItem(SIGNED_IN)
       if (identity(current) !== identity(next)) queryClient.clear()
       if (current && current.id !== next?.id) sessionStorage.clear()
+      if (next && lastId && lastId !== next.id) goHome()
+      else if (next && !restoring && identity(current) !== identity(next)) leaveForbiddenPage(next.role)
+      lastId = next?.id ?? lastId
+      restoring = false
       current = next
       setUser(next)
       setStatus('ready')
@@ -57,7 +64,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (role !== user?.role) await api.switchRole(role)
         setChoosing(false)
       },
-      logout: () => api.logout(),
+      logout: async () => {
+        await api.logout()
+        goHome()
+      },
     }),
     [user, status, choosing],
   )

@@ -32,6 +32,16 @@ export const go = (view: View, id?: string) => {
   location.hash = `/${view}${id ? `/${encodeURIComponent(id)}` : ''}`
 }
 
+export function goHome() {
+  window.history.replaceState(null, '', location.pathname + location.search)
+  dispatchEvent(new HashChangeEvent('hashchange'))
+}
+
+export function leaveForbiddenPage(role: string) {
+  const view = location.hash.replace(/^#\/?/, '').split('/')[0]
+  if (view && !navFor(role).some((x) => x.v === view)) goHome()
+}
+
 export function useRoute(): { view: View | null; id: string | null } {
   const hash = useSyncExternalStore(subscribe, () => location.hash)
   return useMemo(() => {

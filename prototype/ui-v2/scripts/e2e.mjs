@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { launch, newPage, open, PHONE, signIn } from './browser.mjs'
+import { fillLogin, launch, newPage, open, PHONE, signIn } from './browser.mjs'
 
 const LLM_MS = 120_000
 const ACCOUNT = { 'u-gv21': 'teacher', 'u-gv18': 'dept_head' }
@@ -152,6 +152,26 @@ try {
     await teacher.getByRole('button', { name: new RegExp(REQUESTER) }).click()
     await teacher.getByText('Đăng xuất', { exact: true }).click()
     await teacher.getByLabel('Email trường').waitFor()
+  })
+
+  await step(approver, 'Người khác đăng nhập trên cùng máy thì về trang đầu của họ, không mở trang của người trước', async () => {
+    const leave = async () => {
+      await approver.getByRole('button', { name: /^(?!.*Thông báo).*(Phó hiệu trưởng|Giáo viên|Ban Giám hiệu)/ }).first().click()
+      await approver.getByText('Đăng xuất', { exact: true }).click()
+      await approver.getByLabel('Email trường').waitFor()
+    }
+    const landsHome = async () => {
+      assert.equal(await approver.getByText('Trang này không dành cho vai trò của bạn').count(), 0)
+      assert.equal(await approver.getByRole('navigation', { name: 'Các trang' }).locator('[aria-current=page]').innerText(), 'Tổng quan')
+    }
+    await open(approver, 'audit')
+    await leave()
+    await fillLogin(approver, 'teacher')
+    await landsHome()
+    await open(approver, 'todo')
+    await leave()
+    await fillLogin(approver, 'bgh')
+    await landsHome()
   })
 
   assert.deepEqual(problems, [], 'có lỗi console hoặc yêu cầu hỏng')
