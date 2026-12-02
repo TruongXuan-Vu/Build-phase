@@ -123,6 +123,17 @@ def test_an_afternoon_block_in_the_same_sheet_continues_the_period_numbers(tmp_p
     assert data["report"]["teacher_conflicts"] == []
 
 
+def test_a_morning_block_longer_than_the_bell_is_reported(tmp_path, aliases, monkeypatch):
+    """Review: sáng dùng nhiều tiết hơn giờ chuông buổi sáng (sheet 4 tiết, BELL_MORNING_PERIODS=3) thì tiết 1 chiều
+    thành tiết 5 trong khi giờ chuông nói tiết 4 = 14:00: lệch một tiết mà không ai được báo."""
+    monkeypatch.setattr(ti, "_morning_periods", lambda: 3)
+    data = run(build(tmp_path / "tkb.xls", afternoon=True), aliases)[1]
+    assert data["report"]["sheets"][0]["morning_periods_over_bell"] == 4
+    monkeypatch.setattr(ti, "_morning_periods", lambda: 5)
+    data = run(build(tmp_path / "tkb2.xls", afternoon=True), aliases)[1]
+    assert data["report"]["sheets"][0]["morning_periods_over_bell"] is None
+
+
 def test_saturday_is_weekday_6_and_flagged(tmp_path, aliases):
     _, data = run(build(tmp_path / "tkb.xls", saturday=True), aliases)
     assert data["report"]["totals"]["has_saturday"] is True

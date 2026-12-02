@@ -109,6 +109,8 @@ class SheetResult:
     rows_without_period: int = 0
     odd_days: int = 0
     blocks: int = 1  # số khối buổi trong sheet (2 = sáng và chiều chung một sheet)
+    # Khối sáng dùng nhiều tiết hơn giờ chuông buổi sáng (BELL_MORNING_PERIODS): tiết chiều bị lệch giờ, cần kiểm tra
+    morning_periods_over_bell: int | None = None
 
 
 def _morning_periods() -> int:
@@ -175,6 +177,8 @@ def parse_sheet(sheet: SheetLike, aliases: Aliases) -> SheetResult:
             # tiết 5 buổi sáng (tự ghi "đã dạy" trước khi lớp vào học).
             # shortcut: giao diện hiện "Tiết 6" cho tiết 1 buổi chiều; cần nhãn buổi thì thêm số tiết buổi sáng vào pack.
             used = block_max if result.blocks > 1 else max(block_max, _morning_periods())
+            if result.blocks == 1 and block_max > _morning_periods():
+                result.morning_periods_over_bell = block_max
             offset, block_max, weekday = offset + used, 0, None
             result.blocks += 1
             continue
@@ -377,6 +381,8 @@ def _report(
                 "skipped_reason": r.skipped_reason,
                 "classes": len(r.classes),
                 "blocks": r.blocks,
+                # Sáng có số tiết lớn hơn giờ chuông buổi sáng: tiết chiều đánh số lệch giờ chuông (cảnh báo, cần sửa)
+                "morning_periods_over_bell": r.morning_periods_over_bell,
                 "slots": len(r.slots),
                 "multi_teacher_cells": r.multi_teacher_cells,
                 "duplicate_slots_removed": r.duplicate_slots,

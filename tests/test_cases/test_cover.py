@@ -117,6 +117,36 @@ def test_bell_is_configurable_and_rejects_bad_values():
         bell.schedule_for(date(2026, 12, 2), bell.config_from_settings(Settings(bell_afternoon_start="10:00")))
 
 
+def test_bell_check_covers_both_seasons_not_only_today():
+    """Review: khởi động chỉ dựng giờ chuông của HÔM NAY. Giờ mùa hè sai (sáng 12:00 tràn qua 14:00) lọt qua vào tháng
+    12, rồi mọi phân công tiết mùa hè (tính hạn trả lời) lỗi 500."""
+    from src.config import Settings
+
+    cfg = bell.config_from_settings(Settings(bell_morning_start_summer="12:00"))
+    bell.schedule_for(date(2026, 12, 2), cfg)  # mùa đông vẫn dựng được: kiểm theo hôm nay thì lọt
+    with pytest.raises(ValueError, match="BELL_"):
+        bell.check_config(cfg)
+    with pytest.raises(ValueError, match="BELL_"):  # mùa đông sai, kiểm vào mùa hè cũng phải bắt được
+        bell.check_config(bell.config_from_settings(Settings(bell_morning_start_winter="12:00")))
+    bell.check_config(bell.config_from_settings(Settings()))
+
+
+async def test_app_refuses_to_start_with_a_wrong_bell_for_the_other_season(monkeypatch, set_today):
+    from src.config import get_settings
+    from src.main import app
+
+    set_today(WED)  # tháng 12: mùa đông
+    monkeypatch.setenv("BELL_MORNING_START_SUMMER", "12:00")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="BELL_"):
+            async with app.router.lifespan_context(app):
+                pass
+    finally:
+        monkeypatch.delenv("BELL_MORNING_START_SUMMER")
+        get_settings.cache_clear()
+
+
 def test_phase_follows_the_bell():
     day = date(2026, 12, 2)
 
@@ -162,6 +192,50 @@ async def test_a_period_less_than_24_hours_away_also_takes_effect_without_reply(
     assert period_of(after, p5)["respond_by"] is None
     r = await act(client, auth, p5, "decline", "u-teacher2", "Bận")
     assert r.status_code == 409
+    # Review: tiết sáng mai không phải "hôm nay" nên trước đây bị bỏ khỏi /todo: không ai báo cho người được phân công
+    todo = await get(client, auth, "/todo", "u-teacher2")
+    assert [(t["kind"], t["period"]["id"], t["assignment"]["needs_reply"]) for t in todo] == [
+        ("cover_assignment", p5, False)
+    ]
+
+
+async def test_reassigning_after_the_reply_window_closed_still_tells_the_new_assignee(client, auth, flow, at, case4):
+    """Từ chối rồi tổ trưởng phân công lại SAU khi hạn 24 giờ đã đóng: phân công có hiệu lực ngay, người mới phải thấy
+    ở "Việc cần trả lời" (chỉ báo, không cần trả lời)."""
+    detail, _, _, _, pf = case4
+    await flow.assign_periods(detail, [{"period_id": pf, "teacher_id": "u-teacher2"}])
+    assert (await act(client, auth, pf, "decline", "u-teacher2", "Họp chuyên môn")).status_code == 200
+    at("10:00", THU)  # thứ Sáu tiết 4 vào 09:15: hạn trả lời đã qua
+    after = await flow.assign_periods(await flow.get(detail), [{"period_id": pf, "teacher_id": "u-teacher3"}])
+    assert period_of(after, pf)["respond_by"] is None
+    todo = await get(client, auth, "/todo", "u-teacher3")
+    assert [(t["kind"], t["period"]["id"], t["assignment"]["needs_reply"]) for t in todo] == [
+        ("cover_assignment", pf, False)
+    ]
+
+
+def test_reply_deadline_is_none_for_a_period_today_whatever_the_configured_hours():
+    """Review: COVER_DECLINE_HOURS=0 (hoặc 2 cho tiết 14:00) làm tiết hôm nay có hạn từ chối; tiết gấp phải có hiệu lực
+    ngay. Tiết ngày khác vẫn theo số giờ cấu hình."""
+    now = vn(WED, "08:00")
+    assert bell.reply_deadline(date(2026, 12, 2), 3, now, hours=0) is None
+    assert bell.reply_deadline(date(2026, 12, 2), 6, now, hours=2) is None
+    assert bell.reply_deadline(date(2026, 12, 3), 2, now, hours=2) == vn(THU, "05:35")
+
+
+async def test_with_zero_decline_hours_a_period_today_still_cannot_be_declined(monkeypatch, client, auth, flow, case4):
+    from src.config import get_settings
+
+    detail, _, p3, _, _ = case4
+    monkeypatch.setenv("COVER_DECLINE_HOURS", "0")
+    get_settings.cache_clear()
+    try:
+        after = await flow.assign_periods(detail, [{"period_id": p3, "teacher_id": "u-teacher2"}])
+        assert period_of(after, p3)["respond_by"] is None
+        assert (await act(client, auth, p3, "decline", "u-teacher2", "Bận")).status_code == 409
+    finally:
+        monkeypatch.delenv("COVER_DECLINE_HOURS")
+        get_settings.cache_clear()
 
 
 async def test_the_old_ask_endpoints_are_gone(client, auth, case4):
@@ -422,6 +496,66 @@ async def test_head_reports_the_substitute_absent_and_the_period_needs_someone_a
     assert period_of(r.json(), p3)["status"] == "open"
     first = (await get(client, auth, "/open-periods", "u-head"))[0]
     assert first["period"]["id"] == p3 and first["urgent"] and first["reopened"]["kind"] == "no_show"
+
+
+async def test_head_can_still_report_absent_after_the_period_was_auto_marked_taught(client, auth, flow, at, case4):
+    """Review: tiết đã tự ghi "đã dạy" lúc hết giờ thì tổ trưởng không còn sửa được: 09:40 mới biết người thay tiết 3
+    (08:25-09:10) không đến, bản ghi vẫn "đã dạy" đứng tên người đó (lệch thống kê). Nay báo vắng được trong ngày, rồi
+    ghi nhận lớp tự học."""
+    detail, _, p3, _, _ = case4
+    await flow.assign_periods(detail, [{"period_id": p3, "teacher_id": "u-teacher2"}])
+    at("09:40")
+    await get(client, auth, "/today", "u-head")  # sweep: tự ghi đã dạy
+    assert period_of(await flow.get(detail), p3)["status"] == "done"
+    r = await act(client, auth, p3, "no-show", "u-head")
+    assert r.status_code == 200, r.text
+    assert (period_of(r.json(), p3)["status"], period_of(r.json(), p3)["teacher_id"]) == ("open", None)
+    await get(client, auth, "/today", "u-head")  # quét lại không tự ghi lại "đã dạy"
+    r = await act(client, auth, p3, "self-study", "u-head")
+    assert r.status_code == 200, r.text
+    assert period_of(r.json(), p3)["status"] == "makeup"
+    no_show = [a for a in await flow.audit(detail) if a["action"] == "cover.no_show"]
+    assert no_show[-1]["tool_result"]["teacher_id"] == "u-teacher2"
+
+
+async def test_report_absent_after_auto_done_also_reopens_a_case_that_just_completed(client, auth, flow, at, timetable):
+    """Ca một tiết: tự ghi "đã dạy" làm ca hoàn thành; tổ trưởng vẫn sửa được trong ngày. Hôm sau thì không."""
+    timetable([("u-teacher", "7A", "Toán", 3, 3)])
+    case = await flow.to_awaiting_substitute(date_from=WED, date_to=WED)
+    [p3] = [p["id"] for p in (await flow.get(case))["periods"]]
+    await flow.assign_periods(await flow.get(case), [{"period_id": p3, "teacher_id": "u-teacher2"}])
+    at("09:40")
+    await get(client, auth, "/today", "u-head")
+    assert (await flow.get(case))["state"] == "completed"
+    at("08:00", THU)
+    assert (await act(client, auth, p3, "no-show", "u-head")).status_code == 409  # không phải tiết hôm nay
+    at("09:40")
+    assert (await act(client, auth, p3, "no-show", "u-teacher2")).status_code == 403
+    r = await act(client, auth, p3, "no-show", "u-head")
+    assert r.status_code == 200, r.text
+    assert (r.json()["state"], period_of(r.json(), p3)["status"]) == ("awaiting_substitute", "open")
+
+
+async def test_a_held_period_assigned_then_withdrawn_is_not_held_again(client, auth, flow, at, timetable):
+    """Review (nhóm approval): chốt tiết BGH giữ lại bằng người dạy thay không xóa `held`; người đó xin miễn thì tiết
+    quay lại open mà vẫn "BGH giữ lại, chờ tổ trưởng chốt". Mọi đường phân công nay qua POST /assignment (xóa `held`)."""
+    timetable(SLOTS)
+    case = await flow.submit(await flow._create("u-teacher", date_from=WED, date_to=FRI), "u-teacher")
+    r = await client.post(
+        f"/api/v1/cases/{case['id']}/decision",
+        json={"version": case["version"], "action": "approve", "hold": [{"date": FRI, "period": 4}]},
+        headers=auth("u-principal"),
+    )
+    assert r.status_code == 200, r.text
+    detail = await flow.get(r.json())
+    [pf] = [p["id"] for p in detail["periods"] if p["held"]]
+    detail = await flow.assign_periods(detail, [{"period_id": pf, "teacher_id": "u-teacher2"}])
+    assert period_of(detail, pf)["held"] is False
+    at("10:00", THU)  # hết hạn trả lời: chỉ còn xin miễn
+    r = await act(client, auth, pf, "withdraw", "u-teacher2", "Có việc đột xuất")
+    assert r.status_code == 200, r.text
+    row = period_of(await flow.get(detail, who="u-head"), pf)
+    assert (row["status"], row["held"]) == ("open", False)
 
 
 async def test_self_study_only_for_a_passed_period_by_the_head_and_it_then_needs_a_makeup(client, auth, case4):
