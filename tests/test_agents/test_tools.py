@@ -29,6 +29,7 @@ def test_registry_has_only_domain_read_and_draft_tools():
         "my_work_overview",
         "absences_in_range",
         "submit_my_leave",
+        "propose_data_change",  # nhóm datachange: chỉ xem trước, không lưu
     }
     # Chỉ tool gửi đơn có tác dụng phụ, và nó phải qua xác nhận (HITL)
     assert all(t.read_only for n, t in TOOL_REGISTRY.items() if n not in RISKY_TOOL_NAMES)

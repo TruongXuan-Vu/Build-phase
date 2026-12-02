@@ -55,6 +55,7 @@ STEP_LABELS: dict[str, str] = {
     "cases_to_approve": "Xem đơn chờ bạn duyệt",
     "my_work_overview": "Xem việc trong ngày theo vai trò của bạn",
     "submit_my_leave": "Gửi đơn",
+    "propose_data_change": "Soạn xem trước thay đổi dữ liệu trường",
 }
 DEFAULT_STEP_LABEL = "Tra cứu thông tin"
 MAX_STEP_DETAIL = 110

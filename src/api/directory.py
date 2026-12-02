@@ -2,7 +2,8 @@
 
 - GET /users (T-045): chọn người theo tên (người thay).
 - GET /campuses (T-045): chọn cơ sở theo tên.
-- GET /audit (T-044): nhật ký toàn trường có lọc, tìm, phân trang theo con trỏ.
+- GET /audit (T-044): nhật ký toàn trường có lọc, tìm, phân trang theo con trỏ. Chỉ Ban Giám hiệu và quản trị.
+- GET /audit/export: cùng bộ lọc, xuất CSV UTF-8 có BOM.
 - GET /stats/substitutes: số tiết dạy thay theo người trong năm học, kèm định mức (chỉ thống kê, xác nhận 18/11).
 """
 
@@ -11,17 +12,20 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from src.core import role_rules as rules
 from src.core.approval_config import ApprovalConfig, get_approval_config
-from src.core.auth import CurrentUser, get_current_user
+from src.core.auth import CurrentUser, get_current_user, require_config_roles
 from src.db.base import get_session
 from src.packs import get_pack
 from src.services import audit_feed, directory, workload_stats
 
 router = APIRouter(tags=["directory"])
+
+AUDIT_VIEWER = require_config_roles(rules.audit_roles, denied=rules.audit_denied)
 
 
 class CampusOut(BaseModel):
@@ -122,10 +126,11 @@ def audit(
     q: str | None = Query(default=None, max_length=100),
     before_id: int | None = Query(default=None, ge=1),
     limit: int = Query(default=50, ge=1, le=audit_feed.MAX_LIMIT),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(AUDIT_VIEWER),
     session: Session = Depends(get_session),
     cfg: ApprovalConfig = Depends(get_approval_config),
 ) -> AuditPageOut:
+    """Chỉ Ban Giám hiệu và quản trị; chỉ đọc (không có route sửa hay xóa)."""
     page = audit_feed.list_feed(
         session,
         user,
@@ -140,6 +145,30 @@ def audit(
         limit=limit,
     )
     return AuditPageOut(items=[AuditEntryOut(**e.__dict__) for e in page.items], next_before_id=page.next_before_id)
+
+
+@router.get("/audit/export", response_class=Response)
+def audit_export(
+    case_id: str | None = Query(default=None, max_length=64),
+    actor_id: str | None = Query(default=None, max_length=64),
+    action: str | None = Query(default=None, max_length=64),
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+    q: str | None = Query(default=None, max_length=100),
+    user: CurrentUser = Depends(AUDIT_VIEWER),
+    session: Session = Depends(get_session),
+    cfg: ApprovalConfig = Depends(get_approval_config),
+) -> Response:
+    """Xuất CSV (UTF-8 có BOM) mọi dòng khớp bộ lọc của GET /audit, không phân trang."""
+    body = audit_feed.export_csv(
+        session, user, cfg, case_id=case_id, actor_id=actor_id, action=action, date_from=date_from, date_to=date_to, q=q
+    )
+    name = f"nhat-ky-{date_from or 'dau'}-{date_to or 'nay'}.csv"
+    return Response(
+        content=body.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 @router.get("/stats/substitutes", response_model=WorkloadStatsOut)

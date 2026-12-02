@@ -253,6 +253,12 @@ def write_refusal(query: str) -> AgentDecision | None:
 def decide(query: str) -> AgentDecision:
     if (refusal := write_refusal(query)) is not None:
         return refusal
+    from src.services.datachange import looks_like_change
+
+    if looks_like_change(query):  # quản trị: "Từ 14/12, Toán lớp 6A chuyển cho ..." -> xem trước thay đổi (chỉ đọc)
+        return AgentDecision(
+            thought="sửa dữ liệu trường", action="tool", tool_name="propose_data_change", tool_args={"text": query}
+        )
     f = fold(query)
     is_question = "?" in query or _has(f, _POLICY_WORDS)
     if _has(f, _BALANCE_WORDS):

@@ -71,6 +71,11 @@ AUDIT_ACTION_LABELS: dict[str, str] = {
     # Dòng nhật ký cũ (trước khi bỏ ủy quyền duyệt 02/12/2026) vẫn hiện đúng nhãn
     "delegation.create": "Ủy quyền duyệt",
     "delegation.revoke": "Thu hồi ủy quyền",
+    # nhóm datachange: sửa dữ liệu trường sau khi nạp
+    "datachange.propose": "Soạn thay đổi dữ liệu",
+    "datachange.apply": "Sửa dữ liệu qua trợ lý",
+    "datachange.revert": "Hoàn tác thay đổi dữ liệu",
+    "datachange.discard": "Bỏ thay đổi dữ liệu",
 }
 
 

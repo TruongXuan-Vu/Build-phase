@@ -9,6 +9,7 @@ from src.api.assistant import router as assistant_router
 from src.api.auth import router as auth_router
 from src.api.cases import router as cases_router
 from src.api.cover import router as cover_router
+from src.api.datachange import router as datachange_router
 from src.api.directory import router as directory_router
 from src.api.routes import router
 from src.api.threads import router as threads_router
@@ -64,6 +65,7 @@ app.include_router(cover_router, prefix="/api/v1")
 app.include_router(threads_router, prefix="/api/v1")
 app.include_router(directory_router, prefix="/api/v1")
 app.include_router(assistant_router, prefix="/api/v1")
+app.include_router(datachange_router, prefix="/api/v1")
 app.include_router(router, prefix="/api/v1")
 
 
