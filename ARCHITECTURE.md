@@ -14,8 +14,8 @@ có hai phần tách bạch:
   xin miễn, dạy bù, phân công) chỉ đi qua REST khi người có quyền bấm nút trên thẻ.
 - **Trợ lý LangGraph chỉ đọc**: vòng ReAct gọi 13 tool tra cứu và một tool soạn nháp đơn, không có tool ghi
   (`RISKY_TOOL_NAMES` rỗng, `src/agents/tools/__init__.py`). Có `OPENAI_API_KEY` thật thì gọi LLM qua endpoint tương
-  thích OpenAI; không có key thì chạy luật offline tất định (`src/agents/offline.py`). Ở cả hai chế độ, luật trong
-  `src/agents/guards.py` chạy trước (gửi đơn qua xác nhận, từ chối yêu cầu ghi, số liệu dạy thay của đồng nghiệp).
+  thích OpenAI; không có key thì Trợ lý tắt và trả một câu cố định (`DISABLED_TEXT`, `src/agents/graph.py`). Luật trong
+  `src/agents/guards.py` chạy trước LLM (gửi đơn qua xác nhận, từ chối yêu cầu ghi, số liệu dạy thay của đồng nghiệp).
 
 Quy trình nghiệp vụ (duyệt, bố trí, vai trò) cấu hình bằng domain pack YAML (`packs/truong-thcs.yaml`, `packs/bo07.yaml`),
 chọn bằng `PACK_PATH`.
@@ -35,7 +35,7 @@ graph TB
         CHAT["chat: /chat, /chat/stream (SSE), /chat/resume"]
         REST["cases · cover · threads · directory · data-changes"]
         AGENT["Agent LangGraph chỉ đọc (src/agents/graph.py)"]
-        OFFLINE["Luật offline (src/agents/offline.py)"]
+        OFF["Trợ lý tắt: một câu cố định (DISABLED_TEXT)"]
         TOOLS["13 tool đọc + 1 tool soạn nháp (src/agents/tools/)"]
         CARDB["Card builder (src/services/cards.py)"]
         FSM["FSM ca + FSM tiết (src/core/fsm.py, period_fsm.py)"]
@@ -63,7 +63,7 @@ graph TB
     CHAT --> AGENT
     CHAT --> CARDB
     AGENT -->|"có key"| LLM
-    AGENT -->|"không có key"| OFFLINE
+    AGENT -->|"không có key"| OFF
     AGENT --> TOOLS
     TOOLS --> RAG
     TOOLS --> RANK
@@ -93,14 +93,14 @@ graph TB
    người đó (checkpointer `MemorySaver`, trong bộ nhớ tiến trình).
 2. `entry` đặt lại state của lượt. `guardrail_check` chặn prompt injection và yêu cầu ghi bằng code; bị chặn thì đi thẳng
    tới `finalize` để trả lời từ chối.
-3. `reason` (LLM hoặc luật offline) chọn tool. `act` chạy tool chỉ đọc trên DB với phạm vi của người hỏi (giáo viên chỉ
+3. `reason` (luật của `guards.py`, rồi LLM) chọn tool. `act` chạy tool chỉ đọc trên DB với phạm vi của người hỏi (giáo viên chỉ
    thấy dữ liệu của mình). Có nhánh `human_review` (interrupt) cho tool rủi ro, hiện không tool nào đi qua.
 4. `assess` kiểm tra kết quả bằng code (schema, trường bắt buộc), không dựa vào điểm LLM tự chấm. Thiếu dữ kiện thì quay
    lại `reason`; quá `AGENT_MAX_ITERATIONS` vòng thì `finalize_with_partial`.
 5. `finalize` viết câu trả lời; `verify` xóa mã trích dẫn quy chế không có trong kết quả tra cứu.
 6. Stream trả các sự kiện `meta`, `status`, token câu trả lời (chỉ khi chạy LLM), `card`, rồi `done`. Thẻ dựng từ DB cho
-   đúng người gọi, không do LLM sinh. LLM lỗi giữa chừng thì stream trả sự kiện `error` (`llm_unavailable`); code hiện
-   **không** tự chuyển sang luật offline khi provider lỗi, chế độ chỉ chọn theo việc có key hay không.
+   đúng người gọi, không do LLM sinh. LLM lỗi giữa chừng thì stream trả sự kiện `error` (`llm_unavailable`); chế độ chỉ chọn
+   theo việc có key hay không.
 
 **Bấm nút trên thẻ** (ví dụ `POST /api/v1/cases/{id}/decision`, `/assignment`):
 
@@ -146,7 +146,7 @@ Chưa dựng index hoặc thiếu model thì rơi về tìm từ khóa. Đoạn 
 | Ghi dữ liệu | Chỉ qua nút trên thẻ, agent không có tool ghi | HITL bắt buộc, LLM không tự duyệt hay bố trí |
 | Tính toán, xếp hạng | Code tất định | Kết quả kiểm chứng được, eval lặp lại được |
 | LLM | `ChatOpenAI` + `OPENAI_BASE_URL` | Đổi provider tương thích OpenAI bằng `.env`, không sửa code |
-| Chạy không LLM | Luật offline | Demo và eval chạy được khi không có key |
+| Chạy không LLM | Trợ lý tắt, phần còn lại chạy | Mỗi tool viết một lần; eval Trợ lý đo đúng LLM của server |
 | Cấu hình miền | Domain pack YAML | Một lõi cho trường THCS và pack doanh nghiệp BO-07 |
 | Vector store | Chroma + embedding cục bộ | Không gửi văn bản quy chế ra ngoài |
 | Đồng thời | Khóa lạc quan theo `version` | Hai người bấm cùng lúc thì người sau nhận `409` |

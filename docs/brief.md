@@ -24,7 +24,7 @@ Một agent quản lý ca vắng mặt từ lúc nhận đơn tới lúc chốt 
 ## Vì sao cần AI
 - **Bắt buộc LLM:** bóc tách đơn tự nhiên tiếng Việt, đọc và diễn giải văn bản chính sách có trích dẫn, giải thích phương án cho người duyệt.
 - **Chỉ là phần mềm thường:** tính số dư, kiểm tra trùng lịch, đếm tiết, state machine duyệt, audit log. Cố ý không giao cho LLM.
-- Bỏ LLM thì Trợ lý chạy luật offline (hiểu các câu xin nghỉ thường gặp, tra quy chế bằng từ khóa và embedding); mất phần hiểu câu tự do và diễn giải. Duyệt, bố trí, báo xong, dạy bù vẫn chạy đủ qua nút trên thẻ.
+- Bỏ LLM thì Trợ lý tắt (trả một câu báo chưa cấu hình). Duyệt, bố trí, báo xong, dạy bù vẫn chạy đủ qua nút trên thẻ.
 
 ## Không làm (Non-goals)
 - Không làm pack UBND xã hay bất kỳ pack thứ ba nào.

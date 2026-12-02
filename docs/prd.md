@@ -89,7 +89,7 @@ Guardrail nằm **trong code** (state machine bắt buộc có người duyệt 
 | Không tìm thấy chính sách liên quan | Trả "không tìm thấy trong văn bản hiện có", không đoán |
 | Trích dẫn không khớp corpus | Verifier chặn, ghi log, hiện "chưa xác minh được nguồn" |
 | LLM trả sai định dạng | Thử lại có giới hạn; hết lượt thì `finalize_with_partial` và báo người dùng |
-| Hết quota / provider lỗi / chưa có key | Chuyển sang **chế độ offline** (luật tất định, không gọi LLM): vẫn hiểu các câu xin nghỉ thường gặp, tra quy chế và soạn nháp; hiện băng "Trợ lý tạm thời không trả lời được" khi cần; thẻ và nút vẫn dùng đủ, ca không mất |
+| Hết quota / provider lỗi / chưa có key | Chưa có key: Trợ lý tắt, trả một câu báo chưa cấu hình. Provider lỗi hay hết quota: câu trả lời báo lỗi; hiện băng "Trợ lý tạm thời không trả lời được" khi cần; thẻ và nút vẫn dùng đủ, ca không mất |
 | Không có người thay hợp lệ | Hiện "không có giáo viên thỏa ràng buộc"; người điều phối chuyển ca sang chờ dạy bù hoặc bố trí tay |
 | Case xử lý chậm (5–20 giây) | Hiện trạng thái "đang xử lý" kèm tiến độ; chạy bất đồng bộ |
 
@@ -103,11 +103,11 @@ Chỉ dùng dữ liệu **công khai, mô phỏng hoặc ẩn danh**.
 | T2 — Cấu trúc | TKB, lịch kiểm tra, danh sách GV | Bộ mẫu tổng hợp có nhãn trong repo (`eval/datasets/school_t2_sample.json`) + **TKB thật của trường đã ẩn danh** (16 lớp, 59 mã GV), chỉ lưu ở `data/` trên máy | File gốc và bảng ánh xạ tên không vào repo, không gửi ra dịch vụ ngoài |
 | T3 — Quy trình | Cách duyệt, ủy quyền, chọn người thay | Phỏng vấn nhân sự trường (4 buổi, 18/11/2026) + Google Forms | PII thật không qua API bên thứ ba; transcript chỉ lưu trên máy |
 
-Bộ test: 124 ca có nhãn (40 engine Trường, 22 quy tắc và trích dẫn, 19 quy chế, 23 Trợ lý Trường, 20 BO-07) cộng bộ 181 ca chạy trên TKB thật ẩn danh (nhãn lưu ở `data/`); chạy offline mặc định, `--llm` để so với LLM thật (`eval/README.md`). Báo cáo ghi rõ T1/T2/T3 và không tuyên bố triển khai thực tế.
+Bộ test: bộ hàm thuần (40 ca engine Trường, quy tắc và trích dẫn, 26 ca quy chế, 3 ca bàn giao, 9 ca bố trí lệch gợi ý) cộng bộ 181 ca chạy trên TKB thật ẩn danh (nhãn lưu ở `data/`), chạy mặc định, không cần key; bộ Trợ lý (23 Trường, 13 công bằng, 30 theo vai trò, 20 BO-07) chỉ chạy với `--llm`, 3 lượt (`eval/README.md`). Báo cáo ghi rõ T1/T2/T3 và không tuyên bố triển khai thực tế.
 
 ## 8. Tech stack (đã triển khai, 19/11/2026)
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 + Alembic, LangGraph, Pydantic v2. **DB:** PostgreSQL (SQLite khi dev). **Frontend:** React 19 + Vite (TypeScript) + Tailwind 4, ứng dụng một trang (SPA) sau đăng nhập; không dùng Next.js vì backend là FastAPI riêng và không cần SSR/SEO. Trợ lý trả lời qua SSE (`POST /chat/stream`).
-- **LLM:** OpenAI, `gpt-4o` sinh câu trả lời, `gpt-4o-mini` phân loại và chấm (judge). Không có model dự phòng: provider lỗi hoặc chưa có key thì chạy **chế độ offline** (luật tất định). Cần ghim bản model có ngày (snapshot) trước khi chạy eval chính thức, không dùng alias.
+- **LLM:** OpenAI, `gpt-4o` sinh câu trả lời, `gpt-4o-mini` phân loại và chấm (judge). Không có model dự phòng: chưa có key thì Trợ lý tắt; provider lỗi thì câu trả lời báo lỗi. Cần ghim bản model có ngày (snapshot) trước khi chạy eval chính thức, không dùng alias.
 - **RAG:** embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều, fastembed/ONNX) + **Chroma** lưu trên đĩa; thiếu model hoặc index thì tìm từ khóa. Đoạn trích dẫn luôn lấy nguyên văn từ kho văn bản theo id (`docs/policy-rag.md`). Thay cho PostgreSQL + pgvector ở bản dự kiến: đủ cho kho văn bản nhỏ, không cần dịch vụ ngoài.
 - **Khác:** chấm bằng LLM-judge tự viết (`eval/judge.py`) thay cho RAGAS. Observability: Langfuse hoặc LangSmith **chưa chốt**. **Deploy:** Render (BE) + Vercel (FE), **chưa deploy**. **Auth:** JWT + RBAC, tài khoản nhiều vai trò. **CI:** GitHub Actions (ruff, pytest, lint/test/build frontend).
 

@@ -7,7 +7,7 @@ Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy th
 
 **Quy trình (đã xác nhận với trường, phỏng vấn 18/11/2026):** BGH duyệt đơn, MỘT bước theo cơ sở của đơn: hiệu trưởng, hoặc thành viên BGH được hiệu trưởng ủy quyền cho cơ sở đó. Giáo viên, tổ trưởng và BGH đều tạo đơn; đơn của người có vai trò BGH chỉ hiệu trưởng duyệt; hiệu trưởng xin nghỉ ngoài hệ thống. **Tổ trưởng sắp xếp người dạy thay và không duyệt đơn**; hiệu trưởng và BGH được ủy quyền chỉ điều phối dự phòng. Không giới hạn số tiết dạy thay; gợi ý người thay tất định, cùng chuyên môn, cùng cơ sở, ưu tiên người dạy thay ít hơn. Người dạy thay không từ chối tùy ý: báo hoàn thành, hoặc xin miễn kèm lý do. Chi tiết: [docs/ontology.md](docs/ontology.md), [docs/api-contract.md](docs/api-contract.md).
 
-**Giao diện:** một khung "Trợ lý" duy nhất: thanh bên là các luồng việc, giữa là hội thoại và thẻ có nút HITL. Trợ lý chỉ đọc và soạn nháp; mọi thao tác ghi (gửi đơn, duyệt, bố trí, ủy quyền) chỉ xảy ra khi người có quyền bấm nút trên thẻ. Chưa có key LLM thì Trợ lý chạy luật offline. Có key mà provider lỗi thì câu trả lời báo lỗi (code không tự chuyển sang offline), nhưng luồng việc, thẻ và nút vẫn dùng được vì không phụ thuộc LLM. Chi tiết: [docs/ui-flow.md](docs/ui-flow.md), [docs/card-schema.md](docs/card-schema.md).
+**Giao diện:** một khung "Trợ lý" duy nhất: thanh bên là các luồng việc, giữa là hội thoại và thẻ có nút HITL. Trợ lý chỉ đọc và soạn nháp; mọi thao tác ghi (gửi đơn, duyệt, bố trí, ủy quyền) chỉ xảy ra khi người có quyền bấm nút trên thẻ. Chưa có key LLM thì Trợ lý tắt (trả một câu báo chưa cấu hình). Có key mà provider lỗi thì câu trả lời báo lỗi, nhưng luồng việc, thẻ và nút vẫn dùng được vì không phụ thuộc LLM. Chi tiết: [docs/ui-flow.md](docs/ui-flow.md), [docs/card-schema.md](docs/card-schema.md).
 
 > **Dữ liệu:** dữ liệu demo là dữ liệu mẫu có nhãn. Eval có 188 ca có nhãn trong 9 bộ (engine Trường, giáo án theo tiết, quy tắc và trích dẫn, công bằng khi bố trí, quy chế, Trợ lý Trường, giải trình công bằng, trả lời theo vai trò, BO-07) cộng một bộ chạy trên thời khóa biểu thật đã ẩn danh, chỉ lưu ở `data/` trên máy (gitignore). Kết quả chưa phản ánh triển khai thực tế.
 
@@ -22,7 +22,7 @@ Agent hỗ trợ quản lý vắng mặt và điều phối giáo viên dạy th
 Phân công chi tiết: [docs/phan-cong.md](docs/phan-cong.md)
 
 ## Tech stack
-Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · LangGraph · Pydantic v2 · React 19 + Vite + Tailwind 4 · PostgreSQL (SQLite khi dev) · RAG quy chế: embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều, fastembed/ONNX) + Chroma · LLM: một client `ChatOpenAI` gọi endpoint tương thích OpenAI đặt ở `OPENAI_BASE_URL` (ví dụ gateway magpie chạy trên máy tại `http://127.0.0.1:3425/v1`; để trống là API OpenAI), tên model đặt bằng `MODEL_GENERATE` / `MODEL_CLASSIFY` / `MODEL_JUDGE`; không có key thì chạy luật offline. Xem [docs/llm-provider.md](docs/llm-provider.md)
+Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · LangGraph · Pydantic v2 · React 19 + Vite + Tailwind 4 · PostgreSQL (SQLite khi dev) · RAG quy chế: embedding cục bộ `intfloat/multilingual-e5-small` (384 chiều, fastembed/ONNX) + Chroma · LLM: một client `ChatOpenAI` gọi endpoint tương thích OpenAI đặt ở `OPENAI_BASE_URL` (ví dụ gateway magpie chạy trên máy tại `http://127.0.0.1:3425/v1`; để trống là API OpenAI), tên model đặt bằng `MODEL_GENERATE` / `MODEL_CLASSIFY` / `MODEL_JUDGE`; không có key thì Trợ lý tắt. Xem [docs/llm-provider.md](docs/llm-provider.md)
 
 Kiến trúc: [ARCHITECTURE.md](ARCHITECTURE.md) (tóm tắt, luồng dữ liệu) và [docs/architecture_diagram.md](docs/architecture_diagram.md) (4 sơ đồ Mermaid).
 
@@ -35,7 +35,7 @@ CI (GitHub Actions) chạy ruff + pytest trên Python 3.12 và lint/test/build f
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env      # để trống OPENAI_API_KEY = chạy offline; KHÔNG commit .env
+cp .env.example .env      # để trống OPENAI_API_KEY = Trợ lý tắt, phần còn lại vẫn chạy; KHÔNG commit .env
 alembic upgrade head      # tạo/cập nhật bảng
 python scripts/seed_dev_users.py          # tài khoản mẫu (mật khẩu xem trong file)
 python scripts/seed_demo_cases.py         # (tùy chọn) vài ca mẫu ở nhiều trạng thái để test theo vai trò
@@ -43,7 +43,7 @@ python scripts/seed_real_demo.py          # (tùy chọn, cần TKB thật đã 
 python scripts/build_policy_index.py      # dựng index RAG quy chế (tải model ~120 MB lần đầu); bỏ qua thì tìm từ khóa
 make run
 ```
-Kiểm tra chế độ đang chạy: `GET /health` trả `agent_mode` là `llm` hoặc `offline`. Hướng dẫn điền provider: [docs/llm-provider.md](docs/llm-provider.md).
+Kiểm tra chế độ đang chạy: `GET /health` trả `agent_mode` là `llm` hoặc `disabled`. Hướng dẫn điền provider: [docs/llm-provider.md](docs/llm-provider.md).
 Swagger UI: http://localhost:8000/docs
 
 ### Frontend
@@ -74,7 +74,7 @@ python eval/run_eval.py
 
 | Biến | Tác dụng | Mặc định / ví dụ |
 |---|---|---|
-| `OPENAI_API_KEY` | Key của endpoint LLM. Trống hoặc chuỗi mẫu = Trợ lý chạy offline | trống |
+| `OPENAI_API_KEY` | Key của endpoint LLM. Trống hoặc chuỗi mẫu = Trợ lý tắt | trống |
 | `OPENAI_BASE_URL` | Endpoint tương thích OpenAI (proxy, gateway hay model chạy trên máy). Trống = API OpenAI | trống; ví dụ `http://127.0.0.1:3425/v1` |
 | `MODEL_GENERATE` | Model viết câu trả lời cuối | `gpt-4o` |
 | `MODEL_CLASSIFY` | Model chọn tool ở mỗi bước ReAct | `gpt-4o-mini` |

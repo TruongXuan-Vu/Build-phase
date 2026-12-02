@@ -19,7 +19,7 @@ graph TB
         API["REST API + Auth JWT/RBAC (nhiều vai trò)"]
         STREAM["POST /chat/stream (SSE: meta · status · card · done/interrupt/error)"]
         AGENT["Agent LangGraph — CHỈ ĐỌC (tool tra cứu + soạn nháp)"]
-        OFFLINE["Luật offline (không cần LLM)"]
+        OFF["Trợ lý tắt khi không có key"]
         RAG["Policy RAG + verifier trích dẫn"]
         COMPUTE["Compute: ngày làm việc · số dư phép · trùng lịch · lịch kiểm tra"]
         RANK["Xếp hạng người dạy thay tất định (TKB, cùng cơ sở, xoay vòng)"]
@@ -56,7 +56,7 @@ graph TB
     STREAM --> CARDB
     THREADS --> CARDB
     AGENT -->|"có key"| OAI
-    AGENT -->|"không có key"| OFFLINE
+    AGENT -->|"không có key"| OFF
     AGENT --> RAG
     AGENT --> COMPUTE
     AGENT --> RANK
@@ -91,7 +91,7 @@ graph TD
     START(["Tin nhắn người dùng (POST /chat/stream)"]) --> ENTRY["entry: reset state mỗi lượt"]
     ENTRY --> GUARD["guardrail_check: chặn prompt injection, yêu cầu ghi"]
     GUARD -->|bị chặn| FINALIZE["finalize: sinh câu trả lời / từ chối"]
-    GUARD -->|hợp lệ| REASON["reason: LLM hoặc luật offline chọn tool"]
+    GUARD -->|hợp lệ| REASON["reason: luật guards.py rồi LLM chọn tool"]
     REASON -->|gọi tool| ACT["act: chạy tool chỉ đọc (thread riêng)"]
     REASON -->|đủ dữ kiện| FINALIZE
     ACT -->|tool rủi ro| HITL_NODE["human_review: interrupt (khung giữ lại, hiện không có tool rủi ro)"]
@@ -176,7 +176,7 @@ graph LR
 - Một lõi, domain pack là config — không fork code (XD-01); pack DN tối thiểu chỉ là file cấu hình.
 - Tách tầng xác định (code) khỏi tầng ngôn ngữ (LLM) — 100% phép tính và xếp hạng do code (K6).
 - HITL bắt buộc, agent không tự phê duyệt: agent không có tool ghi, mọi thao tác ghi qua nút trên thẻ.
-- Sản phẩm chạy được khi không có LLM (chế độ offline); thẻ và nút không phụ thuộc LLM.
+- Không có LLM thì Trợ lý tắt; thẻ và nút không phụ thuộc LLM nên phần còn lại vẫn chạy.
 - Audit-first: mọi quyết định ghi append-only (C-08), kèm "theo ủy quyền của" khi BGH duyệt.
 - Validation deterministic: không dựa vào LLM tự chấm (C-12).
 - Không đổi embedding model mà không dựng lại index (384 dim, fingerprint kho văn bản).

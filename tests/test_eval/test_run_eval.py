@@ -1,4 +1,5 @@
-"""Eval offline (T-013, T-027) chạy được trong CI và khóa kết quả theo nhóm, để thay đổi engine hiện ra ở đây."""
+"""Bộ hàm thuần của eval (T-013, T-027) chạy được trong CI và khóa kết quả theo nhóm, để thay đổi engine hiện ra ở đây.
+Bộ Trợ lý cần LLM thật: ở đây chỉ kiểm đường `--llm` bằng LLM giả."""
 
 import importlib.util
 import json

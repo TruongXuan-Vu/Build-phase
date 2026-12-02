@@ -9,7 +9,7 @@
 - **Stack**: Python 3.11 / FastAPI / LangGraph / LangChain / [frontend?].
 - **Dev**: `uvicorn src.main:app --reload` (backend), `[lệnh frontend]`.
 - **Test**: `make test`. **Eval**: `python eval/run_eval.py`.
-- **Env**: copy `.env.example` → `.env`, thêm `OPENAI_API_KEY` (optional — mock-first).
+- **Env**: copy `.env.example` → `.env`, thêm `OPENAI_API_KEY` (không có thì Trợ lý tắt, phần còn lại vẫn chạy).
 
 ## 0.1 Current Invariants (để không drift)
 

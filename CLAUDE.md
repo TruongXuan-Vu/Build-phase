@@ -7,10 +7,11 @@
 Đọc nhanh khi mất context:
 - **Đây là**: AI20K Agent Template — starter code cho học viên VinUni build AI Agent.
 - **Stack**: Python 3.12, FastAPI, LangGraph 1.x, LangChain 1.x, Pydantic v2.
-- **Mock-first**: agent chạy được KHÔNG cần OPENAI_API_KEY (xem `src/services/llm.py`).
+- **Trợ lý cần LLM thật**: không có OPENAI_API_KEY thì Trợ lý tắt (một câu cố định, `/health` báo
+  `agent_mode: "disabled"`); đơn, duyệt, phân công vẫn chạy (xem `src/services/llm.py`, `src/agents/graph.py`).
 - **Chạy server**: `uvicorn src.main:app --reload` → http://localhost:8000/docs
 - **Chạy test**: `pytest tests/ -v`
-- **Chạy eval**: `python eval/run_eval.py`
+- **Chạy eval**: `python eval/run_eval.py` (bộ hàm thuần, không cần key); `--llm` thêm bộ Trợ lý, 3 lượt
 
 ## Current Invariants (để không drift)
 
@@ -42,7 +43,6 @@ python eval/run_eval.py
 src/agents/
   graph.py            # LangGraph orchestration (retry loop, safety gate)
   guards.py           # luật từ khóa chạy TRƯỚC LLM ở production (gửi đơn, từ chối ghi, số liệu đồng nghiệp)
-  offline.py          # luật chọn tool khi KHÔNG có OPENAI_API_KEY (và eval offline)
   verifier.py         # kiểm câu trả lời cuối bằng code (tự nhận đã ghi, trích dẫn bịa)
   state.py            # AgentState TypedDict
   prompts.py          # loader + SHARED_RULES
@@ -51,7 +51,8 @@ src/agents/
   #                     # + safety, retrieve, synthesize, validate (pattern pipeline)
   tools/              # tool tra cứu (domain, overview, fairness, datachange) và tool gửi đơn có HITL (actions)
 prompts/              # system_prompt.md, safeguards.md, citation_rules.md
-eval/                 # run_eval.py: 124 ca có nhãn (40 engine + 22 quy tắc/trích dẫn + 19 quy chế + 23 Trợ lý Trường + 20 BO-07), offline; --llm so với LLM thật; TKB thật ở data/
+eval/                 # run_eval.py: bộ hàm thuần (engine, quy tắc/trích dẫn, quy chế, bàn giao, fairness_assign) tất định, CI;
+                      # bộ Trợ lý (school_assistant, fairness, roles, bo07) chỉ với --llm, 3 lượt; TKB thật ở data/
 ```
 
 ## Quy tắc và cái gì chặn
@@ -66,13 +67,17 @@ rồi thêm dòng ở đây. Quy tắc đã có mà chưa gì chặn thì lần 
 | Luật chạy trước LLM ở production nằm ở `src/agents/guards.py` (gọi qua `guard_route`); không viết luật từ khóa chọn tool thay LLM | Kiến trúc: `src/agents/offline.py` không còn; không có khóa API thì Trợ lý tắt (`DISABLED_TEXT` ở `src/agents/graph.py`) |
 | Ghi `TimetableSlot` thì gọi `lock_timetable(session, tenant_id)` trong cùng giao dịch | `tests/test_timetable_writers_lock.py` |
 | Prompt dài nằm ở `prompts/*.md`, không nhúng trong Python | Chưa gì chặn. Còn hai chỗ vi phạm: `reason_node._REASON_PROMPT`, `finalize_node._GENERATE_PROMPT` (dời ở đợt tái cấu trúc tầng agent) |
+| Bộ Trợ lý trong eval chỉ chạy bằng LLM thật (agent của server), 3 lượt, chấm theo lượt thấp nhất; không thêm bộ suy luận thay LLM cho eval | `tests/test_eval/test_run_eval.py` (`test_default_run_is_pure_functions_only_and_never_asks_the_assistant`, `test_llm_run_reports_every_round_and_gates_on_the_lowest`, `test_llm_run_asks_the_servers_agent`) |
 | Gộp nhánh làm song song thì chạy cả bộ test sau khi gộp, sửa test còn khẳng định luật cũ (đã lặp: f8755ee, 8a98739) | Chưa gì chặn khi gộp cục bộ; CI chỉ chạy cho `main` và `develop` |
 | Agent trong worktree: kiểm `git log -1` là nhánh đang làm trước khi sửa | Ngoài repo: harness tạo worktree từ `main` |
 | Không tắt hook ghi log, không `--no-verify` | Chỉ là quy tắc |
 
 ## Quyết định kỹ thuật (ADR ngắn)
 
-- **Mock-first LLM**: để template chạy được ngay khi clone → giảm friction sinh viên.
+- **Trợ lý cần LLM thật** (02/12/2026, thay "Mock-first LLM"): bỏ bộ luật từ khóa chọn tool và tách giáo án bằng luật,
+  vì mỗi tool phải viết hai lần và eval offline không đo thứ người dùng gặp (`docs/ke-hoach-bo-offline.md`). Không có
+  key thì Trợ lý tắt, phần còn lại vẫn chạy ngay khi clone. Test qua /chat dùng LLM giả `scripted_agent`
+  (`tests/conftest.py`).
 - **External prompt files**: tách prompt khỏi code → mentor review được, diff rõ.
 - **Defence-in-depth safety**: guardrail ở cả prompt (safeguards.md) LẪN code
   (safety_node) → chống jailbreak bỏ qua 1 lớp.

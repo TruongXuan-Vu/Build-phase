@@ -196,7 +196,7 @@ Thẻ và nút ở mỗi vai trò chỉ là **mặc định theo quy trình**; n
 - **Thẻ gặp:** Đơn của bạn, Bạn được bố trí.
 - **Nút theo quyền:** Gửi duyệt (nháp hoặc cần sửa), Sửa, Hủy đơn (chỉ trước khi duyệt xong). Không có nút duyệt, bố trí hay ủy quyền.
 - **API:** `POST /chat/stream` (cần token; sự kiện `meta`, `status`, `card`, `done` | `interrupt` | `error`), `POST /cases`, `PATCH /cases/{id}`, `POST /cases/{id}/submit`, `DELETE /cases/{id}`, `GET /threads`.
-- Số dư phép và số ngày làm việc do code tính, không do LLM; trợ lý chỉ soạn nháp và người dùng bấm tạo đơn, rồi bấm gửi. Khi không có LLM (chưa có key hoặc provider lỗi), Trợ lý chạy luật offline: vẫn hiểu các câu xin nghỉ thường gặp, tra quy chế và soạn nháp.
+- Số dư phép và số ngày làm việc do code tính, không do LLM; trợ lý chỉ soạn nháp và người dùng bấm tạo đơn, rồi bấm gửi. Khi chưa có key, Trợ lý tắt (trả một câu báo chưa cấu hình); tạo đơn, gửi, duyệt vẫn làm được qua nút.
 
 ### 5.2 Tổ trưởng điều phối
 - **Luồng điển hình:** đơn cùng tổ được duyệt → trợ lý mở luồng "Cô … nghỉ …" → thẻ "Phương án trọn ca theo tiết" → xem lý do chọn người và "Hệ quả nếu áp dụng" → "Bố trí cả phương án" (hoặc sửa từng tiết trước) → khi người thay xin miễn, trợ lý mở luồng mới với thẻ "Lập lại phương án" → chọn giữ / đổi người / dạy bù → với tiết dạy bù, nhập ngày dạy bù và sau đó xác nhận đã dạy bù.
@@ -273,7 +273,7 @@ Mỗi hộp là một thẻ trong luồng của người liên quan; sau mỗi b
 - API người dùng và cơ sở (T-045): `GET /users`, `GET /campuses`; ô chọn người theo tên, lọc theo cơ sở.
 - Tài khoản nhiều vai trò: `GET /me` trả `roles`, `POST /auth/switch-role`, màn chọn vai trò.
 - `/chat` và `/chat/stream` cần token.
-- Thẻ và nút chạy khi không có LLM: có kiểm thử chế độ offline.
+- Thẻ và nút chạy khi không có LLM: có kiểm thử Trợ lý tắt (`tests/test_assistant/test_confirm.py`).
 - API theo tiết và xếp hạng người thay (S-02 đến S-04): đã merge; lý do chọn người và "Hệ quả nếu áp dụng" do code tính.
 
 ## Việc chưa chốt
