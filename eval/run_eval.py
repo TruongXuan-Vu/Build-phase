@@ -64,9 +64,9 @@ class Result:
 
 
 def run_handover() -> list[Result]:
-    """Mỗi ca: một giáo án tổng hợp + danh sách tiết của ca (dữ liệu DB giả). `rule` chạy bộ tách bằng luật (không LLM);
-    `llm` chạy lớp CHUẨN HÓA kết quả LLM (kết quả LLM cho sẵn, không gọi API). Chấm: tên bài/nội dung đúng tiết, tiết không
-    nhắc tới không có ghi chú, câu không khớp vào "chưa gán tiết", không bịa tiết mới, lớp/ngày chỉ từ DB."""
+    """Mỗi ca: một giáo án tổng hợp + danh sách tiết của ca (dữ liệu DB giả) + kết quả LLM cho sẵn (không gọi API). Chạy
+    lớp CHUẨN HÓA kết quả LLM; chấm: tên bài/nội dung đúng tiết, tiết không nhắc tới không có ghi chú, khóa lạ vào "chưa gán
+    tiết", không bịa tiết mới, lớp/ngày chỉ từ DB."""
     from src.db.models import Case, CasePeriod
     from src.services import handover as hv
 
@@ -81,12 +81,8 @@ def run_handover() -> list[Result]:
             for i, (d, n, cls) in enumerate(c["periods"], 1)
         ]  # fmt: skip
         key_of = {p.id: f"{p.date.isoformat()}|{p.period}|{p.class_id}" for p in rows}
-        catalog = hv._catalog(rows)
-        if c["mode"] == "rule":
-            extraction = hv.rule_extract(c["text"], catalog)
-        else:
-            extraction = hv.LLMHandover.model_validate(c["llm_output"])
-        draft = hv.build_draft(Case(id="c", tenant_id="t"), rows, extraction, {}, source=c["mode"])
+        extraction = hv.LLMHandover.model_validate(c["llm_output"])
+        draft = hv.build_draft(Case(id="c", tenant_id="t"), rows, extraction, {}, source="llm")
         got = {key_of[n.period.id]: n for n in draft.notes}
         exp = c["expect"]
         checks: dict[str, bool] = {}
@@ -947,7 +943,7 @@ def _engine_sections(th: dict, suite: str) -> list[tuple[str, list[Result], floa
         else:
             print(f"Bỏ qua real_timetable: {how}")
     if suite in ("handover", "all"):
-        sections.append(("handover: tách giáo án theo tiết (giáo án tổng hợp, không LLM)", run_handover(),
+        sections.append(("handover: chuẩn hóa kết quả tách giáo án của LLM (cho sẵn, không gọi API)", run_handover(),
                          th.get("handover_pass_rate_min", 1.0)))  # fmt: skip
     if suite in ("rules", "all"):
         sections.append(("rules: quy tắc 18/11 và trích dẫn", run_rules("packs/truong-thcs.yaml"),

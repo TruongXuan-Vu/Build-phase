@@ -746,7 +746,7 @@ class HandoverNoteBody(BaseModel):
 
 class HandoverSaveBody(BaseModel):
     notes: list[HandoverNoteBody] = Field(min_length=1, max_length=100)
-    source: str = "manual"  # llm | offline | manual: nút xác nhận của bản nháp gửi lại đúng nguồn của bản nháp
+    source: str = "manual"  # llm | manual: nút xác nhận của bản nháp gửi lại đúng nguồn của bản nháp
 
 
 class HandoverPatchBody(BaseModel):

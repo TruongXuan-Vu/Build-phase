@@ -237,7 +237,7 @@ class LessonHandover(Base):
 
     Mỗi tiết tối đa một ghi chú (`case_period_id` duy nhất). Nội dung do người xin nghỉ xác nhận (bản nháp của Trợ lý
     CHƯA lưu); `version` là khóa lạc quan của riêng ghi chú (1 từ lúc tạo, tăng 1 mỗi lần sửa). Nội dung giáo án KHÔNG
-    được ghi vào audit_log hay log ứng dụng. `source`: llm | offline | manual (cách tạo bản nháp gần nhất).
+    được ghi vào audit_log hay log ứng dụng. `source`: llm | manual (cách tạo bản nháp gần nhất; dòng cũ có thể là offline).
     """
 
     __tablename__ = "lesson_handovers"

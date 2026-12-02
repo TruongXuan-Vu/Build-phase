@@ -172,19 +172,18 @@ async def test_empty_note_is_rejected(client, auth, approved):
 # ---------- không có LLM / LLM lỗi / LLM bịa ----------
 
 
-async def test_without_llm_rules_split_the_plan_by_period(client, auth, approved, llm_off):
-    case, a, b, c = approved
-    card = (await draft(client, auth, case)).json()
-    assert card["subtitle"].startswith("Hệ thống")
-    body = card_action(card, "confirm_handover")["body_template"]
-    by = {n["period_id"]: n for n in body["notes"]}
-    assert by[a]["lesson_title"] == "Bài 5 Phương trình bậc nhất" and by[a]["homework"] == "bài 1, 2 trang 12"
-    assert by[a]["remarks"] == "tiết sau kiểm tra 15 phút" and by[a]["content"] == "ôn cách giải, làm ví dụ 1-3"
-    assert by[b]["lesson_title"] == "Bài 7 Tính chất hai tam giác"
-    assert by[c]["lesson_title"] == "Ôn tập chương 1"
-    assert body["source"] == "offline"
-    # dòng cuối không thuộc tiết nào trong tiêu đề nên nằm ở tiết 6A ngày 25/11 (dòng không nhãn theo sau tiêu đề)
-    assert "thước kẻ" in by[c]["content"]
+def notes_text(card):
+    return [i["text"] for blk in card["blocks"] if blk["type"] == "impact_notes" for i in blk["items"]]
+
+
+async def test_without_llm_the_draft_is_empty_and_asks_for_manual_entry(client, auth, engine, approved, llm_off):
+    case, *_ = approved
+    r = await draft(client, auth, case)
+    assert r.status_code == 200
+    card = r.json()
+    assert card["actions"] == []  # không có gì để lưu: người nghỉ nhập tay ở thẻ Ghi chú bàn giao
+    assert hv.MANUAL_NO_LLM in notes_text(card)
+    assert rows(engine) == []
 
 
 async def test_unparseable_text_leaves_manual_entry_and_no_save_button(client, auth, approved, llm_off):
@@ -195,7 +194,7 @@ async def test_unparseable_text_leaves_manual_entry_and_no_save_button(client, a
     assert any("nhập tay" in t for t in texts) and "Cô dặn các em chăm chỉ nhé" in texts
 
 
-async def test_llm_failure_falls_back_to_rules_with_a_warning(client, auth, approved, monkeypatch):
+async def test_llm_failure_asks_for_manual_entry_instead_of_failing(client, auth, engine, approved, monkeypatch):
     from src.services import llm
 
     monkeypatch.setattr(llm, "llm_enabled", lambda: True)
@@ -208,8 +207,8 @@ async def test_llm_failure_falls_back_to_rules_with_a_warning(client, auth, appr
     r = await draft(client, auth, case)
     assert r.status_code == 200
     card = r.json()
-    assert any("tách theo luật" in i["text"] for blk in card["blocks"] if blk["type"] == "impact_notes" for i in blk["items"])
-    assert card_action(card, "confirm_handover")["body_template"]["source"] == "offline"
+    assert hv.MANUAL_LLM_FAILED in notes_text(card) and card["actions"] == []
+    assert rows(engine) == []
 
 
 async def test_invented_period_keys_go_to_unassigned_not_to_a_new_period(client, auth, approved, llm_on):
@@ -434,8 +433,9 @@ def fill_body(action, **values):
     return body
 
 
-async def test_every_handover_button_does_what_the_card_says(client, auth, with_notes, llm_off):
+async def test_every_handover_button_does_what_the_card_says(client, auth, with_notes, llm_on):
     case, a, *_ = with_notes
+    llm_on([{"period_key": "p1", "lesson_title": "Bài 9"}])
     got = await cards(client, auth, case, "u-teacher")
     draft_btn = card_action(got["own_request"], "handover")
     r = await client.request(draft_btn["method"], draft_btn["path"], json=fill_body(draft_btn, text="Tiết 1 lớp 6A: Bài 9"), headers=auth("u-teacher"))

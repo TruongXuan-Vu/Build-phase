@@ -1,5 +1,5 @@
 """Ghi chú bàn giao từ FILE giáo án (.docx/.pdf/.txt): trợ lý soạn bản nháp, không ghi gì; người dạy thay chỉ thấy ghi
-chú khi đơn đang ở trạng thái đã duyệt. Giáo án đều tổng hợp; không có LLM (bộ tách bằng luật)."""
+chú khi đơn đang ở trạng thái đã duyệt. Giáo án đều tổng hợp; LLM là bộ tách giả (không gọi API)."""
 
 import io
 import zipfile
@@ -123,16 +123,43 @@ def saved_notes(engine):
         return list(s.scalars(select(LessonHandover)))
 
 
-async def test_uploaded_docx_becomes_a_draft_card_and_nothing_is_saved(client, auth, engine, approved, llm_off):  # noqa: F811
+async def test_uploaded_docx_becomes_a_draft_card_and_nothing_is_saved(client, auth, engine, approved, monkeypatch):  # noqa: F811
+    from src.services import llm
+
     case, a, b, c = approved
+    seen = []
+
+    def extract(text, catalog):  # bộ tách giả: nhận đúng chữ của file, trả ghi chú theo khóa tiết
+        seen.append(text)
+        return hv.LLMHandover(notes=[hv.LLMNote(period_key="p1", lesson_title="Bài 5"), hv.LLMNote(period_key="p2", lesson_title="Bài 7")])
+
+    monkeypatch.setattr(llm, "llm_enabled", lambda: True)
+    monkeypatch.setattr(hv, "llm_extract", extract)
     r = await upload(client, auth, case, make_docx(PLAN.split("\n")))
     assert r.status_code == 200, r.text
     card = r.json()
-    assert card["type"] == "handover_draft"
+    assert card["type"] == "handover_draft" and seen == [PLAN]
     body = next(x for x in card["actions"] if x["id"] == "confirm_handover")["body_template"]
     by = {n["period_id"]: n for n in body["notes"]}
-    assert by[a]["lesson_title"] == "Bài 5 Phương trình bậc nhất" and by[b]["lesson_title"] == "Bài 7 Tính chất hai tam giác"
+    assert by[a]["lesson_title"] == "Bài 5" and by[b]["lesson_title"] == "Bài 7" and body["source"] == "llm"
     assert saved_notes(engine) == []  # người nghỉ phải xem lại rồi bấm lưu
+
+
+async def test_upload_when_the_llm_fails_returns_the_manual_entry_reminder(client, auth, engine, approved, monkeypatch):  # noqa: F811
+    from src.services import llm
+
+    def boom(text, catalog):
+        raise RuntimeError("LLM hết hạn mức")
+
+    monkeypatch.setattr(llm, "llm_enabled", lambda: True)
+    monkeypatch.setattr(hv, "llm_extract", boom)
+    case, *_ = approved
+    r = await upload(client, auth, case, make_docx(PLAN.split("\n")))
+    assert r.status_code == 200, r.text
+    card = r.json()
+    texts = [i["text"] for blk in card["blocks"] if blk["type"] == "impact_notes" for i in blk["items"]]
+    assert hv.MANUAL_LLM_FAILED in texts and card["actions"] == []
+    assert saved_notes(engine) == []
 
 
 async def test_only_the_requester_can_upload_and_the_file_is_checked(client, auth, approved, llm_off):  # noqa: F811

@@ -6,8 +6,7 @@ Nguồn nội dung là GIÁO ÁN / LỜI của người xin nghỉ, không phả
   và ghi một dòng `audit_log` (`handover.save`) chỉ chứa id tiết, KHÔNG chứa nội dung giáo án. Không log nội dung.
 - Lớp, môn, tiết, ngày LẤY TỪ DB (bảng `case_periods`); LLM chỉ được trả về KHÓA tiết ("p1", "p2"...) và chữ. Khóa lạ
   hoặc câu không khớp tiết nào thì vào mục "chưa gán tiết"; LLM không tự tính hay bịa tiết.
-- Không có LLM (hoặc LLM lỗi): bộ tách bằng luật (tiêu đề "Tiết 3 lớp 8A", nhãn "Bài:", "Bài tập:", "Lưu ý:"); không tách
-  được thì để trống cho người nghỉ nhập tay từng tiết. Luôn dùng được, không phụ thuộc LLM.
+- Không có LLM (hoặc LLM lỗi): bản nháp trống kèm lời nhắc, người nghỉ nhập tay từng tiết (nguồn `manual`).
 - Quyền: chỉ người xin nghỉ ghi/sửa, và chỉ tiết chưa diễn ra (ngày >= hôm nay) và chưa báo xong. Đọc: người xin nghỉ
   (mọi tiết), người điều phối/duyệt của ca (mọi tiết), người thay hiện tại của tiết (chỉ tiết của mình, và chỉ khi đơn
   đang ở trạng thái đã duyệt: đơn bị hủy sau duyệt thì người thay không còn thấy).
@@ -15,7 +14,6 @@ Nguồn nội dung là GIÁO ÁN / LỜI của người xin nghỉ, không phả
 
 from __future__ import annotations
 
-import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
@@ -35,13 +33,12 @@ from src.db.models import Case, CasePeriod, LessonHandover, SubstituteProposal, 
 from src.services import cases as case_svc
 from src.services import periods
 from src.services.audit import record_audit
-from src.services.timetable_import import fold
 
 MAX_TEXT = 20000  # độ dài tối đa của giáo án dán vào
 FIELDS = ("lesson_title", "content", "homework", "remarks")
 FIELD_LIMITS = {"lesson_title": 300, "content": 4000, "homework": 2000, "remarks": 2000}
 MAX_UNASSIGNED = 20
-SOURCES = ("llm", "offline", "manual")
+SOURCES = ("llm", "manual")  # dòng cũ trong DB có thể còn "offline" (bộ tách bằng luật đã bỏ): chỉ đọc
 AUDIT_SAVE = "handover.save"
 # Người dạy thay chỉ thấy ghi chú sau khi đơn được duyệt (docs/ui-v2.md): các trạng thái sau duyệt, kể cả đã hoàn thành
 SUBSTITUTE_VISIBLE_STATES = pf.POST_APPROVAL_STATES | {pf.COMPLETED}
@@ -100,8 +97,8 @@ class Draft:
     case: Case
     notes: list[DraftNote]  # chỉ các tiết có nội dung
     unassigned: list[str] = field(default_factory=list)
-    source: str = "offline"  # llm | offline
-    warning: str | None = None  # vd LLM lỗi nên đã dùng bộ tách bằng luật
+    source: str = "manual"  # llm | manual
+    warning: str | None = None  # vd LLM lỗi hay chưa cấu hình: nhắc nhập tay
 
 
 # ---------- quyền và tiết ----------
@@ -237,142 +234,6 @@ def llm_extract(text: str, catalog: dict[str, CasePeriod]) -> LLMHandover:
     return result
 
 
-# ---------- tách giáo án: luật (không cần LLM) ----------
-
-_HOMEWORK = ("bai tap", "btvn", "bt ve nha", "ve nha", "giao ve nha", "dan do ve nha")
-_REMARKS = ("luu y", "chu y", "ghi chu", "can nho", "kiem tra", "on tap", "dan do")
-_CONTENT = ("noi dung", "tien trinh", "hoat dong", "can lam", "trong tam")
-_TITLE = ("ten bai", "bai hoc", "bai", "chu de")
-_CLASS = re.compile(r"l[ớo]p\s*(\d{1,2}(?:[A-Za-z]\d?|\s*/\s*\d+)?)", re.IGNORECASE)
-_DATE = re.compile(r"(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})(?:\s*/\s*\d{2,4})?(?!\d)")
-_BULLET = re.compile(r"^[\s\-–•*·\d.)]+")
-
-
-def _class_key(value: str) -> str:
-    return fold(value).replace(" ", "")
-
-
-@dataclass
-class _Target:
-    period: int | None = None
-    cls: str | None = None
-    day: tuple[int, int] | None = None
-    weekday: int | None = None  # 0 = thứ Hai (date.weekday())
-
-    def any(self) -> bool:
-        return any(v is not None for v in (self.period, self.cls, self.day, self.weekday))
-
-
-def _header_target(head: str) -> _Target | None:
-    """Đọc tiêu đề đoạn ("Tiết 3 lớp 8A", "Lớp 6/2, tiết 1, 24/11", "Thứ 3 tiết 2"); không phải tiêu đề thì None."""
-    f0 = fold(_BULLET.sub("", head))
-    if not f0 or not re.match(r"(tiet|lop|ngay|thu|buoi)\b", f0):
-        return None
-    t = _Target()
-    if m := _CLASS.search(head):
-        t.cls = _class_key(m.group(1))
-        head = head[: m.start()] + " " + head[m.end() :]
-    if m := _DATE.search(head):
-        t.day = (int(m.group(1)), int(m.group(2)))
-        head = head[: m.start()] + " " + head[m.end() :]
-    f = fold(head)
-    if m := re.search(r"\btiet (\d{1,2})\b", f):
-        t.period = int(m.group(1))
-    if m := re.search(r"\bthu ([2-7])\b", f):
-        t.weekday = int(m.group(1)) - 2
-    return t if t.any() else None
-
-
-def _matches(p: CasePeriod, t: _Target) -> bool:
-    if t.period is not None and p.period != t.period:
-        return False
-    if t.cls is not None and (p.class_id is None or _class_key(p.class_id) != t.cls):
-        return False
-    if t.day is not None and (p.date.day, p.date.month) != t.day:
-        return False
-    return not (t.weekday is not None and p.date.weekday() != t.weekday)
-
-
-def _label_field(head: str) -> str | None:
-    key = fold(_BULLET.sub("", head))
-    for names, name in (
-        (_HOMEWORK, "homework"),
-        (_REMARKS, "remarks"),
-        (_CONTENT, "content"),
-        (_TITLE, "lesson_title"),
-    ):
-        if key in names:
-            return name
-    return None
-
-
-@dataclass
-class _Segment:
-    target: _Target | None
-    fields: dict[str, list[str]] = field(default_factory=dict)  # dòng có nhãn ("Bài tập: ...") theo trường
-    loose: list[str] = field(default_factory=list)  # dòng không nhãn
-    last: str | None = None  # trường của dòng có nhãn liền trước (để nhận các gạch đầu dòng nối tiếp)
-
-    def add(self, line: str) -> None:
-        head, sep, tail = line.partition(":")
-        name = _label_field(head) if sep else None
-        if name:
-            self.fields.setdefault(name, []).append(tail.strip())
-            self.last = name
-        elif self.last and line.strip().startswith(("-", "•", "*")):
-            self.fields.setdefault(self.last, []).append(_BULLET.sub("", line).strip())
-        else:
-            self.last = None
-            self.loose.append(line.strip())
-
-
-def rule_extract(text: str, catalog: dict[str, CasePeriod]) -> LLMHandover:
-    """Tách bằng luật. Chỉ gán khi tiêu đề chỉ ra ĐÚNG MỘT tiết; mơ hồ hoặc không có tiêu đề thì để "chưa gán tiết"."""
-    segments: list[_Segment] = [_Segment(None)]
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        head, sep, tail = line.partition(":")
-        target = _header_target(head if sep else line)
-        if target is not None:
-            seg = _Segment(target)
-            if sep and tail.strip():
-                seg.add(tail.strip())
-            segments.append(seg)
-        else:
-            segments[-1].add(line)
-    if len(segments) == 1 and len(catalog) == 1:  # không có tiêu đề, ca chỉ có một tiết: cả giáo án là của tiết đó
-        segments[0].target = _Target(period=next(iter(catalog.values())).period)
-
-    notes: dict[str, dict[str, list[str]]] = {}
-    unassigned: list[str] = []
-    for seg in segments:
-        key = None
-        if seg.target is not None:
-            hits = [k for k, p in catalog.items() if _matches(p, seg.target)]
-            key = hits[0] if len(hits) == 1 else None
-        if key is None:
-            unassigned.extend(seg.loose)
-            unassigned.extend(f"{v}" for vs in seg.fields.values() for v in vs if v)
-            continue
-        d = notes.setdefault(key, {})
-        for name, values in seg.fields.items():
-            d.setdefault(name, []).extend(v for v in values if v)
-        loose = list(seg.loose)
-        if loose and "lesson_title" not in d and len(loose[0]) <= 150:
-            d["lesson_title"] = [_BULLET.sub("", loose.pop(0)).strip()]
-        if loose:
-            d.setdefault("content", []).extend(loose)
-    out = [
-        LLMNote(
-            period_key=k, **{name: "\n".join(vs) if name != "lesson_title" else vs[0] for name, vs in d.items() if vs}
-        )
-        for k, d in notes.items()
-    ]
-    return LLMHandover(notes=out, unassigned=unassigned)
-
-
 # ---------- chuẩn hóa kết quả tách -> bản nháp ----------
 
 
@@ -436,27 +297,28 @@ def draft_from_text(
     editable = [p for p in note_periods(session, case) if is_editable_period(p, today)]
     if not editable:
         raise InvalidTransition(case_denial(session, case, user) or "Không còn tiết nào để bàn giao")
+    if extractor is None and not (llm_enabled() if use_llm is None else use_llm):
+        return _manual_draft(case, text, MANUAL_NO_LLM)
+    try:
+        extraction = (extractor or llm_extract)(text, _catalog(editable))
+    except Exception:  # noqa: BLE001 - LLM lỗi/trả sai schema: nhắc nhập tay, KHÔNG log nội dung giáo án
+        return _manual_draft(case, text, MANUAL_LLM_FAILED)
     existing = {
         n.case_period_id: n for n in session.scalars(select(LessonHandover).where(LessonHandover.case_id == case.id))
     }
-    catalog = _catalog(editable)
-    warning = None
-    source = "offline"
-    extraction: LLMHandover | None = None
-    if extractor is not None or (llm_enabled() if use_llm is None else use_llm):
-        try:
-            extraction = (extractor or llm_extract)(text, catalog)
-            source = "llm"
-        except Exception:  # noqa: BLE001 - LLM lỗi/trả sai schema: dùng bộ tách bằng luật, KHÔNG log nội dung giáo án
-            warning = "Trợ lý chưa đọc được giáo án lúc này nên đã tách theo luật đơn giản; hãy kiểm tra từng tiết"
-    if extraction is None:
-        extraction = rule_extract(text, catalog)
-    draft = build_draft(case, editable, extraction, existing, source=source, warning=warning)
+    draft = build_draft(case, editable, extraction, existing, source="llm")
     if not draft.notes and not draft.unassigned:  # không tách được gì: giữ chữ gốc để người dùng tự nhập từng tiết
-        draft = Draft(
-            case, [], [p for p in (s.strip() for s in text.split("\n\n")) if p][:MAX_UNASSIGNED], source, warning
-        )
+        draft = _manual_draft(case, text, None)
     return draft
+
+
+MANUAL_NO_LLM = "Trợ lý chưa được cấu hình nên không tách giáo án theo tiết; hãy nhập tay ghi chú từng tiết"
+MANUAL_LLM_FAILED = "Trợ lý chưa đọc được giáo án lúc này; hãy nhập tay ghi chú từng tiết hoặc thử lại sau"
+
+
+def _manual_draft(case: Case, text: str, warning: str | None) -> Draft:
+    """Bản nháp không có ghi chú nào: chữ gốc theo đoạn nằm ở "chưa gán tiết" để người dùng chép vào từng tiết."""
+    return Draft(case, [], [p for p in (s.strip() for s in text.split("\n\n")) if p][:MAX_UNASSIGNED], "manual", warning)
 
 
 # ---------- ghi ----------
