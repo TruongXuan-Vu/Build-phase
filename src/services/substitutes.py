@@ -24,7 +24,7 @@ mục duy nhất ở trên, không ghi chung vào bảng này như bản ghi b�
 from __future__ import annotations
 
 import uuid
-from datetime import UTC
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -116,6 +116,12 @@ def active_proposal(session: Session, period: CasePeriod) -> SubstituteProposal 
     ).first()
 
 
+def respond_deadline(period: CasePeriod) -> datetime | None:
+    """Hạn người được phân công xác nhận hoặc từ chối (UTC: SQLite bỏ múi giờ); None = tiết gấp, chỉ báo."""
+    deadline = bell.reply_deadline(period.date, period.period, clock.now())
+    return deadline.astimezone(UTC) if deadline else None
+
+
 def create_proposal(
     session: Session,
     case: Case,
@@ -145,8 +151,7 @@ def create_proposal(
     Trả (bản ghi mới, id các bản ghi bị thay thế; phương án chuẩn bị trước duyệt bị bỏ không tính).
     Phương án `planned` (trước duyệt) không có hạn trả lời; hạn được tính lúc duyệt biến nó thành `assigned`.
     """
-    deadline = bell.reply_deadline(period.date, period.period, clock.now())
-    respond_by = deadline.astimezone(UTC) if deadline else None  # lưu UTC: SQLite bỏ múi giờ
+    respond_by = respond_deadline(period)
     superseded = []
     replaces = (PLANNED,) if status == PLANNED else (*ACTIVE_STATUSES, PLANNED)
     for old in list_proposals(session, case):

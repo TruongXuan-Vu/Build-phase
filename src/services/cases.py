@@ -528,6 +528,7 @@ def _apply_package(session: Session, pkg: _Package) -> dict[str, Any]:
     teacher = {p.id: prop.teacher_id for p, prop in pkg.activate}
     for p, prop in pkg.activate:
         prop.status = substitutes.ASSIGNED
+        prop.respond_by = substitutes.respond_deadline(p)  # phương án chuẩn bị trước duyệt: hạn từ chối tính từ lúc duyệt
         periods.set_status(session, p, pf.OPEN, pf.ASSIGNED)
     for p in pkg.rows:
         if p.id in pkg.held:

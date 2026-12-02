@@ -415,3 +415,15 @@ async def test_assistant_lists_waiting_cancel_requests_for_the_board(flow, clien
     case = (await post(client, auth, case, "/cancel-request", "u-teacher", {"reason": "Đổi kế hoạch"})).json()
     result = run(engine, "u-bgh-a", "cases_to_approve")
     assert "xin hủy nghỉ" in result.text and f"case:{case['id']}" in result.card_refs
+
+
+async def test_planned_periods_get_a_decline_deadline_when_approved(flow, client, auth, timetable, monkeypatch):
+    """Phương án chuẩn bị trước duyệt thành phân công lúc duyệt: người được phân công phải có hạn từ chối (24 giờ trước tiết)."""
+    from datetime import datetime
+
+    from src.core import clock
+
+    case, _ = await planned_case(flow, client, auth, timetable)
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 11, 19, 8, 0, tzinfo=clock.VN_TZ))  # trước tiết đầu > 24 giờ
+    detail = await flow.get(await flow.decide(case, "u-principal"))
+    assert all(p["respond_by"] for p in detail["periods"] if p["teacher_id"]), detail["periods"]
