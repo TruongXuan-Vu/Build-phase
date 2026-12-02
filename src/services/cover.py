@@ -359,22 +359,46 @@ def withdraw(
     return case
 
 
+def _done_proposal(session: Session, p: CasePeriod) -> SubstituteProposal | None:
+    """Bản ghi "đã dạy" mới nhất của tiết (tự ghi lúc hết giờ, hoặc người thay báo xong)."""
+    return session.scalars(
+        select(SubstituteProposal)
+        .where(
+            SubstituteProposal.case_period_id == p.id,
+            SubstituteProposal.tenant_id == p.tenant_id,
+            SubstituteProposal.status == substitutes.DONE,
+        )
+        .order_by(SubstituteProposal.rank.desc())
+    ).first()
+
+
 def no_show(session: Session, user: CurrentUser, period_id: str, config: ApprovalConfig | None = None) -> Case:
-    """Tổ trưởng báo người dạy thay không có mặt (tiết HÔM NAY đang assigned): tiết quay lại open để phân công gấp."""
+    """Tổ trưởng báo người dạy thay không có mặt, tiết HÔM NAY: tiết quay lại open (phân công gấp, hoặc tiết đã qua thì
+    ghi nhận lớp tự học). Tiết đã được ghi "đã dạy" (`sweep` tự ghi lúc hết giờ) vẫn báo vắng được trong ngày, kể cả
+    khi ca vì thế đã hoàn thành: sửa bản ghi đứng tên người không đến (lệch thống kê dạy thay)."""
     cfg = _cfg(config)
     p, case = _period_and_case(session, user, period_id, cfg)
-    _require_coordinator(session, user, case, cfg)
-    if p.status != pf.ASSIGNED:
+    facts = case_svc._facts(session, case, cfg)
+    if not (p.status == pf.DONE and case.state == COMPLETED):
+        pf.check_case_state(facts)
+    coordinator_authority(facts, case_svc._actor(session, user, cfg), cfg)
+    if p.status == pf.ASSIGNED:
+        prop = substitutes.active_proposal(session, p)
+    elif p.status == pf.DONE and p.period is not None:
+        prop = _done_proposal(session, p)
+        if prop is None:  # tiết dạy bù đã dạy: không có người dạy thay để báo vắng
+            raise InvalidTransition("Tiết này không có người dạy thay để báo vắng")
+    else:
         raise InvalidTransition(f"Chỉ báo vắng tiết đã có người nhận, tiết đang ở '{p.status}'")
     if p.date != clock.local_now().date():
         raise InvalidTransition("Chỉ báo người dạy thay vắng cho tiết hôm nay")
-    prop = substitutes.active_proposal(session, p)
     absent = prop.teacher_id if prop else None
     if prop is not None:
         prop.status = substitutes.RELEASED
-    periods.set_status(session, p, pf.ASSIGNED, pf.OPEN)
+    old = p.status
+    periods.set_status(session, p, old, pf.OPEN)
     _rederive(session, case, cfg, actor_id=user.id, action=AUDIT_NO_SHOW,
-              entries=[_entry(p, pf.ASSIGNED, teacher_id=absent)], extra={"teacher_id": absent})  # fmt: skip
+              entries=[_entry(p, old, teacher_id=absent)], extra={"teacher_id": absent})  # fmt: skip
     session.flush()
     return case
 
@@ -543,8 +567,9 @@ class TodoItem:
 def todo(session: Session, user: CurrentUser) -> list[TodoItem]:
     """ "Việc cần trả lời" của giáo viên:
 
-    - tiết mình được phân công dạy thay, chưa bắt đầu: tiết ngày khác còn hạn trả lời (`needs_reply`: xác nhận hoặc từ
-      chối), hoặc tiết hôm nay (chỉ báo, không cần trả lời);
+    - tiết mình được phân công dạy thay, chưa bắt đầu: tiết còn hạn trả lời (`needs_reply`: xác nhận hoặc từ chối),
+      hoặc tiết phân công có hiệu lực ngay (`respond_by` trống: tiết hôm nay, tiết sắp tới gần hơn N giờ, phân công lại
+      sau khi hạn đã đóng; chỉ báo, không cần trả lời), hoặc tiết hôm nay;
     - tiết cần dạy bù chưa hẹn giờ, tiết chưa có ghi chú bàn giao (ca của mình đã duyệt, tiết chưa diễn ra, không phải
       tiết dạy bù)."""
     from src.services.handover import is_editable_period
@@ -570,7 +595,7 @@ def todo(session: Session, user: CurrentUser) -> list[TodoItem]:
         if bell.phase(p.date, p.period, now) != bell.UPCOMING:
             continue
         needs = reply_open(prop, now)
-        if needs or p.date == today:
+        if needs or prop.respond_by is None or p.date == today:
             assigned_items.append(TodoItem("cover_assignment", p.case_id, p, prop, needs))
     assigned_items.sort(key=lambda i: (_start(i.period), i.period.id))
     items += assigned_items

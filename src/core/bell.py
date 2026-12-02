@@ -88,16 +88,27 @@ def _block(first: int, count: int, start: time, cfg: BellConfig) -> Schedule:
     return out
 
 
-def schedule_for(day: date, cfg: BellConfig | None = None) -> Schedule:
-    """Giờ chuông của ngày `day`: {tiết: (giờ vào, giờ ra)}. Sáng tiết 1..N, chiều nối tiếp (N+1..)."""
-    cfg = cfg or config_from_settings()
-    morning = cfg.morning_start_winter if is_winter(day, cfg) else cfg.morning_start_summer
+def _schedule(morning: time, cfg: BellConfig) -> Schedule:
     out = _block(1, cfg.morning_periods, morning, cfg)
     afternoon = _block(cfg.morning_periods + 1, cfg.afternoon_periods, cfg.afternoon_start, cfg)
     if out and afternoon and min(s for s, _ in afternoon.values()) < max(e for _, e in out.values()):
         raise ValueError("Buổi chiều vào trước khi buổi sáng tan: kiểm tra BELL_*")
     out.update(afternoon)
     return out
+
+
+def schedule_for(day: date, cfg: BellConfig | None = None) -> Schedule:
+    """Giờ chuông của ngày `day`: {tiết: (giờ vào, giờ ra)}. Sáng tiết 1..N, chiều nối tiếp (N+1..)."""
+    cfg = cfg or config_from_settings()
+    return _schedule(cfg.morning_start_winter if is_winter(day, cfg) else cfg.morning_start_summer, cfg)
+
+
+def check_config(cfg: BellConfig | None = None) -> None:
+    """Dựng giờ chuông của CẢ HAI mùa (lúc khởi động, src/main.py): sai cấu hình thì ném ValueError ngay, không đợi tới
+    mùa kia mới lỗi khi phân công hay tự ghi "đã dạy"."""
+    cfg = cfg or config_from_settings()
+    for morning in (cfg.morning_start_winter, cfg.morning_start_summer):
+        _schedule(morning, cfg)
 
 
 def bell(day: date) -> Schedule:
@@ -132,8 +143,11 @@ def start_of(day: date, period: int | None, schedule: Schedule | None = None) ->
 
 
 def reply_deadline(day: date, period: int | None, now: datetime, hours: float | None = None) -> datetime | None:
-    """Hạn người được phân công xác nhận hoặc từ chối: `COVER_DECLINE_HOURS` trước giờ vào tiết. Hạn đã qua lúc phân
-    công (tiết hôm nay, hoặc tiết sắp tới gần hơn N giờ) thì None: phân công có hiệu lực ngay, không chờ trả lời."""
+    """Hạn người được phân công xác nhận hoặc từ chối: `COVER_DECLINE_HOURS` trước giờ vào tiết. Tiết hôm nay (gấp)
+    luôn None, dù N giờ nhỏ thế nào; hạn đã qua lúc phân công (tiết sắp tới gần hơn N giờ) cũng None: phân công có hiệu
+    lực ngay, không chờ trả lời."""
+    if day <= now.astimezone(VN_TZ).date():
+        return None
     if hours is None:
         from src.config import get_settings
 
