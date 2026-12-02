@@ -48,6 +48,25 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 | GET | `/campuses` | mọi người đăng nhập | `[{id, name}]` của trường mình, xếp theo tên |
 | GET | `/users` | principal, bgh, dept_head, admin (người duyệt, người điều phối, quản trị; đọc từ pack) | `[{id, name, role, roles, role_labels, department, campus_id, campus_name}]` (không có email). Lọc `role` (khớp cả vai trò phụ), `q` (tên, không phân biệt dấu và hoa thường), `campus_id`, `department`, `limit` (mặc định 50, tối đa 200). Vai trò khác: `403` |
 
+### Trường và thời khóa biểu (giao diện v2)
+Chỉ đọc, mọi người đăng nhập (kể cả `admin`), luôn trong trường của người gọi.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/school` | `{name, now, today, days[], periods[], classes[], leave_types[{code, name}], roles[{code, label}], assistant_enabled}`. `now` là giờ máy chủ `+07:00`; `days` là thứ có dạy (1 = thứ Hai), `classes` và số tiết lấy từ thời khóa biểu còn hiệu lực; `periods` theo giờ chuông mùa của hôm nay: `{period, session: morning \| afternoon, label: "Tiết 1" \| "Chiều · Tiết 1", short: "1" \| "C1", starts_at: "06:45", ends_at: "07:30"}`; `name` là tên trong pack |
+| GET | `/timetable?week_of=YYYY-MM-DD&class_id=6A` hoặc `&teacher_id=<users.id>` | Tuần chứa `week_of`: `{week_start, days[{date, holiday}], periods[], slots[], changes[]}`. Phải có đúng một trong `class_id` và `teacher_id`, không thì `400 validation_failed`; lớp hoặc người không thuộc trường: tuần trống. `periods` theo giờ chuông mùa của tuần đó |
+
+- `slots[]` = `{slot_id, date, period, class_id, subject, teacher_id, teacher_name}`: thời khóa biểu gốc có hiệu lực ở từng ngày. Ngày lễ (`days[].holiday` là tên ngày lễ) không có tiết. Một ô có hai giáo viên cho hai dòng.
+- `changes[]` = `{case_id, period_id, date, period, class_id, subject, kind, status, absent_teacher_id, absent_teacher_name, teacher_id, teacher_name, label}`. `kind`: `leave` (chưa có ai) \| `substitute` \| `self_study` (lớp tự học, cần dạy bù) \| `makeup` (ô dạy bù đã hẹn giờ, `teacher_id` là người nghỉ). `status`: `pending` (chờ duyệt hoặc chờ bố trí) \| `proposed` (phương án chưa có hiệu lực) \| `committed`. Tiết đã hẹn giờ dạy bù có hai dòng cùng `period_id`. `teacher_name` trống đúng khi `teacher_id` trống. Không có loại nghỉ và lý do.
+
+| Ai thấy `changes` nào | Đơn chờ duyệt | Đã duyệt, tiết chưa có người hoặc bị giữ lại | Tiết đã có người, tự học, dạy bù |
+|---|---|---|---|
+| Người xin nghỉ | tiết của mình `pending`, không biết ai được dự kiến | `pending` | thấy |
+| Người duyệt, tổ trưởng cùng tổ, `admin` (cùng luật `sees_plan` với `GET /cases/{id}`) | `proposed` kèm tên, hoặc `pending` | `proposed` kèm tên (tiết giữ lại có phương án), hoặc `pending` | thấy, kèm "đang xin miễn" |
+| Người khác trong trường, kể cả người được dự kiến | không | không | thấy ai dạy lớp đó |
+
+Đơn nháp, cần sửa, bị từ chối hoặc đã hủy không tạo thay đổi nào.
+
 ### Chat tạo đơn (giáo viên) — US-001
 | Method | Path | Mô tả |
 |---|---|---|
@@ -209,6 +228,7 @@ Tên cột là vai trò của pack Trường mẫu; route thật đọc vai trò
 | `GET /cases`, `GET /cases/{id}`, `/audit` | đơn của mình; ca được bố trí | như teacher, cộng đơn cùng tổ | cả trường | cả trường | cả trường |
 | `GET /audit` (nhật ký toàn trường) | không | không | cả trường | cả trường | cả trường |
 | `GET /users` | không | có | có | có | có |
+| `GET /school`, `GET /timetable` | có | có | có | có | có |
 | `/packs/current` (chưa làm) | không | không | không | không | có |
 | `GET /threads`, `GET /threads/{id}`, `GET /cases/{id}/cards` | có (ca của mình, ca được bố trí) | có (ca cùng tổ) | có (cả trường) | có (cả trường) | có (chỉ xem) |
 

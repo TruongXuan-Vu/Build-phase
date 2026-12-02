@@ -30,6 +30,28 @@ CI (GitHub Actions) chạy ruff + pytest trên Python 3.12 và lint/test/build f
 
 ## Quick start
 
+### Chạy cả hệ thống bằng một lệnh (giao diện v2)
+Cần Docker, Python 3.12 và Node 22 trở lên.
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env      # để trống OPENAI_API_KEY = Trợ lý tắt, phần còn lại vẫn chạy; KHÔNG commit .env
+make dev                  # hoặc scripts/dev.sh
+```
+Mở http://localhost:5273. Lệnh này bật Postgres trong Docker (nếu cổng 5432 chưa có), tạo database riêng `p069_v2`, chạy migration, seed trường mẫu, rồi chạy API ở `127.0.0.1:8000` và giao diện [prototype/ui-v2](prototype/ui-v2); Ctrl+C dừng API và giao diện. Cấu hình LLM lấy từ `.env`; `DATABASE_URL` trong `.env` không được dùng và không bị sửa.
+
+Trường mẫu (`scripts/seed_local_demo.py`) có 42 giáo viên, 16 lớp, tên đều bịa, và bốn đơn nghỉ ở bốn trạng thái. Mật khẩu chung `dev-only-password`:
+
+| Email | Vai trò |
+|---|---|
+| `teacher@demo.vn` | Giáo viên Ngữ văn; đã nghỉ một ngày gần đây, đang được bố trí dạy thay một tiết còn hạn trả lời |
+| `dept_head@demo.vn` | Tổ trưởng Ngữ văn (cùng tổ với `teacher@`); còn một tiết chưa có người |
+| `bgh@demo.vn`, `principal@demo.vn` | Phó hiệu trưởng, Hiệu trưởng; một đơn chờ duyệt đã có phương án |
+| `admin@demo.vn` | Điều phối viên: sửa dữ liệu, xem cả trường |
+| `gv01@demo.vn` … `gv42@demo.vn` | Các giáo viên còn lại (`gv18`, `gv21` là hai tài khoản đầu bảng); `gv07@` là tổ trưởng Toán |
+
+- Đổi cổng hoặc database: `API_PORT=8010 DB_NAME=p069_thu make dev` (còn có `UI_PORT`, `DB_PORT`, `PYTHON`). Cổng đang bận thì lệnh báo chương trình nào giữ cổng rồi dừng, không tắt gì. Chỉ chạy API: `scripts/dev.sh --api-only`.
+- Ngày của đơn mẫu tính từ hôm seed và không tự dời. Muốn làm lại từ đầu (mất mọi đơn trong `p069_v2`): dừng `make dev`, chạy `docker compose exec db dropdb -U p069 p069_v2`, rồi `make dev`.
+
 ### Backend
 ```bash
 python3.12 -m venv .venv
@@ -111,7 +133,7 @@ trong trình duyệt. Mọi biến `VITE_*` bị đóng gói vào mã gửi cho 
 
 ## Tài khoản demo
 
-Tạo bằng `python scripts/seed_dev_users.py`. Mật khẩu chung **`dev-only-password`**: đây là dữ liệu dev công khai trong
+Bộ nhỏ cho `frontend/`, khác bộ của `make dev` ở trên; hai bộ không dùng chung một database. Tạo bằng `python scripts/seed_dev_users.py`. Mật khẩu chung **`dev-only-password`**: đây là dữ liệu dev công khai trong
 repo, script từ chối chạy khi `APP_ENV=production`.
 
 | Email | Vai trò | Ghi chú |
