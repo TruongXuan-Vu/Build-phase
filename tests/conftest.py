@@ -20,6 +20,7 @@ from src.models.schemas import AgentDecision, FinalAnswer
 # (tests/test_services/test_policy_index.py). Đặt cứng, không setdefault, để biến môi trường trên máy dev không lọt vào.
 os.environ["POLICY_SEARCH"] = "keyword"
 os.environ["EMBEDDING_BACKEND"] = "hash"
+os.environ["OPENAI_API_KEY"] = ""
 
 
 class ScriptedReasoner:
