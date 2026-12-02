@@ -88,3 +88,39 @@ async def test_approval_frees_a_booked_makeup_slot(_before, flow, timetable, eng
     assert (period["status"], period["makeup_date"]) == ("makeup", None)
     with Session(engine) as s:
         assert cover.sweep(s, "t1", now=datetime(2026, 11, 30, 20, tzinfo=clock.VN_TZ))["done"] == 0
+
+
+async def test_while_the_leave_is_pending_the_cover_waits_for_the_decision(covered, flow, engine):
+    period_id = covered["periods"][0]["id"]
+    url = f"/api/v1/cover/periods/{period_id}"
+    assert "chờ bạn trả lời" in run(engine, "u-teacher2", "list_my_substitute_periods").text
+    leave = await flow.submit(await flow._create("u-teacher2", date_from=MON, date_to=MON), who="u-teacher2")
+
+    card = next(c for c in await cards_of(flow, covered, "u-teacher2") if c["type"] == "assigned_to_me")
+    notes = [i["text"] for b in card["blocks"] if b["type"] == "impact_notes" for i in b["items"]]
+    assert any("đơn đang chờ duyệt" in n for n in notes)
+    actions = {a["id"]: a for a in card["actions"]}
+    assert actions[f"cover_confirm_{period_id}"]["disabled_reason"]
+    decline = actions[f"cover_decline_{period_id}"]
+    assert decline["disabled_reason"] is None and decline["inputs"][0]["default"] == "Tôi đã xin nghỉ ngày 23/11"
+    assert (await flow.c.post(f"{url}/confirm", headers=flow.auth("u-teacher2"))).status_code == 409
+    todo = (await flow.c.get("/api/v1/cover/todo", headers=flow.auth("u-teacher2"))).json()
+    assert not any((t["assignment"] or {}).get("needs_reply") for t in todo)
+    assert "tự về tổ trưởng" in run(engine, "u-teacher2", "list_my_substitute_periods").text
+
+    await flow.decide(leave, "u-principal")
+    assert "dạy thay tiết 2 lớp 6B ngày 23/11/2026" in cards_text(await cards_of(flow, leave, "u-teacher2"))
+
+
+async def test_after_rejection_the_cover_can_be_confirmed(covered, flow):
+    leave = await flow.submit(await flow._create("u-teacher2", date_from=MON, date_to=MON), who="u-teacher2")
+    await flow.decide(leave, "u-principal", "reject", note="Không đủ điều kiện")
+    url = f"/api/v1/cover/periods/{covered['periods'][0]['id']}/confirm"
+    r = await flow.c.post(url, headers=flow.auth("u-teacher2"))
+    assert r.status_code == 200, r.text
+
+
+async def test_a_teacher_asking_for_suggestions_still_gets_their_own_covers(covered, engine):
+    r = run(engine, "u-teacher2", "suggest_substitutes")
+    assert "không sắp xếp người dạy thay" in r.text and "tiết 2 lớp 6B" in r.text
+    assert r.card_refs == [f"case:{covered['id']}"]

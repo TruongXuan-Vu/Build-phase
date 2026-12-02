@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
@@ -19,8 +19,8 @@ from src.core.labels import (
     period_status_label,
     weekday_label,
 )
-from src.db.models import CasePeriod, SubstituteProposal, User
-from src.services import calendar, leave_balance, periods, policy
+from src.db.models import Case, CasePeriod, SubstituteProposal, User
+from src.services import calendar, cover, leave_balance, periods, policy
 from src.services import cases as case_svc
 from src.services.calendar import leave_working_days as working_days
 from src.services.timetable_import import fold
@@ -166,6 +166,17 @@ def get_case_status(ctx: ToolContext, args: CaseArgs) -> ToolResult:
         return ToolResult(_case_line(case, _leave_names(ctx)) + tail, card_refs=[f"case:{case.id}"])
 
 
+def _reply_state(p: CasePeriod, prop: SubstituteProposal, now: datetime, leaves: list[Case]) -> str:
+    if p.status != "assigned":
+        return period_status_label(p.status)
+    if periods.on_pending_leave(p, leaves):
+        return "trùng đơn nghỉ đang chờ duyệt của bạn; đơn được duyệt thì tiết tự về tổ trưởng"
+    if cover.reply_open(prop, now):
+        by = prop.respond_by if prop.respond_by.tzinfo else prop.respond_by.replace(tzinfo=UTC)
+        return f"chờ bạn trả lời trước {by.astimezone(clock.VN_TZ):%H:%M %d/%m}, không trả lời thì coi như nhận"
+    return "bạn đã nhận"
+
+
 def list_my_substitute_periods(ctx: ToolContext, _: NoArgs) -> ToolResult:
     with ctx.read_only_session() as s:
         q = (
@@ -182,10 +193,12 @@ def list_my_substitute_periods(ctx: ToolContext, _: NoArgs) -> ToolResult:
         if not rows:
             return ToolResult("Hiện bạn không có tiết dạy thay nào đang chờ.")
         lines, refs = [], []
-        for p, _prop in rows[:20]:
+        now = clock.now()
+        leaves = periods.pending_leaves(s, ctx.user.tenant_id, ctx.user.id)
+        for p, prop in rows[:20]:
             where = f"tiết {p.period} lớp {p.class_id}" if p.period else "cả ca"
             lines.append(
-                f"{fmt_date(p.date)} {where}{' môn ' + p.subject if p.subject else ''}: {period_status_label(p.status)}"
+                f"{fmt_date(p.date)} {where}{' môn ' + p.subject if p.subject else ''}: {_reply_state(p, prop, now, leaves)}"
             )
             ref = f"case:{p.case_id}"
             if ref not in refs:
@@ -204,8 +217,10 @@ def suggest_substitutes(ctx: ToolContext, args: SuggestArgs) -> ToolResult:
     from src.services import suggestions
 
     if ctx.cfg.coordinator_scope(ctx.user.role) is None:
+        own = list_my_substitute_periods(ctx, NoArgs())
         return ToolResult(
-            f"{ctx.cfg.role_label(ctx.user.role)} không sắp xếp người dạy thay nên không có gợi ý để xem.", ok=False
+            f"{ctx.cfg.role_label(ctx.user.role)} không sắp xếp người dạy thay nên không có gợi ý để xem. {own.text}",
+            card_refs=own.card_refs,
         )
     with ctx.read_only_session() as s:
         if args.case_id:
@@ -512,7 +527,8 @@ TOOLS: dict[str, DomainTool] = {
         DomainTool("get_case_status", "Trạng thái một đơn nghỉ theo mã (case_id)", CaseArgs, get_case_status),
         DomainTool(
             "list_my_substitute_periods",
-            "Các tiết người hỏi đang được bố trí dạy thay",
+            "Các tiết người hỏi đang được bố trí dạy thay và còn phải trả lời hay không (giáo viên hỏi \"có tiết nào cần "
+            "dạy thay\", \"tôi phải dạy thay tiết nào\")",
             NoArgs,
             list_my_substitute_periods,
         ),

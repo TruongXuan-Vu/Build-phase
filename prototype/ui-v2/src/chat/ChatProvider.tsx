@@ -4,8 +4,9 @@ import { apiQuery, queryClient, refetchAll, useApi } from '../api/queries.ts'
 import type { Card, Message } from '../api/types.ts'
 import { messageOf, useWrite } from '../cards/useWrite'
 import { useMe } from '../state/session'
-import { go } from '../state/nav'
+import { go, navFor } from '../state/nav'
 import { useViewing } from '../state/viewing'
+import { landing, placesOf } from './places.ts'
 import { applyEvent, newTurn, type Extras, type Turn } from './turn'
 
 const conversation = apiQuery('/api/v1/assistant/conversation')
@@ -31,6 +32,7 @@ function useChatState() {
   const send = async (text: string) => {
     const ctl = new AbortController()
     abort.current = ctl
+    const from = location.hash
     setBefore(q.data?.messages ?? [])
     let t = newTurn(text, Date.now())
     setTurn(t)
@@ -45,6 +47,8 @@ function useChatState() {
         }
       }
       if (!t.end) t = { ...t, end: 'error', note: DROPPED }
+      const to = t.end === 'done' && location.hash === from ? landing(placesOf(t.cards, navFor(me.role).map((x) => x.v))) : null
+      if (to) go(to.view, to.id)
     } catch (e) {
       t = { ...t, end: 'error', note: ctl.signal.aborted ? 'Bạn đã dừng câu trả lời này.' : messageOf(e) }
     }

@@ -3,14 +3,16 @@ import { useApi } from '../api/queries.ts'
 import type { Card } from '../api/types.ts'
 import { CardView, Citation } from '../cards/CardView'
 import { messageOf } from '../cards/useWrite'
-import { go, navFor } from '../state/nav'
-import { useSchool } from '../state/school'
+import { fmtDay } from '../data/dates'
+import { go, navFor, type View } from '../state/nav'
+import { usePeriodLabel, useSchool } from '../state/school'
 import { useMe } from '../state/session'
 import { useViewing } from '../state/viewing'
 import { Icon } from '../ui/Icon'
 import { Banner, Button } from '../ui/kit'
 import { useChat } from './ChatProvider'
 import { MemoryDialog } from './Memory'
+import { placesOf, type Place } from './places.ts'
 import type { Extras, Turn } from './turn'
 
 const CHIPS: Record<string, string[]> = {
@@ -38,9 +40,9 @@ function Bubble({ mine, children }: { mine?: boolean; children: ReactNode }) {
   return <div className={`rise flex ${mine ? 'justify-end' : 'justify-start'}`}><div data-from={mine ? 'user' : 'assistant'} className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[14px] leading-relaxed ${mine ? 'bg-btn-primary text-white' : 'bg-white text-ink'}`}>{children}</div></div>
 }
 
-function Link({ icon, title, text, to }: { icon: string; title: string; text: string; to: string }) {
+function Link({ icon, title, text, view = 'mine', to }: { icon: string; title: string; text: string; view?: View; to?: string }) {
   return (
-    <button type="button" data-chat-link={to} onClick={() => go('mine', to)} className="rise flex min-h-14 w-full max-w-[92%] items-center gap-3 rounded-2xl border border-line bg-white px-3.5 py-2 text-left hover:bg-neutral-bg">
+    <button type="button" data-chat-link={to ?? view} onClick={() => go(view, to)} className="rise flex min-h-14 w-full max-w-[92%] items-center gap-3 rounded-2xl border border-line bg-white px-3.5 py-2 text-left hover:bg-neutral-bg">
       <Icon n={icon} /><span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-semibold text-ink">{title}</span><span className="block truncate text-[13px] text-ink-2">{text}</span></span><Icon n="right" size={16} />
     </button>
   )
@@ -54,17 +56,37 @@ function DraftLink({ card }: { card: Card }) {
   return <Link icon="edit" title="Bản nháp đơn xin nghỉ" text="Chưa lưu, bấm để mở" to="draft" />
 }
 
-function LiveCard({ card }: { card: Card }) {
+const SHOWN = 3
+
+function Cards({ cards }: { cards: Card[] }) {
   const me = useMe()
-  const q = useApi('/api/v1/threads')
-  const thread = q.data?.find((t) => t.id === card.thread_id)
-  if (card.type === 'leave_draft') return <DraftLink card={card} />
-  if (card.type === 'own_request' && card.case_id && navFor(me.role).some((x) => x.v === 'mine')) return <Link icon="file" title={thread?.title ?? card.title} text={thread?.subtitle ?? card.subtitle ?? ''} to={card.case_id} />
-  return thread ? <ThreadCard card={card} /> : <CardView card={card} />
-}
-function ThreadCard({ card }: { card: Card }) {
-  const q = useApi('/api/v1/threads/{thread_id}', { path: { thread_id: card.thread_id } })
-  return <CardView card={q.data?.cards.find((c) => c.id === card.id) ?? card} skip={['timeline']} />
+  const period = usePeriodLabel()
+  const threads = useApi('/api/v1/threads').data
+  const nav = navFor(me.role)
+  const places = placesOf(cards, nav.map((x) => x.v))
+  const placed = new Set(places.map((p) => p.card.thread_id))
+  const labelOf = ({ view, card }: Place): [string, string] => {
+    const t = threads?.find((x) => x.id === card.thread_id)
+    const rows = view === 'todo' ? card.blocks.flatMap((b) => (b.type === 'period_rows' ? b.rows : [])) : []
+    if (!rows.length) return [t?.title ?? card.title, t?.subtitle ?? card.subtitle ?? '']
+    const [r] = rows
+    return [`${fmtDay(r.date)}${r.period ? `, ${period(r.period).toLowerCase()}` : ''}, lớp ${r.class_name ?? ''}${rows.length > 1 ? ` và ${rows.length - 1} tiết nữa` : ''}`, card.title.replace('Bạn được bố trí dạy', 'Dạy')]
+  }
+  return (
+    <>
+      {cards.filter((c) => c.type === 'leave_draft').map((c) => <DraftLink key={c.id} card={c} />)}
+      {nav.map(({ v, l, i }) => {
+        const here = places.filter((p) => p.view === v)
+        return here.length > 0 && (
+          <section key={v} aria-label={l} data-chat-places={v} className="space-y-1.5">
+            {here.slice(0, SHOWN).map((p) => { const [title, text] = labelOf(p); return <Link key={p.id} icon={i} title={title} text={text} view={v} to={p.id} /> })}
+            {here.length > SHOWN && <Link icon={i} title={`Xem cả ${here.length} mục`} text={l} view={v} />}
+          </section>
+        )
+      })}
+      {cards.filter((c) => c.type !== 'leave_draft' && !placed.has(c.thread_id)).map((c) => <CardView key={c.id} card={c} />)}
+    </>
+  )
 }
 
 function Attachments({ x }: { x: Extras }) {
@@ -76,7 +98,7 @@ function Attachments({ x }: { x: Extras }) {
           <div className="space-y-2 pb-2">{x.citations.map((c) => <Citation key={c.id} source={[c.title, c.source].filter(Boolean).join(', ')} quote={c.text} verified={c.verified} />)}</div>
         </details>
       )}
-      {x.cards.map((c) => <LiveCard key={c.id} card={c} />)}
+      <Cards cards={x.cards} />
       {x.note && <p className="px-1 text-[13px] font-medium text-ink-2">{x.note}</p>}
     </>
   )
@@ -145,7 +167,7 @@ export function ChatPanel({ className = '', onClose }: { className?: string; onC
           </Fragment>
         ))}
         {orphan && <Attachments x={orphan} />}
-        {turn && <><Bubble mine><Text text={turn.user} /></Bubble><Working turn={turn} />{turn.cards.map((c) => <LiveCard key={c.id} card={c} />)}</>}
+        {turn && <><Bubble mine><Text text={turn.user} /></Bubble><Working turn={turn} /><Cards cards={turn.cards} /></>}
         <div ref={endRef} />
       </div>
       {viewing && enabled && <p className="mx-3 mb-1 flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-2"><Icon n="eye" size={14} /><span className="truncate">Đang xem: {viewing.title}</span></p>}

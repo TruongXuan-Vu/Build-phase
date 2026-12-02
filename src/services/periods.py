@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from src.core import period_fsm as pf
 from src.core.errors import VersionConflict
+from src.core.fsm import AWAITING_APPROVAL, RETURNED
 from src.db.models import Case, CasePeriod, SubstituteProposal, TimetableSlot
 from src.services import substitutes
 from src.services.calendar import teaching_days
@@ -210,6 +211,24 @@ def _duty_time(p: CasePeriod) -> tuple[date, int]:
     return (p.makeup_date, p.makeup_period or 0) if p.status == pf.MAKEUP else (p.date, p.period or 0)
 
 
+LEAVE_PENDING_DENIED = "Bạn đã xin nghỉ ngày này, đơn đang chờ duyệt"
+
+
+def pending_leaves(session: Session, tenant_id: str, teacher_id: str) -> list[Case]:
+    """Đơn nghỉ người này đã gửi mà chưa có quyết định."""
+    return list(
+        session.scalars(
+            select(Case).where(
+                Case.tenant_id == tenant_id, Case.requester_id == teacher_id, Case.state.in_((AWAITING_APPROVAL, RETURNED))
+            )
+        )
+    )
+
+
+def on_pending_leave(period: CasePeriod, leaves: list[Case]) -> bool:
+    return any(c.date_from <= period.date <= c.date_to for c in leaves)
+
+
 def duties_warning(duties: list[CasePeriod]) -> str | None:
     if not duties:
         return None
@@ -218,10 +237,10 @@ def duties_warning(duties: list[CasePeriod]) -> str | None:
         then.append("tiết dạy thay về lại tổ trưởng để tìm người khác")
     if any(p.status == pf.MAKEUP for p in duties):
         then.append("giờ dạy bù phải hẹn lại")
-    return f"Đang nhận {'; '.join(_duty_text(p) for p in duties)}. Đơn được duyệt thì {', '.join(then)}"
+    return f"Đang nhận {'; '.join(duty_text(p) for p in duties)}. Đơn được duyệt thì {', '.join(then)}"
 
 
-def _duty_text(p: CasePeriod) -> str:
+def duty_text(p: CasePeriod) -> str:
     day, number = _duty_time(p)
     parts = ["dạy bù" if p.status == pf.MAKEUP else "dạy thay", f"tiết {number}" if number else ""]
     parts += [f"lớp {p.class_id}" if p.class_id else "", f"ngày {day:%d/%m/%Y}"]
