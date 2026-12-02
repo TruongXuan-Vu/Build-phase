@@ -89,5 +89,4 @@ tránh lặp.
 
 ## Tham khảo template
 
-Xem `prompts/system_prompt.md`, `safeguards.md`, `citation_rules.md` trong
-`ai20k-agent-template`.
+Xem `prompts/handover_extract.md` và `prompts/memory_summary.md`.

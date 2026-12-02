@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from src.agents.guardrails import GuardrailViolation, guardrails
+from src.agents.guards import crisis_reply
 from src.config import get_settings
 from src.core import clock
 from src.core.auth import CurrentUser
@@ -123,7 +124,7 @@ def _safe_item(text: str) -> str | None:
     text = " ".join((text or "").split()).strip(" -•*")
     if len(text) < 4:
         return None
-    if any(_private(s) or _about_other_person(s) for s in map(str.strip, _SENTENCES.split(text))):
+    if crisis_reply(text) or any(_private(s) or _about_other_person(s) for s in map(str.strip, _SENTENCES.split(text))):
         return None
     text = text[:MAX_ITEM_TEXT].rstrip()
     try:

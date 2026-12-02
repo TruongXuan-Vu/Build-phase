@@ -1,6 +1,4 @@
-import asyncio
 import logging
-import weakref
 from collections.abc import AsyncIterator
 from typing import Literal
 
@@ -22,8 +20,7 @@ from src.models.schemas import ChatRequest, ChatResponse, PendingConfirmation
 from src.packs import get_pack
 from src.services import assistant_memory as memo
 from src.services import cards as card_svc
-from src.services import chat_stream
-from src.services.chat_threads import chat_threads
+from src.services import chat_stream, chat_threads
 
 logger = logging.getLogger("ai20k.api")
 
@@ -58,13 +55,13 @@ def _payload(message: str, ctx: ToolContext, viewing: dict | None = None, memory
 
 
 def _require_own_thread(session_id: str, user: CurrentUser) -> None:
-    if not chat_threads.owns(session_id, user.tenant_id, user.id):
+    if session_id != chat_threads.session_id_for(user.tenant_id, user.id):
         raise NotFound("Không tìm thấy phiên chat")
 
 
 def _session_for(request: ChatRequest, user: CurrentUser) -> str:
     if request.session_id is None:
-        return chat_threads.for_user(user.tenant_id, user.id)
+        return chat_threads.session_id_for(user.tenant_id, user.id)
     _require_own_thread(request.session_id, user)
     return request.session_id
 
@@ -72,13 +69,6 @@ def _session_for(request: ChatRequest, user: CurrentUser) -> str:
 class NothingPendingError(ApiError):
     status_code = 409
     code = "nothing_pending"
-
-
-_thread_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
-
-
-def _thread_lock(session_id: str) -> asyncio.Lock:
-    return _thread_locks.setdefault(session_id, asyncio.Lock())
 
 
 async def pending_confirmation(session_id: str) -> PendingConfirmation | None:
@@ -110,7 +100,7 @@ async def chat(
     bind = session.get_bind()
     try:
         viewing = _viewing(request.viewing_thread_id, session, user, config)
-        async with _thread_lock(session_id):
+        async with chat_threads.turn(agent, session_id):
             memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
             result = await agent.ainvoke(
                 _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
@@ -153,23 +143,22 @@ async def chat_stream_endpoint(
         return cards
 
     async def turn() -> AsyncIterator:
-        async with _thread_lock(session_id):
-            try:
+        try:
+            async with chat_threads.turn(agent, session_id):
                 memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
-            except Exception:
-                logger.exception("FAILED /chat/stream start_turn session=%s", session_id)
-                yield "error", {"code": "llm_unavailable", "message": chat_stream.ERROR_MESSAGE}
-                return
-            events = chat_stream.stream_events(
-                agent,
-                _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
-                _config(session_id, ctx),
-                session_id,
-                build_cards,
-            )
-            save = lambda text: run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, text)  # noqa: E731
-            async for event in chat_stream.recorded(events, save):
-                yield event
+                events = chat_stream.stream_events(
+                    agent,
+                    _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
+                    _config(session_id, ctx),
+                    session_id,
+                    build_cards,
+                )
+                save = lambda text: run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, text)  # noqa: E731
+                async for event in chat_stream.recorded(events, save):
+                    yield event
+        except Exception:
+            logger.exception("FAILED /chat/stream session=%s", session_id)
+            yield "error", {"code": "llm_unavailable", "message": chat_stream.ERROR_MESSAGE}
 
     events = turn()
     return StreamingResponse(
@@ -197,7 +186,7 @@ async def chat_resume(
     không chạy gì và không ghi gì vào cuộc trò chuyện: người dùng không bị báo nhầm là đã gửi."""
     _require_own_thread(request.session_id, user)
     bind = session.get_bind()
-    async with _thread_lock(request.session_id):
+    async with chat_threads.turn(agent, request.session_id):
         if await chat_stream.pending_confirmation(agent, request.session_id) is None:
             raise NothingPendingError("Không còn việc nào chờ xác nhận")
         try:

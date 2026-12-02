@@ -1,7 +1,7 @@
 """Pattern chuẩn langgraph 1.x: node gọi `interrupt(payload)` → graph DỪNG, trả
 `__interrupt__` cho client; client resume bằng `Command(resume=...)` —
 node chạy lại từ đầu và `interrupt()` trả về giá trị resume. Yêu cầu
-graph phải compile với checkpointer (đã có MemorySaver).
+graph phải có checkpointer (Postgres ở server, MemorySaver khi không có Postgres).
 """
 
 import asyncio

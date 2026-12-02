@@ -20,9 +20,8 @@ from src.models.cards import Card
 from src.models.schemas import PendingConfirmation
 from src.services import assistant_memory as memo
 from src.services import cards as card_svc
-from src.services import document_text
+from src.services import chat_threads, document_text
 from src.services import handover as handover_svc
-from src.services.chat_threads import chat_threads
 
 logger = logging.getLogger("ai20k.assistant")
 router = APIRouter(tags=["assistant"])
@@ -63,7 +62,7 @@ async def conversation(
     session: Session = Depends(get_session),
 ) -> ConversationOut:
     """Mở lại khung trợ lý: cùng một cuộc trò chuyện, không có "phiên mới"."""
-    session_id = chat_threads.for_user(user.tenant_id, user.id)
+    session_id = chat_threads.session_id_for(user.tenant_id, user.id)
 
     def load() -> tuple[list[MessageOut], int]:
         rows = memo.history(session, user, limit)

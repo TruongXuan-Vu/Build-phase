@@ -389,6 +389,8 @@ def test_llm_summary_cannot_store_private_or_other_peoples_matters(engine, monke
     items = [
         "Bạn hay nghỉ vì vợ sinh",
         "Bạn hay bị cảm khi trời lạnh",
+        "Bạn muốn chết",
+        "Bạn từng nghĩ tới chuyện tự tử",
         "Cô Lan thường xin nghỉ thứ Sáu",
         "Bạn thường dạy bù. Con trai bạn học lớp 3",
         "Bạn dạy môn Toán. Thường dạy bù vào buổi chiều",
