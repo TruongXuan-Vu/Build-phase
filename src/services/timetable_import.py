@@ -133,8 +133,8 @@ def periods_outside_bell(periods: Iterable[int]) -> list[int]:
 
 
 def bell_warnings(periods: Iterable[int], sheets: Iterable[SheetResult] = ()) -> list[str]:
-    """Cảnh báo thời khóa biểu lệch giờ chuông, theo cấu hình BELL_* của máy đang chạy. Mọi đường nạp (xuất JSON lẫn
-    nạp vào DB) dùng chung hàm này. `sheets` chỉ có khi đọc file .xls (biết khối sáng dùng bao nhiêu tiết)."""
+    """Cảnh báo thời khóa biểu lệch giờ chuông, theo cấu hình BELL_* của máy đang chạy.
+    `sheets` chỉ có khi đọc file .xls (biết khối sáng dùng bao nhiêu tiết)."""
     out = [
         f"sheet #{i} buổi sáng có {r.morning_periods_over_bell} tiết, nhiều hơn BELL_MORNING_PERIODS: tiết buổi chiều "
         "sẽ lệch giờ chuông; sửa BELL_MORNING_PERIODS rồi nạp lại."

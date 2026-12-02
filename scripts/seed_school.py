@@ -96,7 +96,7 @@ def seed_school(
             counts["users_updated"] += 1
     session.flush()
 
-    lock_timetable(session, tenant_id)  # cùng khóa với thay đổi dữ liệu và sinh tiết của đơn
+    lock_timetable(session, tenant_id)
     ids = {
         slot_id(valid_from, user_id[s["staff"]], s["class_id"], s["weekday"], s["period"]): s for s in data["slots"]
     }
@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     data = json.loads(args.json.read_text(encoding="utf-8"))
     if unresolved := data.get("report", {}).get("unresolved"):
         print(f"LƯU Ý: {len(unresolved)} ô thời khóa biểu chưa gắn được người nên không có trong lần nạp này.", file=sys.stderr)
-    for warning in bell_warnings(s["period"] for s in data["slots"]):  # theo BELL_* của máy nạp, có thể khác máy tạo JSON
+    for warning in bell_warnings(s["period"] for s in data["slots"]):
         print(f"CẢNH BÁO: {warning}", file=sys.stderr)
     with Session(get_engine()) as session:
         counts, credentials = seed_school(session, data, tenant_id=args.tenant, campus=(args.campus_id, args.campus_name))

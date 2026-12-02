@@ -109,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Từ chối chạy: APP_ENV=production (tài khoản mẫu có mật khẩu dev công khai).", file=sys.stderr)
         return 1
     data = json.loads(args.json.read_text(encoding="utf-8"))
-    for warning in bell_warnings(s["period"] for s in data["slots"]):  # theo BELL_* của máy nạp, có thể khác máy tạo JSON
+    for warning in bell_warnings(s["period"] for s in data["slots"]):
         print(f"CẢNH BÁO: {warning}", file=sys.stderr)
     with Session(get_engine()) as session:
         added = seed_timetable(session, data, tenant_id=args.tenant, campus=(args.campus_id, DEFAULT_CAMPUS[1]))

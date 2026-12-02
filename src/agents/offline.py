@@ -227,9 +227,10 @@ _NEGATIONS_FOLDED = frozenset({"khong", "chua", "khoi", "thoi", "ko", "huy"})
 _NEGATIONS_ASCII_ONLY = frozenset({"dung"})
 _CLAUSE_SPLIT = re.compile(r"[,;.!\n]+|\bnhưng\b")
 _NOT_NEGATION = re.compile(r"\bkhông (?:sao|có gì)\b")  # "Không sao, gửi đơn giúp tôi"
-# Phủ định đứng SAU động từ: "gửi đơn làm gì", "gửi đơn nữa làm gì", "..., không cần nữa". Phải chiếm TRỌN phần đuôi
-# (chỉ thêm tân ngữ phía trước, "nữa/đâu" phía sau): "gửi đơn đi, khỏi cần hỏi lại" là phủ định việc hỏi lại, không phải gửi
-_AFTER_NEGATION = re.compile(r"^(?:(?:cai|lai|don|nua) )*(?:lam gi|(?:khoi|khong) can(?: phai)?)(?: nua| dau)*$")
+_TAIL_OBJECT_WORDS = r"(?:(?:cai|lai|don|nua) )*"
+_TAIL_NEGATION_CORE = r"(?:lam gi|(?:khoi|khong) can(?: phai)?)"
+_TAIL_PARTICLES = r"(?: nua| dau)*"
+_AFTER_NEGATION = re.compile(rf"^{_TAIL_OBJECT_WORDS}{_TAIL_NEGATION_CORE}{_TAIL_PARTICLES}$")
 
 
 def _negated_submit(query: str) -> bool:

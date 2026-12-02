@@ -220,7 +220,7 @@ def test_negation_after_the_verb_or_without_accents_does_not_submit(query):
         "Không sao, gửi đơn giúp tôi",
         "Tôi chưa gửi đơn, gửi giúp tôi",  # mệnh đề cuối là yêu cầu gửi
         "Gửi đơn đi thôi",
-        "Gửi đơn đi, khỏi cần hỏi lại",  # "khỏi cần" phủ định việc hỏi lại, không phủ định việc gửi
+        "Gửi đơn đi, khỏi cần hỏi lại",
         "Gửi đơn đi, không cần xác nhận lại đâu",
         "Gửi đơn đi, hỏi lại làm gì",
     ],
@@ -294,7 +294,6 @@ async def test_a_new_message_during_a_running_approve_is_saved_after_its_answer(
 
 
 async def test_thread_locks_do_not_pile_up_after_many_threads():
-    """Khóa mỗi thread được bỏ khi không ai giữ hay chờ, nên bản đồ khóa không lớn dần theo số thread đã chat."""
     before = len(routes._thread_locks)
     for i in range(1000):
         async with routes._thread_lock(f"thread-{i}"):
@@ -302,7 +301,7 @@ async def test_thread_locks_do_not_pile_up_after_many_threads():
     assert len(routes._thread_locks) == before
     async with routes._thread_lock("held"):
         held = routes._thread_locks.get("held")
-        assert held is not None and held.locked() and routes._thread_lock("held") is held  # đang giữ: vẫn một khóa
+        assert held is not None and held.locked() and routes._thread_lock("held") is held
 
 
 async def test_double_resume_is_refused_and_not_recorded_twice(client, auth, new_case, offline_agent):
@@ -400,8 +399,8 @@ async def test_confirmation_names_who_really_approves_and_coordinates(
 @pytest.mark.parametrize(
     "text",
     [
-        "Mình đã gửi đơn, đồng thời bố trí người dạy thay.",  # việc khác trong CÙNG câu với lời nhận hợp lệ
-        "Tôi đã gửi đơn và đã báo cô Lan.",  # báo người không nhận đơn
+        "Mình đã gửi đơn, đồng thời bố trí người dạy thay.",
+        "Tôi đã gửi đơn và đã báo cô Lan.",
         "Tôi đã gửi đơn và thông báo cho phụ huynh.",
         "Tôi đã gửi đơn; học sinh đã được thông báo.",
         "Tôi đã gửi đơn và đã duyệt đơn.",
@@ -419,7 +418,6 @@ def test_other_writes_in_the_same_sentence_as_the_submit_claim_are_dropped(text)
         "Tôi đã gửi đơn của bạn.",
         "Tôi đã gửi giúp bạn đơn nghỉ phép năm, đơn đang chờ được duyệt.",
         "Tôi đã gửi đơn tới Hiệu trưởng, bạn vẫn rút được khi chưa duyệt.",
-        # gửi đơn là đưa đơn tới người duyệt và người điều phối: nói "đã báo" họ là tả đúng việc gửi
         "Tôi đã gửi đơn và báo tổ trưởng.",
         "Tôi đã gửi đơn và đã báo tổ trưởng.",
         "Mình đã gửi đơn, đồng thời thông báo cho Ban Giám hiệu.",

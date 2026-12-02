@@ -981,7 +981,7 @@ def _period_action(
             if active is not None:
                 active.status = substitutes.ASSIGNED
                 active.exemption_reason = None  # lý do cũ còn trong audit
-                active.respond_by = None  # tổ trưởng đã quyết định giữ: hết hạn từ chối (người thay không tự xác nhận)
+                active.respond_by = None
             periods.set_status(session, p, t.from_status, t.to_status)
         else:  # REPORT_DONE: người thay báo xong (bản ghi thành done) hoặc người điều phối xác nhận đã dạy bù
             active = substitutes.active_proposal(session, p) if t.from_status == pf.ASSIGNED else None

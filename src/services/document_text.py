@@ -133,18 +133,22 @@ def _inflate(data: bytes, budget: int | None = None) -> tuple[bytes | None, int]
     return bytes(out), len(out)
 
 
+def _stream_dict(data: bytes, m: re.Match[bytes]) -> bytes:
+    lo = max(m.start() - _DICT_LOOKBACK, 0)
+    return data[max(data.rfind(b"obj", lo, m.start()), lo) : m.start()]
+
+
 def _pdf_simple(data: bytes) -> str:
     """Bộ đọc tối giản: chữ trong (…) của Tj/TJ ở các khối BT…ET, luồng nén Flate hoặc không nén.
 
-    Giới hạn tính trên CẢ file: tổng byte giải nén của mọi luồng (trừ ảnh: bỏ qua, không giải nén) không quá MAX_UNPACKED_BYTES, tổng chữ lấy ra không quá
+    Giới hạn tính trên CẢ file: tổng byte giải nén của mọi luồng không quá MAX_UNPACKED_BYTES, tổng chữ lấy ra không quá
     MAX_EXTRACTED_CHARS. Hết hạn mức thì dừng, trả phần đã đọc (nhiều luồng nhỏ nén cao không làm phình RAM/CPU)."""
     lines: list[str] = []
     budget, chars = MAX_UNPACKED_BYTES, 0
     for m in _STREAM.finditer(data):
         if budget <= 0 or chars > MAX_EXTRACTED_CHARS:
             break
-        lo = max(m.start() - _DICT_LOOKBACK, 0)  # từ điển của luồng: từ "obj" gần nhất tới "stream", có trần
-        if _IMAGE_STREAM.search(data, max(data.rfind(b"obj", lo, m.start()), lo), m.start()):
+        if _IMAGE_STREAM.search(_stream_dict(data, m)):
             continue
         inflated, used = _inflate(m.group(1), budget)
         budget -= used  # kể cả luồng bị bỏ vì vượt hạn mức: công giải nén đã tiêu

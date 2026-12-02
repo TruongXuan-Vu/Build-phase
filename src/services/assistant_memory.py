@@ -213,12 +213,10 @@ _PRIVATE = re.compile(
 )
 # Từ mà bỏ dấu thì lẫn với từ thường ("đau" ~ "đầu" trong "tiết đầu", "mệt" ~ "mét", "cháu" ~ "Châu"): so trên chữ CÓ
 # dấu; câu viết không dấu hẳn thì so chữ không dấu (thà bỏ sót điều nên nhớ còn hơn nhớ nhầm điều riêng tư)
-# Người nhà ("vợ sinh", "mẹ già yếu", "ông tôi mới mất") cũng so chữ có dấu: "vo" ~ "vở", "bo" ~ "bộ", "ba" ~ "ba".
-_PRIVATE_ACCENTED = re.compile(
-    r"\b(?:đau|sốt|mệt|viện|cháu|bé|thuốc|cúm|bị cảm|vợ|chồng(?! chéo)|(?<!công )bố(?! trí| cục)|mẹ(?! học sinh)"
-    r"|(?:ông|bà)(?:\s+\w+){0,2}?\s+(?:mất|ốm|yếu|nội|ngoại))\b",
-    re.IGNORECASE,
+_FAMILY_WORDS = (
+    r"vợ|chồng(?! chéo)|(?<!công )bố(?! trí| cục)|mẹ(?! học sinh)|(?:ông|bà)(?:\s+\w+){0,2}?\s+(?:mất|ốm|yếu|nội|ngoại)"
 )
+_PRIVATE_ACCENTED = re.compile(rf"\b(?:đau|sốt|mệt|viện|cháu|bé|thuốc|cúm|bị cảm|{_FAMILY_WORDS})\b", re.IGNORECASE)
 _PRIVATE_ASCII = re.compile(r"\b(?:dau|sot|met|vien|chau|be|thuoc|cum|bi cam|vo sinh|chong(?! cheo)|me(?! hoc sinh))\b")
 # Câu có danh xưng người khác ("cô lan", "thầy Bình", "đ/c ...") là nói về người khác. So trên chữ có dấu: "co" ~ "có"
 _OTHER_TITLE = re.compile(r"(?<!\w)(?:cô|thầy|đồng chí|đ/c)\s+\w", re.IGNORECASE)

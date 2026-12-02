@@ -212,8 +212,6 @@ def test_the_afternoon_block_gets_periods_after_the_morning_ones(school):
 
 
 def test_periods_that_do_not_fit_the_bell_are_warned(files, tmp_path, capsys, monkeypatch):
-    """Cùng cảnh báo giờ chuông như đường demo (timetable_import.bell_warnings): sáng 5 tiết > BELL_MORNING_PERIODS=4,
-    tiết 7 vượt giờ chuông 6 tiết."""
     monkeypatch.setattr(ti, "_morning_periods", lambda: 4)
     monkeypatch.setattr(ti, "_bell_max_period", lambda: 6)
     assignment, timetable, _ = files
@@ -347,7 +345,6 @@ def test_a_login_that_already_belongs_to_another_account_is_refused(session, sch
 
 
 def test_seeding_takes_the_timetable_lock_before_writing_rows(session, school, monkeypatch):
-    """Cùng khóa với áp dụng, hoàn tác thay đổi dữ liệu (src/services/timetable_lock.py): nạp không chen giữa hai luồng đó."""
     seen = []
     monkeypatch.setattr(
         seed_school, "lock_timetable", lambda s, t: seen.append((t, any(isinstance(o, TimetableSlot) for o in s.new)))
@@ -357,7 +354,6 @@ def test_seeding_takes_the_timetable_lock_before_writing_rows(session, school, m
 
 
 def test_seeding_warns_on_periods_outside_this_servers_bell(engine, school, tmp_path, monkeypatch, capsys):  # noqa: F811
-    """Giờ chuông của máy nạp (production) có thể khác máy tạo JSON: kiểm lại lúc nạp."""
     monkeypatch.setattr(seed_school, "get_engine", lambda: engine)
     monkeypatch.setattr(ti, "_bell_max_period", lambda: 6)
     path = tmp_path / "school.json"

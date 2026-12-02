@@ -259,7 +259,6 @@ def test_cli_prints_only_counts_and_writes_files(tmp_path, aliases, capsys):
 
 
 def test_cli_warns_when_periods_do_not_fit_the_bell(tmp_path, monkeypatch, capsys):
-    """Sáng 4 tiết > BELL_MORNING_PERIODS=3, chiều nối sau tiết 4 nên tiết 2 chiều thành tiết 6, vượt giờ chuông 5 tiết: in cả hai cảnh báo."""
     monkeypatch.setattr(ti, "_morning_periods", lambda: 3)
     monkeypatch.setattr(ti, "_bell_max_period", lambda: 5)
     xls = build(tmp_path / "tkb.xls", afternoon=True)

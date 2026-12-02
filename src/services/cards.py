@@ -152,8 +152,7 @@ class CaseCardInput:
     department_head_available: bool = False
     # {period_id: phương án dự kiến (`planned`)} tổ trưởng chuẩn bị trước duyệt; chỉ thẻ của BGH/tổ trưởng dùng
     planned: Mapping[str, SubstituteProposal] = field(default_factory=dict)
-    # Tiết người xem còn hạn xác nhận / từ chối phân công (cover.reply_open lúc dựng thẻ); xin miễn bị chặn ở các tiết này
-    reply_open: frozenset[str] = frozenset()
+    reply_open_period_ids: frozenset[str] = frozenset()
 
 
 def _picker_campus(inp: CaseCardInput) -> str | None:
@@ -1346,11 +1345,15 @@ def _replan(inp: CaseCardInput) -> Card:
 # ---------- thẻ 5: assigned_to_me ----------
 
 
-COVER_CONFIRM, COVER_DECLINE = "cover_confirm_", "cover_decline_"  # + period_id: mỗi tiết còn hạn trả lời một cặp nút
+def cover_confirm_id(period_id: str) -> str:
+    return f"cover_confirm_{period_id}"
+
+
+def cover_decline_id(period_id: str) -> str:
+    return f"cover_decline_{period_id}"
 
 
 def _reply_actions(inp: CaseCardInput, rows: list[tuple[CasePeriod, SubstituteProposal]]) -> list[CardAction]:
-    """Tiết còn hạn trả lời phân công: xác nhận, hoặc từ chối kèm lý do (bắt buộc). Endpoint theo tiết (src/api/cover.py)."""
     actions: list[CardAction] = []
     for p, prop in rows:
         text = _lc(_period_text(p))
@@ -1359,7 +1362,7 @@ def _reply_actions(inp: CaseCardInput, rows: list[tuple[CasePeriod, SubstitutePr
         actions += [
             _action(
                 inp,
-                f"{COVER_CONFIRM}{p.id}",
+                cover_confirm_id(p.id),
                 f"Xác nhận dạy {text}",
                 "primary",
                 path=f"{path}/confirm",
@@ -1371,7 +1374,7 @@ def _reply_actions(inp: CaseCardInput, rows: list[tuple[CasePeriod, SubstitutePr
             ),
             _action(
                 inp,
-                f"{COVER_DECLINE}{p.id}",
+                cover_decline_id(p.id),
                 f"Từ chối {text} kèm lý do",
                 "secondary",
                 path=f"{path}/decline",
@@ -1391,8 +1394,8 @@ def _reply_actions(inp: CaseCardInput, rows: list[tuple[CasePeriod, SubstitutePr
 def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteProposal | None]]) -> Card:
     c = inp.case
     assigned = [(p, prop) for p, prop in mine if p.status == pf.ASSIGNED]
-    replying = [(p, prop) for p, prop in assigned if p.id in inp.reply_open and prop is not None]
-    exemptable = [(p, prop) for p, prop in assigned if p.id not in inp.reply_open]  # còn hạn trả lời: xin miễn bị 409
+    replying = [(p, prop) for p, prop in assigned if p.id in inp.reply_open_period_ids and prop is not None]
+    exemptable = [(p, prop) for p, prop in assigned if p.id not in inp.reply_open_period_ids]
     actions = _reply_actions(inp, replying)
     if assigned:
         ok, err = _period_action_state(inp, assigned, Action.REPORT_DONE)
@@ -1413,7 +1416,7 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
                 disabled_reason=err,
             )
         )
-        if exemptable and (inp.exemptions_left is None or inp.exemptions_left > 0):  # hết lượt thì ẩn nút
+        if exemptable and (inp.exemptions_left is None or inp.exemptions_left > 0):
             ex_ok, ex_err = _period_action_state(inp, exemptable, Action.REQUEST_EXEMPTION)
             left = "" if inp.exemptions_left is None else f" Bạn còn {inp.exemptions_left} lượt xin miễn trong ca này."
             actions.append(
@@ -1636,7 +1639,7 @@ def summarize_case_thread(inp: CaseCardInput, cards: list[Card]) -> ThreadSummar
         group = "waiting_others"
     state_label = case_state_label(c.state)
     hint = _NEED_HINTS.get(primary.id) if primary is not None else None
-    if primary is not None and primary.id.startswith(COVER_CONFIRM):
+    if primary is not None and primary.id in {cover_confirm_id(pid) for pid in inp.reply_open_period_ids}:
         hint = "Cần trả lời phân công dạy thay"
     if hint and primary is not None and primary.id in ("assign_plan", "assign_one") and held_open_count(inp):
         hint = "Cần chốt tiết Ban Giám hiệu giữ lại"
@@ -1770,7 +1773,7 @@ class _Loader:
             ),
             department_head_available=self._dept_head(case),
             planned=planned,
-            reply_open=frozenset(
+            reply_open_period_ids=frozenset(
                 p.id
                 for p, prop in views
                 if prop is not None and prop.teacher_id == self.user.id and cover.reply_open(prop, clock.now())

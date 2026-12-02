@@ -194,11 +194,9 @@ def test_streams_bigger_than_the_remaining_budget_still_use_it_up(monkeypatch, c
 
 @pytest.mark.parametrize("image_filter", [b"/FlateDecode", b"/DCTDecode"])
 def test_big_embedded_image_does_not_reject_a_pdf_with_text_without_pypdf(monkeypatch, image_filter):
-    """Máy chủ không có pypdf: ảnh trong PDF (nén Flate to hơn hạn mức giải nén, hay JPEG) không phải luồng chữ nên không
-    bị giải nén và không ăn hạn mức; chữ ở luồng sau vẫn đọc được."""
     monkeypatch.setitem(sys.modules, "pypdf", None)  # import pypdf -> ImportError
     if image_filter == b"/FlateDecode":
-        img = zlib.compress(b"\0" * (dt.MAX_UNPACKED_BYTES + 1024 * 1024), 9)  # ~21 MB sau giải nén
+        img = zlib.compress(b"\0" * (dt.MAX_UNPACKED_BYTES + 1024 * 1024), 9)
     else:
         img = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 64 + b"BT (rac) Tj ET\xff\xd9"
     image = (
@@ -213,7 +211,6 @@ def test_big_embedded_image_does_not_reject_a_pdf_with_text_without_pypdf(monkey
 
 
 def test_a_text_stream_past_the_inflate_limit_is_still_refused(monkeypatch):
-    """Bỏ qua ảnh không nới chặn bom nén: luồng chữ vượt hạn mức vẫn không được giải nén."""
     monkeypatch.setitem(sys.modules, "pypdf", None)
     monkeypatch.setattr(dt, "MAX_UNPACKED_BYTES", 1000)
     data = make_pdf(["Tiet 1 lop 6A: Bai 5 " + "x" * 2000])

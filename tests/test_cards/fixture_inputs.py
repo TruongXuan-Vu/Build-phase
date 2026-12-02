@@ -124,7 +124,7 @@ def make(
     today: date = date(2026, 11, 23),
     exemptions_left: int | None = 1,
     extras: svc.Extras | None = None,
-    reply_open: frozenset[str] = frozenset(),
+    reply_open_period_ids: frozenset[str] = frozenset(),
 ) -> svc.CaseCardInput:
     return svc.CaseCardInput(
         case=case(state),
@@ -139,7 +139,7 @@ def make(
         campus_names=CAMPUSES,
         leave_type_names=LEAVE_TYPES,
         extras=extras or svc.Extras(),
-        reply_open=reply_open,
+        reply_open_period_ids=reply_open_period_ids,
     )
 
 
@@ -355,7 +355,6 @@ SCENARIOS: dict[str, Callable[[], ThreadDetail]] = {
             exemptions_left=1,
         )
     ),
-    # tiết 3 (24/11) còn hạn trả lời tới 08:25 23/11 giờ Việt Nam: xác nhận / từ chối kèm lý do; xin miễn chỉ còn tiết 1
     "assigned_to_me_reply_window": lambda: _case_thread(
         make(
             "substitute_assigned",
@@ -366,7 +365,7 @@ SCENARIOS: dict[str, Callable[[], ThreadDetail]] = {
             ],
             _assigned_log(),
             exemptions_left=1,
-            reply_open=frozenset({"p3"}),
+            reply_open_period_ids=frozenset({"p3"}),
         )
     ),
     "assigned_to_me_no_exemptions_left": lambda: _case_thread(
