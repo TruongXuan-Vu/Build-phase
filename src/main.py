@@ -13,6 +13,7 @@ from src.api.datachange import router as datachange_router
 from src.api.directory import router as directory_router
 from src.api.routes import router
 from src.api.threads import router as threads_router
+from src.api.timetable import router as timetable_router
 from src.config import get_settings
 from src.core.approval_config import get_approval_config
 from src.core.errors import register_error_handlers
@@ -72,6 +73,7 @@ app.include_router(cases_router, prefix="/api/v1")
 app.include_router(cover_router, prefix="/api/v1")
 app.include_router(threads_router, prefix="/api/v1")
 app.include_router(directory_router, prefix="/api/v1")
+app.include_router(timetable_router, prefix="/api/v1")
 app.include_router(assistant_router, prefix="/api/v1")
 app.include_router(datachange_router, prefix="/api/v1")
 app.include_router(router, prefix="/api/v1")
