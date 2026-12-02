@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from src.core import period_fsm as pf
 from src.core.errors import VersionConflict
 from src.core.fsm import AWAITING_APPROVAL, RETURNED
-from src.db.models import Case, CasePeriod, SubstituteProposal, TimetableSlot
+from src.db.models import Case, CasePeriod, LessonHandover, SubstituteProposal, TimetableSlot
 from src.services import substitutes
 from src.services.calendar import teaching_days
 from src.services.timetable_lock import lock_timetable
@@ -50,10 +50,33 @@ def teacher_slots(session: Session, tenant_id: str, teacher_id: str) -> list[Tim
     )
 
 
+def _lesson(p: CasePeriod) -> tuple:
+    return (p.date, p.period, p.class_id, p.subject)
+
+
+def regenerate_for_case(session: Session, case: Case) -> list[CasePeriod]:
+    """Gửi lại đơn đã sửa: giữ tiết còn trùng ngày, tiết, lớp, môn (kèm ghi chú bàn giao), bỏ tiết thừa, thêm tiết thiếu."""
+    wanted = {_lesson(p): p for p in _build_for_case(session, case)}
+    old = list_periods(session, case)
+    _delete_periods(session, [p for p in old if _lesson(p) not in wanted])
+    for p in old:
+        if (same := wanted.pop(_lesson(p), None)) is not None:
+            p.slot_id = same.slot_id
+    session.add_all(wanted.values())
+    session.flush()
+    return list_periods(session, case)
+
+
 def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
-    existing = list_periods(session, case)
-    if existing:
+    if existing := list_periods(session, case):
         return existing
+    created = _build_for_case(session, case)
+    session.add_all(created)
+    session.flush()
+    return created
+
+
+def _build_for_case(session: Session, case: Case) -> list[CasePeriod]:
     lock_timetable(session, case.tenant_id)
     by_weekday: dict[int, list[TimetableSlot]] = defaultdict(list)
     for slot in teacher_slots(session, case.tenant_id, case.requester_id):
@@ -82,24 +105,35 @@ def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
                 id=uuid.uuid4().hex, tenant_id=case.tenant_id, case_id=case.id, date=case.date_from, status=pf.OPEN
             )
         )
-    session.add_all(created)
-    session.flush()
     return created
 
 
-def discard_for_case(session: Session, case: Case) -> int:
+def _delete_periods(session: Session, rows: list[CasePeriod]) -> None:
+    ids = [p.id for p in rows]
+    for model in (SubstituteProposal, LessonHandover):
+        for row in session.scalars(select(model).where(model.case_period_id.in_(ids))):
+            session.delete(row)
+    session.flush()
+    for p in rows:
+        session.delete(p)
+    session.flush()
+
+
+def discard_for_case(session: Session, case: Case, *, keep_noted: bool = False) -> int:
     rows = list_periods(session, case)
     if not rows:
         return 0
     if any(p.status != pf.OPEN for p in rows):
         raise VersionConflict("Ca đã có tiết được bố trí; tải lại rồi thử lại")
-    ids = [p.id for p in rows]
-    for prop in session.scalars(select(SubstituteProposal).where(SubstituteProposal.case_period_id.in_(ids))):
+    for prop in session.scalars(
+        select(SubstituteProposal).where(SubstituteProposal.case_period_id.in_([p.id for p in rows]))
+    ):
         session.delete(prop)
     session.flush()
-    for p in rows:
-        session.delete(p)
-    session.flush()
+    if keep_noted:
+        noted = set(session.scalars(select(LessonHandover.case_period_id).where(LessonHandover.case_id == case.id)))
+        rows = [p for p in rows if p.id not in noted]
+    _delete_periods(session, rows)
     return len(rows)
 
 

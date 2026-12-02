@@ -92,6 +92,7 @@ from src.services.handover import DraftNote
 
 API = "/api/v1"
 POST_APPROVAL_STATES = pf.POST_APPROVAL_STATES | {COMPLETED}
+HANDOVER_STATES = handover_svc.WRITABLE_STATES | {COMPLETED}
 DONE_THREAD_DAYS = 14
 MAX_THREADS = 200
 MAX_LOADED_CASES = 2000
@@ -523,7 +524,7 @@ def _handover_notes_card(inp: CaseCardInput) -> Card | None:
     rows = _handover_rows(inp)
     notes = inp.extras.handovers
     mine = v.id == c.requester_id
-    if not rows or c.state not in POST_APPROVAL_STATES or (not mine and not notes):
+    if not rows or c.state not in HANDOVER_STATES or (not mine and not notes):
         return None
     editable = [p for p in rows if handover_svc.is_editable_period(p, inp.today)]
     if mine and not editable and not notes:
@@ -565,7 +566,11 @@ def _handover_notes_card(inp: CaseCardInput) -> Card | None:
         case_id=c.id,
         version=c.version,
         title="Ghi chú bàn giao bài dạy",
-        subtitle="Người dạy thay của từng tiết chỉ thấy ghi chú tiết của mình"
+        subtitle=(
+            "Người dạy thay của từng tiết chỉ thấy ghi chú tiết của mình"
+            if c.state in POST_APPROVAL_STATES
+            else "Viết trước được. Đơn được duyệt thì người dạy thay mới thấy, mỗi người chỉ thấy tiết của mình"
+        )
         if mine
         else f"Của {_name(inp, c.requester_id)}, theo từng tiết",
         badge=badge,
@@ -632,7 +637,7 @@ def _own_request(inp: CaseCardInput) -> Card:
                 disabled_reason="Đơn đang chờ duyệt nên chưa sửa được; người duyệt có thể yêu cầu sửa",
             )
         )
-    if c.state in POST_APPROVAL_STATES and _handover_rows(inp):
+    if c.state in HANDOVER_STATES and _handover_rows(inp):
         actions.append(
             _action(
                 inp,
@@ -1850,7 +1855,7 @@ class _Loader:
         return dataclasses.replace(inp, extras=extras)
 
     def with_handovers(self, inp: CaseCardInput) -> CaseCardInput:
-        if inp.case.state not in POST_APPROVAL_STATES:
+        if inp.case.state not in HANDOVER_STATES:
             return inp
         notes = handover_svc.visible_notes(self.session, self.user, inp.case, self.cfg)
         if not notes:

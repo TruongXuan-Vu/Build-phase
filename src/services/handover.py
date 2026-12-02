@@ -14,6 +14,7 @@ from src.core import period_fsm as pf
 from src.core.approval_config import ApprovalConfig
 from src.core.auth import CurrentUser
 from src.core.errors import Forbidden, InvalidTransition, NotFound, ValidationFailed, VersionConflict
+from src.core.fsm import AWAITING_APPROVAL, EDITABLE_STATES, RETURNED
 from src.core.labels import fmt_date
 from src.db.models import Case, CasePeriod, LessonHandover, SubstituteProposal, User
 from src.services import cases as case_svc
@@ -26,6 +27,7 @@ FIELD_LIMITS = {"lesson_title": 300, "content": 4000, "homework": 2000, "remarks
 MAX_UNASSIGNED = 20
 SOURCES = ("llm", "manual")
 AUDIT_SAVE = "handover.save"
+WRITABLE_STATES = pf.POST_APPROVAL_STATES | {AWAITING_APPROVAL, RETURNED}
 SUBSTITUTE_VISIBLE_STATES = pf.POST_APPROVAL_STATES | {pf.COMPLETED}
 
 
@@ -89,8 +91,10 @@ def note_periods(session: Session, case: Case) -> list[CasePeriod]:
 def write_denial(case: Case, user: CurrentUser) -> str | None:
     if user.id != case.requester_id:
         return "Chỉ người xin nghỉ được bàn giao bài dạy của đơn này"
-    if case.state not in pf.POST_APPROVAL_STATES:
-        return "Đơn chưa được duyệt nên chưa có tiết để bàn giao"
+    if case.state in EDITABLE_STATES:
+        return "Gửi đơn rồi mới bàn giao được bài dạy từng tiết"
+    if case.state not in WRITABLE_STATES:
+        return "Đơn đã kết thúc nên không sửa bàn giao được nữa"
     return None
 
 
@@ -104,8 +108,12 @@ def case_denial(session: Session, case: Case, user: CurrentUser) -> str | None:
     return None
 
 
-def _require_author(session: Session, user: CurrentUser, case_id: str, cfg: ApprovalConfig) -> Case:
+def _require_author(
+    session: Session, user: CurrentUser, case_id: str, cfg: ApprovalConfig, *, lock: bool = False
+) -> Case:
     case = case_svc.get_case(session, user, case_id, cfg)
+    if lock:
+        session.refresh(case, with_for_update=True)
     if (why := write_denial(case, user)) is not None:
         if user.id != case.requester_id:
             raise Forbidden(why)
@@ -284,7 +292,7 @@ def save_notes(
 ) -> list[LessonHandover]:
     if source not in SOURCES:
         raise ValidationFailed("Nguồn ghi chú không hợp lệ", fields=["source"])
-    case = _require_author(session, user, case_id, cfg)
+    case = _require_author(session, user, case_id, cfg, lock=True)
     if not items:
         raise ValidationFailed("Không có ghi chú nào để lưu", fields=["notes"])
     seen: set[str] = set()

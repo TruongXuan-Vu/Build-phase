@@ -129,7 +129,7 @@ Quy tắc thay vào `body_template`: một giá trị chuỗi **đúng bằng** 
 |---|---|---|---|---|---|
 | `own_request` | `submit` | Gửi duyệt | `POST /cases/{id}/submit` | không | không |
 | | `edit` | Sửa đơn | `PATCH /cases/{id}` | `leave_type` (`choice`, các loại nghỉ của pack), `date_from`, `date_to`, `reason` (mặc định là giá trị hiện tại) | không |
-| | `handover` | Bàn giao bài dạy (nút phụ; chỉ có khi đơn đã duyệt và có tiết thật; khóa khi hết tiết chưa diễn ra) | `POST /cases/{id}/handover/draft` `{text}`, **trả một thẻ `handover_draft`** (không ghi) | `text` (kiểu `note`, bắt buộc: dán giáo án hoặc gõ đại khái) | không |
+| | `handover` | Bàn giao bài dạy (nút phụ; có từ khi đơn chờ duyệt, khi có tiết thật; khóa khi hết tiết chưa diễn ra) | `POST /cases/{id}/handover/draft` `{text}`, **trả một thẻ `handover_draft`** (không ghi) | `text` (kiểu `note`, bắt buộc: dán giáo án hoặc gõ đại khái) | không |
 | | `cancel` | Hủy đơn | `DELETE /cases/{id}` + `If-Match` | không | có, không hoàn tác |
 | `handover_notes` | `handover_edit_<period_id>` | "Nhập ghi chú tiết …" / "Sửa ghi chú tiết …" (nút phụ, mỗi tiết chưa diễn ra một nút) | `PATCH /cases/{id}/handover/{period_id}` `{version, lesson_title, content, homework, remarks}` (`version` = của ghi chú, 0 nếu chưa có) | bốn ô `note` (`lesson_title` bắt buộc; mặc định là giá trị hiện tại) | không |
 | `handover_draft` | `confirm_handover` | Lưu ghi chú bàn giao | `POST /cases/{id}/handover` (body nhúng sẵn, không có placeholder) | không | có, không phải không hoàn tác (sửa lại được trước khi tiết diễn ra); nêu số tiết đã có ghi chú sẽ bị thay |
