@@ -44,7 +44,8 @@ def provider_label() -> str:
     base = get_settings().openai_base_url.strip()
     if not base:
         return "openai"
-    return f"openai-compatible ({urlparse(base).netloc or base})"
+    netloc = urlparse(base if "://" in base else f"//{base}").netloc
+    return f"openai-compatible ({netloc.rpartition('@')[2]})"
 
 
 def get_llm(task_type: TaskType = "generate") -> ChatOpenAI:

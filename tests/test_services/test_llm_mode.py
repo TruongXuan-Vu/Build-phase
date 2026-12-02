@@ -84,3 +84,10 @@ def test_client_has_bounded_timeout_and_retries(key, monkeypatch):
     monkeypatch.setattr(get_settings(), "llm_max_retries", 1)
     client = llm.get_llm("classify")
     assert client.request_timeout == 45.0 and client.max_retries == 1
+
+
+def test_health_label_never_shows_credentials_in_the_base_url(monkeypatch):
+    monkeypatch.setattr(get_settings(), "openai_base_url", "https://nguoi:matkhau@llm.example.com:8443/v1?key=bimat")
+    assert llm.provider_label() == "openai-compatible (llm.example.com:8443)"
+    monkeypatch.setattr(get_settings(), "openai_base_url", "nguoi:matkhau@llm.example.com")
+    assert "matkhau" not in llm.provider_label()
