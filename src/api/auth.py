@@ -4,6 +4,7 @@ CORS chặn ở bước preflight, nên trang lạ không gọi thay người d�
 
 from __future__ import annotations
 
+from contextlib import suppress
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Cookie, Depends, Header, Response
@@ -12,18 +13,20 @@ from sqlalchemy.orm import Session
 
 from src.config import get_settings
 from src.core.approval_config import ApprovalConfig, get_approval_config
-from src.core.auth import CurrentUser, get_current_user
+from src.core.auth import CurrentUser, get_current_user, get_token_claims, require_open_login
 from src.core.errors import Forbidden, Unauthenticated
 from src.core.security import (
-    RefreshClaims,
+    LoginSession,
+    TokenClaims,
     create_access_token,
     create_refresh_token,
     decode_refresh_token,
+    new_login,
     refresh_lifetime,
 )
 from src.db.base import get_session
 from src.db.models import User
-from src.services.auth import authenticate
+from src.services.auth import authenticate, revoke_login
 
 router = APIRouter(tags=["auth"])
 
@@ -93,25 +96,13 @@ def _cookie_flags() -> dict:
     return {"path": REFRESH_COOKIE_PATH, "httponly": True, "secure": secure, "samesite": s.auth_cookie_samesite}
 
 
-def _set_refresh_cookie(response: Response, user: User, role: str, session_started: datetime | None = None) -> None:
+def _set_refresh_cookie(response: Response, user: User, role: str, login: LoginSession) -> None:
     s = get_settings()
     now = datetime.now(UTC)
-    started = session_started or now
-    token = create_refresh_token(
-        user_id=user.id, tenant_id=user.tenant_id, role=role, session_started=started, settings=s, now=now
-    )
+    token = create_refresh_token(user_id=user.id, tenant_id=user.tenant_id, role=role, login=login, settings=s, now=now)
     # Không đặt max_age = cookie phiên (đóng trình duyệt là hết); token bên trong vẫn có hạn riêng
-    max_age = int(refresh_lifetime(started, s, now).total_seconds()) if s.auth_cookie_persistent else None
+    max_age = int(refresh_lifetime(login, s, now).total_seconds()) if s.auth_cookie_persistent else None
     response.set_cookie(REFRESH_COOKIE, token, max_age=max_age, **_cookie_flags())
-
-
-def _refresh_claims(cookie: str | None) -> RefreshClaims | None:
-    if not cookie:
-        return None
-    try:
-        return decode_refresh_token(cookie)
-    except Unauthenticated:
-        return None
 
 
 def require_app_request(x_requested_with: str | None = Header(default=None)) -> None:
@@ -120,8 +111,9 @@ def require_app_request(x_requested_with: str | None = Header(default=None)) -> 
         raise Forbidden("Yêu cầu không hợp lệ")
 
 
-def _issue(user: User, role: str, cfg: ApprovalConfig) -> LoginResponse:
-    token = create_access_token(user_id=user.id, tenant_id=user.tenant_id, role=role)
+def _issue(response: Response, user: User, role: str, login: LoginSession, cfg: ApprovalConfig) -> LoginResponse:
+    _set_refresh_cookie(response, user, role, login)
+    token = create_access_token(user_id=user.id, tenant_id=user.tenant_id, role=role, login=login)
     return LoginResponse(access_token=token, user=_out(user, role, cfg))
 
 
@@ -133,9 +125,7 @@ def login(
     cfg: ApprovalConfig = Depends(get_approval_config),
 ) -> LoginResponse:
     user = authenticate(session, body.email, body.password)
-    role = _pick(user, body.role)
-    _set_refresh_cookie(response, user, role)
-    return _issue(user, role, cfg)
+    return _issue(response, user, _pick(user, body.role), new_login(), cfg)
 
 
 @router.post("/auth/switch-role", response_model=LoginResponse)
@@ -143,19 +133,16 @@ def switch_role(
     body: SwitchRoleRequest,
     response: Response,
     current: CurrentUser = Depends(get_current_user),
+    claims: TokenClaims = Depends(get_token_claims),
     session: Session = Depends(get_session),
     cfg: ApprovalConfig = Depends(get_approval_config),
-    refresh_cookie: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
 ) -> LoginResponse:
     """Đổi vai trò đang dùng mà không nhập lại mật khẩu (token hiện tại phải còn hiệu lực).
 
-    Cookie làm mới cũng đổi sang vai trò mới (tải lại trang vẫn ở vai trò vừa chọn); hạn tổng của phiên giữ nguyên."""
+    Cookie làm mới cũng đổi sang vai trò mới (tải lại trang vẫn ở vai trò vừa chọn). Vẫn là phiên đăng nhập cũ: hạn
+    tổng giữ nguyên, đăng xuất kết thúc cả token của vai trò mới."""
     user = session.get(User, current.id)
-    role = _pick(user, body.role)
-    old = _refresh_claims(refresh_cookie)
-    started = old.session_started if old is not None and old.user_id == user.id else None
-    _set_refresh_cookie(response, user, role, started)
-    return _issue(user, role, cfg)
+    return _issue(response, user, _pick(user, body.role), claims.login, cfg)
 
 
 @router.post("/auth/refresh", response_model=LoginResponse, dependencies=[Depends(require_app_request)])
@@ -167,21 +154,29 @@ def refresh(
 ) -> LoginResponse:
     """Cấp access token mới từ cookie làm mới (tải lại trang, hoặc access token hết hạn giữa chừng).
 
-    Không có cookie, cookie hết hạn, tài khoản không còn, hoặc vai trò trong cookie không còn là vai trò của người này:
-    401 như chưa đăng nhập. Mỗi lần thành công thay cookie bằng token mới (gia hạn trong hạn tổng của phiên)."""
+    Không có cookie, cookie hết hạn, phiên đã đăng xuất, tài khoản không còn, hoặc vai trò trong cookie không còn là
+    vai trò của người này: 401 như chưa đăng nhập. Mỗi lần thành công thay cookie bằng token mới (gia hạn trong hạn tổng của phiên)."""
     if not refresh_cookie:
         raise Unauthenticated("Chưa đăng nhập")
     claims = decode_refresh_token(refresh_cookie)
+    require_open_login(session, claims.login)
     user = session.get(User, claims.user_id)
     if user is None or user.tenant_id != claims.tenant_id or claims.role not in user.all_roles:
         raise Unauthenticated("Phiên đăng nhập không còn hiệu lực, hãy đăng nhập lại")
-    _set_refresh_cookie(response, user, claims.role, claims.session_started)
-    return _issue(user, claims.role, cfg)
+    return _issue(response, user, claims.role, claims.login, cfg)
 
 
 @router.post("/auth/logout", status_code=204, dependencies=[Depends(require_app_request)])
-def logout() -> Response:
-    """Xóa cookie làm mới. Không cần token: đăng xuất khi access token đã hết hạn vẫn phải xóa được cookie."""
+def logout(
+    session: Session = Depends(get_session),
+    refresh_cookie: str | None = Cookie(default=None, alias=REFRESH_COOKIE),
+) -> Response:
+    """Kết thúc phiên đăng nhập của cookie: mọi token làm mới và access token của phiên đó nhận 401 từ đây.
+
+    Phiên khác của cùng người vẫn dùng được. Không cần access token; cookie đã hết hạn vẫn kết thúc được phiên của nó."""
+    if refresh_cookie:
+        with suppress(Unauthenticated):
+            revoke_login(session, decode_refresh_token(refresh_cookie, allow_expired=True).login)
     response = Response(status_code=204)
     response.delete_cookie(REFRESH_COOKIE, **_cookie_flags())
     return response

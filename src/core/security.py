@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from uuid import uuid4
 
 import jwt
 from argon2 import PasswordHasher
@@ -11,7 +12,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from src.config import Settings, get_settings
 from src.core.errors import Unauthenticated
 
-_REQUIRED_CLAIMS = ("exp", "iat", "user_id", "tenant_id", "role")
+_REQUIRED_CLAIMS = ("exp", "iat", "user_id", "tenant_id", "role", "sid", "sst")
 _hasher = PasswordHasher()
 
 
@@ -19,18 +20,25 @@ _REFRESH = "refresh"
 
 
 @dataclass(frozen=True)
+class LoginSession:
+    id: str
+    started: datetime
+
+
+@dataclass(frozen=True)
 class TokenClaims:
     user_id: str
     tenant_id: str
     role: str
+    login: LoginSession
 
 
-@dataclass(frozen=True)
-class RefreshClaims:
-    user_id: str
-    tenant_id: str
-    role: str
-    session_started: datetime
+def new_login(now: datetime | None = None) -> LoginSession:
+    return LoginSession(uuid4().hex, (now or datetime.now(UTC)).replace(microsecond=0))
+
+
+def login_hard_stop(login: LoginSession, settings: Settings | None = None) -> datetime:
+    return login.started + timedelta(days=(settings or get_settings()).refresh_max_days)
 
 
 def hash_password(password: str) -> str:
@@ -54,6 +62,7 @@ def create_access_token(
     user_id: str,
     tenant_id: str,
     role: str,
+    login: LoginSession,
     settings: Settings | None = None,
     now: datetime | None = None,
 ) -> str:
@@ -63,35 +72,46 @@ def create_access_token(
         "user_id": user_id,
         "tenant_id": tenant_id,
         "role": role,
+        "sid": login.id,
+        "sst": int(login.started.timestamp()),
         "iat": issued,
-        "exp": issued + timedelta(minutes=s.jwt_expire_minutes),
+        "exp": min(issued + timedelta(minutes=s.jwt_expire_minutes), login_hard_stop(login, s)),
     }
     return jwt.encode(payload, s.jwt_secret, algorithm=s.jwt_algorithm)
 
 
-def decode_access_token(token: str, settings: Settings | None = None) -> TokenClaims:
+def _decode(
+    token: str, typ: str | None, settings: Settings | None, now: datetime | None = None, *, verify_exp: bool = True
+) -> TokenClaims:
     s = settings or get_settings()
+    data = jwt.decode(
+        token,
+        s.jwt_secret,
+        algorithms=[s.jwt_algorithm],
+        options={"require": list(_REQUIRED_CLAIMS), "verify_exp": verify_exp},
+    )
+    names = [data[k] for k in ("user_id", "tenant_id", "role", "sid")]
+    if data.get("typ") != typ or not all(isinstance(v, str) and v for v in names) or not isinstance(data["sst"], int):
+        raise jwt.InvalidTokenError
+    login = LoginSession(data["sid"], datetime.fromtimestamp(data["sst"], UTC))
+    if login_hard_stop(login, s) <= (now or datetime.now(UTC)):
+        raise jwt.ExpiredSignatureError
+    return TokenClaims(data["user_id"], data["tenant_id"], data["role"], login)
+
+
+def decode_access_token(token: str, settings: Settings | None = None) -> TokenClaims:
     try:
-        data = jwt.decode(
-            token, s.jwt_secret, algorithms=[s.jwt_algorithm], options={"require": list(_REQUIRED_CLAIMS)}
-        )
+        return _decode(token, None, settings)
     except jwt.ExpiredSignatureError as exc:
         raise Unauthenticated("Token đã hết hạn") from exc
     except jwt.InvalidTokenError as exc:
         raise Unauthenticated("Token không hợp lệ") from exc
-    if data.get("typ") is not None:
-        raise Unauthenticated("Token không hợp lệ")
-    values = [data.get(k) for k in ("user_id", "tenant_id", "role")]
-    if not all(isinstance(v, str) and v for v in values):
-        raise Unauthenticated("Token không hợp lệ")
-    return TokenClaims(*values)
 
 
-def refresh_lifetime(session_started: datetime, settings: Settings | None = None, now: datetime | None = None) -> timedelta:
+def refresh_lifetime(login: LoginSession, settings: Settings | None = None, now: datetime | None = None) -> timedelta:
     s = settings or get_settings()
     issued = now or datetime.now(UTC)
-    hard_stop = session_started + timedelta(days=s.refresh_max_days)
-    return min(timedelta(hours=s.refresh_expire_hours), hard_stop - issued)
+    return min(timedelta(hours=s.refresh_expire_hours), login_hard_stop(login, s) - issued)
 
 
 def create_refresh_token(
@@ -99,38 +119,30 @@ def create_refresh_token(
     user_id: str,
     tenant_id: str,
     role: str,
-    session_started: datetime | None = None,
+    login: LoginSession,
     settings: Settings | None = None,
     now: datetime | None = None,
 ) -> str:
     s = settings or get_settings()
     issued = now or datetime.now(UTC)
-    started = session_started or issued
     payload = {
         "typ": _REFRESH,
         "user_id": user_id,
         "tenant_id": tenant_id,
         "role": role,
-        "sst": int(started.timestamp()),
+        "sid": login.id,
+        "sst": int(login.started.timestamp()),
         "iat": issued,
-        "exp": issued + refresh_lifetime(started, s, issued),
+        "exp": issued + refresh_lifetime(login, s, issued),
     }
     return jwt.encode(payload, s.jwt_secret, algorithm=s.jwt_algorithm)
 
 
-def decode_refresh_token(token: str, settings: Settings | None = None, now: datetime | None = None) -> RefreshClaims:
-    s = settings or get_settings()
+def decode_refresh_token(
+    token: str, settings: Settings | None = None, now: datetime | None = None, *, allow_expired: bool = False
+) -> TokenClaims:
+    """`allow_expired` chỉ bỏ qua hạn của riêng token, không bỏ qua hạn tổng của phiên."""
     try:
-        data = jwt.decode(
-            token, s.jwt_secret, algorithms=[s.jwt_algorithm], options={"require": [*_REQUIRED_CLAIMS, "typ", "sst"]}
-        )
+        return _decode(token, _REFRESH, settings, now, verify_exp=not allow_expired)
     except jwt.InvalidTokenError as exc:
         raise Unauthenticated("Phiên đăng nhập đã hết hạn") from exc
-    values = [data.get(k) for k in ("user_id", "tenant_id", "role")]
-    sst = data.get("sst")
-    if data.get("typ") != _REFRESH or not all(isinstance(v, str) and v for v in values) or not isinstance(sst, int):
-        raise Unauthenticated("Phiên đăng nhập đã hết hạn")
-    started = datetime.fromtimestamp(sst, UTC)
-    if refresh_lifetime(started, s, now) <= timedelta(0):
-        raise Unauthenticated("Phiên đăng nhập đã hết hạn")
-    return RefreshClaims(*values, session_started=started)

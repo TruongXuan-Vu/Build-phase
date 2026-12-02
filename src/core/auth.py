@@ -10,9 +10,9 @@ from sqlalchemy.orm import Session
 
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.errors import Forbidden, Unauthenticated
-from src.core.security import decode_access_token
+from src.core.security import LoginSession, TokenClaims, decode_access_token
 from src.db.base import get_session
-from src.db.models import User
+from src.db.models import RevokedLogin, User
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -29,14 +29,21 @@ class CurrentUser:
     campus_id: str | None = None
 
 
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-    session: Session = Depends(get_session),
-) -> CurrentUser:
+def require_open_login(session: Session, login: LoginSession) -> None:
+    if session.get(RevokedLogin, login.id) is not None:
+        raise Unauthenticated("Phiên này đã đăng xuất, hãy đăng nhập lại")
+
+
+def get_token_claims(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> TokenClaims:
     if credentials is None or not credentials.credentials:
         raise Unauthenticated("Thiếu token đăng nhập")
-    claims = decode_access_token(credentials.credentials)
+    return decode_access_token(credentials.credentials)
 
+
+def get_current_user(
+    claims: TokenClaims = Depends(get_token_claims), session: Session = Depends(get_session)
+) -> CurrentUser:
+    require_open_login(session, claims.login)
     user = session.get(User, claims.user_id)
     if user is None:
         raise Unauthenticated("Tài khoản không tồn tại")
@@ -67,7 +74,6 @@ def require_roles(*roles: str, denied: Mapping[str, str] | None = None) -> Calla
             raise Forbidden(reasons.get(user.role, "Vai trò không được phép thực hiện thao tác này"))
         return user
 
-    dependency.allowed_roles = allowed
     return dependency
 
 
