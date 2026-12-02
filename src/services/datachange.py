@@ -12,18 +12,22 @@ Ba loại thay đổi:
 Luật:
 - Ngày hiệu lực của đổi phân công, đổi tiết phải từ NGÀY MAI trở đi (không sửa lịch đã dạy hay đang dạy hôm nay). Câu nói
   "Từ dd/mm" không ghi năm mà ngày đã qua thì bị từ chối, trừ khi đang ở nửa đầu năm học (tháng 8-12) và câu nói nhắc
-  tháng 1-7: khi đó hiểu là năm sau (học kỳ 2).
-- Trùng giờ (giáo viên dạy hai lớp cùng tiết, hoặc lớp có hai tiết cùng giờ) CHẶN áp dụng.
+  tháng 1-5: khi đó hiểu là năm sau (học kỳ 2).
+- Trùng giờ CHẶN áp dụng: giáo viên dạy hai lớp cùng tiết; với đổi tiết, thêm lớp có tiết khác ở giờ mới. Đổi phân công
+  không xét lớp (một ô có thể có nhiều giáo viên: lớp chia nhóm, hai người cùng dạy, như lúc nạp thời khóa biểu).
 - Vượt định mức tiết/tuần (pack `substitute.workload_standard.periods_per_week`, mặc định 19) chỉ là CẢNH BÁO: định mức
   chỉ để thống kê (đã xác nhận với trường 18/11).
-- Tiết sau ngày hiệu lực đang nằm trong đơn nghỉ đã duyệt CHẶN áp dụng (xử lý đơn trước), vì đổi lịch sẽ làm lệch tiết.
-  Người nhận có đơn nghỉ hoặc lịch dạy thay vào các giờ sẽ nhận: CẢNH BÁO.
-- Hai quản trị cùng áp dụng: chỉ một người thành công, người kia nhận 409. Áp dụng và hoàn tác được tuần tự hóa theo
-  trường (khóa advisory của Postgres), và sau khi ghi còn kiểm trùng giờ lại trong cùng giao dịch, nên hai đề xuất KHÁC
-  nhau cũng không thể cùng làm một giáo viên trùng giờ.
-- Hoàn tác đổi phân công, đổi tiết: chỉ trước ngày hiệu lực, và chỉ khi không còn thay đổi nào áp dụng SAU nó đụng tới
-  cùng dòng thời khóa biểu (hoàn tác theo thứ tự ngược). Thêm giáo viên: hoàn tác được tới khi giáo viên mới chưa có lịch
-  dạy hay đơn (tài khoản được tạo ngay khi áp dụng, ngày hiệu lực chỉ để ghi nhận).
+- Tiết sau ngày hiệu lực đang nằm trong đơn nghỉ còn xử lý (tiết sinh lúc GỬI đơn, nên gồm cả đơn chờ duyệt) CHẶN áp dụng
+  (xử lý đơn trước), vì đổi lịch sẽ làm lệch tiết. Đơn đã hoàn tất, bị từ chối, đã hủy không chặn. Người nhận có đơn nghỉ
+  vào các ngày có tiết sẽ nhận, hoặc lịch dạy thay trùng giờ: CẢNH BÁO.
+- Hai quản trị cùng áp dụng: chỉ một người thành công, người kia nhận 409. Áp dụng, hoàn tác, nạp thời khóa biểu và sinh
+  tiết của đơn nghỉ cùng lấy khóa thời khóa biểu của trường (src/services/timetable_lock.py), và sau khi ghi còn kiểm
+  trùng giờ lại trong cùng giao dịch theo đúng luật của preview. Các luồng chỉ đọc lịch (gợi ý, kiểm trùng khi phân công
+  dạy thay) không lấy khóa nên có thể đọc lịch ngay trước khi đổi.
+- Hoàn tác đổi phân công, đổi tiết: chỉ trước ngày hiệu lực, chỉ khi không còn thay đổi nào áp dụng SAU nó đụng tới
+  cùng dòng thời khóa biểu (hoàn tác theo thứ tự ngược), và khi lịch khôi phục không trùng giờ với lịch hiện tại (luật
+  như trên). Thêm giáo viên: hoàn tác được tới khi giáo viên mới chưa được dùng ở đâu (lịch dạy, đơn, bố trí, bàn giao,
+  đề xuất đang chờ). Tài khoản được tạo ngay khi áp dụng, ngày hiệu lực chỉ để ghi nhận.
 
 Thời khóa biểu đổi bằng khoảng hiệu lực (`valid_from`, `valid_to`): dòng cũ đóng lại ở ngày trước ngày hiệu lực, dòng mới
 bắt đầu từ ngày hiệu lực. Dòng bắt đầu từ ngày hiệu lực trở đi thì sửa tại chỗ. `undo` ghi đủ để hoàn tác chính xác.
@@ -31,7 +35,6 @@ bắt đầu từ ngày hiệu lực. Dòng bắt đầu từ ngày hiệu lực
 
 from __future__ import annotations
 
-import hashlib
 import re
 import secrets
 import unicodedata
@@ -41,7 +44,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 from typing import Any
 
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from src.core import clock, fsm
@@ -50,16 +53,28 @@ from src.core.errors import InvalidTransition, NotFound, ValidationFailed, Versi
 from src.core.labels import fmt_date
 from src.core.security import hash_password
 from src.db.datachange_models import DataChange
-from src.db.models import Case, CasePeriod, SubstituteProposal, TimetableSlot, User
+from src.db.models import (
+    ApprovalStep,
+    Case,
+    CasePeriod,
+    LessonHandover,
+    SubstituteProposal,
+    TimetableSlot,
+    User,
+)
 from src.services.audit import record_audit
 from src.services.timetable_import import Aliases, fold
+from src.services.timetable_lock import lock_timetable
 
 KINDS = ("reassign", "move_period", "add_teacher")
 DEFAULT_WEEKLY_LIMIT = 19  # định mức THCS khi pack không khai báo
 WEEKDAY_LABELS = {1: "Thứ Hai", 2: "Thứ Ba", 3: "Thứ Tư", 4: "Thứ Năm", 5: "Thứ Sáu", 6: "Thứ Bảy"}
-# Đơn đã duyệt (đã sinh tiết theo lịch cũ): chặn áp dụng. Đơn đã gửi chưa duyệt cũng tính khi cảnh báo người nhận.
-_APPROVED_CASE_STATES = (*sorted(fsm.CANCEL_REQUESTABLE_STATES), fsm.COMPLETED)
-_OPEN_CASE_STATES = (fsm.SUBMITTED, fsm.CHANGES_REQUESTED, fsm.AWAITING_APPROVAL, fsm.RETURNED, *_APPROVED_CASE_STATES)
+# Tiết của đơn sinh lúc GỬI: đơn chờ duyệt và đơn đã duyệt còn xử lý đều gắn vào lịch cũ, nên chặn áp dụng và hoàn tác.
+# Đơn đã hoàn tất, bị từ chối, đã hủy không chặn. Cảnh báo người nhận tính cả đơn đã hoàn tất.
+_PENDING_CASE_STATES = (fsm.SUBMITTED, fsm.CHANGES_REQUESTED, fsm.AWAITING_APPROVAL, fsm.RETURNED)
+_APPROVED_CASE_STATES = tuple(sorted(fsm.CANCEL_REQUESTABLE_STATES))
+_LIVE_CASE_STATES = (*_PENDING_CASE_STATES, *_APPROVED_CASE_STATES)
+_OPEN_CASE_STATES = (*_LIVE_CASE_STATES, fsm.COMPLETED)
 _ACTIVE_PROPOSAL_STATES = ("assigned", "exemption_requested")
 _SLOT_KINDS = ("reassign", "move_period")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -112,15 +127,15 @@ _TITLE = re.compile(r"^(?:giao vien|thay|co|gv)\s+")
 
 def _effective(day: int, month: int, year: str | None, today: date) -> date:
     """dd/mm[/yyyy] -> ngày. Không ghi năm thì lấy năm nay; ngày đã qua chỉ được hiểu là năm sau khi đang ở nửa đầu năm
-    học (tháng 8-12) và câu nói nhắc tháng 1-7 (học kỳ 2). Còn lại là gõ nhầm ngày đã qua: từ chối, không lặng lẽ đẩy
-    sang năm sau."""
+    học (tháng 8-12) và câu nói nhắc tháng 1-5 (học kỳ 2). Còn lại (kể cả tháng 6-7, hè vừa qua) là gõ nhầm ngày đã qua:
+    từ chối, không lặng lẽ đẩy sang năm sau."""
     try:
         if year:
             return date(int(year) + (2000 if len(year) == 2 else 0), month, day)
         d = date(today.year, month, day)
         if d >= today:
             return d
-        if today.month >= 8 and month <= 7:
+        if today.month >= 8 and month <= 5:
             return date(today.year + 1, month, day)
     except ValueError as exc:
         raise ValidationFailed("Ngày hiệu lực không hợp lệ", fields=["text"]) from exc
@@ -236,24 +251,35 @@ def _class_subject_slots(
     return [s for s in session.scalars(stmt) if _subject_key(s.subject) == key]
 
 
-def _live_case_periods(session: Session, slot_ids: list[str], eff: date) -> int:
-    """Số tiết từ `eff` của các dòng này đang nằm trong đơn nghỉ ĐÃ DUYỆT (nháp, đơn đã hủy hay bị từ chối không tính)."""
+def _live_case_periods(session: Session, slot_ids: list[str], eff: date, states: tuple[str, ...]) -> int:
+    """Số tiết từ `eff` của các dòng này đang nằm trong đơn nghỉ có trạng thái thuộc `states`."""
     if not slot_ids:
         return 0
     stmt = (
         select(func.count())
         .select_from(CasePeriod)
         .join(Case, Case.id == CasePeriod.case_id)
-        .where(CasePeriod.slot_id.in_(slot_ids), CasePeriod.date >= eff, Case.state.in_(_APPROVED_CASE_STATES))
+        .where(CasePeriod.slot_id.in_(slot_ids), CasePeriod.date >= eff, Case.state.in_(states))
     )
     return int(session.scalar(stmt) or 0)
+
+
+def _live_case_problems(session: Session, slot_ids: list[str], eff: date) -> list[str]:
+    """Tiết từ `eff` đã nằm trong đơn nghỉ còn xử lý (tiết sinh lúc gửi đơn, theo lịch cũ): chặn, nói đúng trạng thái đơn."""
+    out = []
+    if n := _live_case_periods(session, slot_ids, eff, _PENDING_CASE_STATES):
+        out.append(f"{n} tiết từ ngày hiệu lực đang nằm trong đơn nghỉ chờ duyệt; chờ đơn được xử lý xong rồi soạn lại")
+    if n := _live_case_periods(session, slot_ids, eff, _APPROVED_CASE_STATES):
+        out.append(f"{n} tiết từ ngày hiệu lực đang nằm trong đơn nghỉ đã duyệt; xử lý các đơn đó trước")
+    return out
 
 
 def _recipient_warnings(
     session: Session, user: CurrentUser, teacher_id: str, name: str, times: set[tuple[int, int]], eff: date
 ) -> list[str]:
-    """Giáo viên sắp dạy các giờ `times` (thứ, tiết) từ `eff` mà đã có đơn nghỉ hoặc lịch dạy thay vào đúng các giờ đó:
-    lớp có thể không có người dạy. Chỉ cảnh báo (đơn nghỉ đã duyệt theo lịch cũ không chứa các tiết mới)."""
+    """Giáo viên sắp dạy các giờ `times` (thứ, tiết) từ `eff` mà đã có đơn nghỉ vào các NGÀY đó (đơn nghỉ tính cả ngày),
+    hoặc lịch dạy thay vào đúng giờ đó: lớp có thể không có người dạy. Chỉ cảnh báo (đơn nghỉ theo lịch cũ không chứa các
+    tiết mới)."""
     out: list[str] = []
     weekdays = {wd for wd, _ in times}
     cases = session.scalars(
@@ -268,7 +294,7 @@ def _recipient_warnings(
         if any((start + timedelta(days=i)).isoweekday() in weekdays for i in range(days)):
             hit.append(c)
     if hit:
-        out.append(f"{name} có {len(hit)} đơn nghỉ trùng các tiết sẽ nhận từ {fmt_date(eff)}; cần bố trí người dạy")
+        out.append(f"{name} có {len(hit)} đơn nghỉ vào ngày có tiết sẽ nhận (từ {fmt_date(eff)}); cần bố trí người dạy")
     duties = session.execute(
         select(CasePeriod.date, CasePeriod.period)
         .join(SubstituteProposal, SubstituteProposal.case_period_id == CasePeriod.id)
@@ -344,6 +370,10 @@ def preview_reassign(session: Session, user: CurrentUser, pack: Any, params: dic
     if to_id == from_id:
         out.problems.append(f"Giáo viên này đang dạy {label}")
         return out
+    target = session.scalar(tenant_select(User, user).where(User.id == to_id))
+    if target is None or not _is_teacher(target):  # áp dụng chạy lại preview: người nhận có thể vừa bị xóa hay đổi vai
+        out.problems.append("Người nhận không còn là giáo viên của trường; hãy soạn lại thay đổi")
+        return out
     names = _names(session, user, {from_id, to_id})
     if params.get("name_match"):
         out.warnings.append(f"Khớp gần đúng: {params['name_match']}; kiểm tra đúng người trước khi áp dụng")
@@ -379,8 +409,7 @@ def preview_reassign(session: Session, user: CurrentUser, pack: Any, params: dic
     }
     if before + n > limit:
         out.warnings.append(f"Định mức của {names.get(to_id, to_id)}: {before} → {before + n} tiết/tuần (vượt {limit})")
-    if live := _live_case_periods(session, [s.id for s in slots], eff):
-        out.problems.append(f"{live} tiết từ ngày hiệu lực đang nằm trong đơn nghỉ đã duyệt; xử lý các đơn đó trước")
+    out.problems.extend(_live_case_problems(session, [s.id for s in slots], eff))
     times = {(s.weekday, s.period) for s in slots}
     out.warnings.extend(_recipient_warnings(session, user, to_id, names.get(to_id, to_id), times, eff))
     out.notify = [from_id, to_id]
@@ -432,8 +461,7 @@ def preview_move(session: Session, user: CurrentUser, pack: Any, params: dict[st
         )
     if out.clashes:
         out.problems.append(f"{len(out.clashes)} chỗ trùng giờ vào {WEEKDAY_LABELS.get(nwd)} tiết {np_}")
-    if live := _live_case_periods(session, list(moving_ids), eff):
-        out.problems.append(f"{live} tiết từ ngày hiệu lực đang nằm trong đơn nghỉ đã duyệt; xử lý các đơn đó trước")
+    out.problems.extend(_live_case_problems(session, list(moving_ids), eff))
     names = _names(session, user, set(teachers))
     for tid in teachers:
         out.warnings.extend(_recipient_warnings(session, user, tid, names.get(tid, tid), {(nwd, np_)}, eff))
@@ -586,14 +614,9 @@ def notices_for(session: Session, user: CurrentUser) -> list[DataChange]:
     return sorted((c for c in rows if user.id in (c.notified or [])), key=lambda c: c.effective_from)
 
 
-def _lock_tenant(session: Session, tenant_id: str) -> None:
-    """Tuần tự hóa áp dụng và hoàn tác trong một trường tới hết giao dịch: Postgres dùng pg_advisory_xact_lock (tự nhả
-    khi commit hay rollback). Preview chạy SAU khi có khóa nên thấy mọi thay đổi đã commit trước đó (READ COMMITTED).
-    SQLite (test) đã tuần tự hóa việc ghi ở mức file nên bỏ qua."""
-    if session.get_bind().dialect.name != "postgresql":
-        return
-    key = int.from_bytes(hashlib.sha256(f"datachange:{tenant_id}".encode()).digest()[:8], "big", signed=True)
-    session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": key})
+# Áp dụng và hoàn tác lấy khóa thời khóa biểu của trường (cùng khóa với sinh tiết của đơn nghỉ và nạp thời khóa biểu).
+# Preview chạy SAU khi có khóa nên thấy mọi thay đổi đã commit trước đó (READ COMMITTED).
+_lock_tenant = lock_timetable
 
 
 def can_revert(change: DataChange, today: date | None = None) -> bool:
@@ -631,7 +654,19 @@ def apply(session: Session, user: CurrentUser, pack: Any, change_id: str) -> Dat
     _claim(session, change, "proposed", "applied", applied_by=user.id, applied_at=clock.now())
     undo = _APPLY[change.kind](session, user, params)
     if change.kind in _SLOT_KINDS:
-        _assert_no_clash_after_write(session, user, undo, params["effective_from"])
+        rows = list(undo.get("created") or []) + [e["id"] for e in undo.get("edited") or []]
+        clash = _clash_after_write(
+            session,
+            user,
+            rows,
+            params["effective_from"],
+            exclude=_touched(undo),
+            check_class=change.kind == "move_period",
+        )
+        if clash:
+            raise VersionConflict(
+                f"Lịch vừa đổi trùng giờ {clash}, có thể do một thay đổi khác vừa áp dụng; tải lại để xem"
+            )
     undo["seq"] = _next_seq(session, user)
     change.undo = undo
     change.diff = pv.diff
@@ -663,8 +698,26 @@ def revert(session: Session, user: CurrentUser, change_id: str) -> DataChange:
     if change.kind in _SLOT_KINDS:
         _assert_no_later_dependents(session, user, change)
     _claim(session, change, "applied", "reverted", closed_by=user.id, closed_at=clock.now())
-    _REVERT[change.kind](session, user, change.undo or {}, change.effective_from)
+    undo = change.undo or {}
+    _REVERT[change.kind](session, user, undo, change.effective_from)
     session.flush()
+    if change.kind in _SLOT_KINDS:
+        # Lịch khôi phục không được trùng với lịch hiện tại (thay đổi sau dùng giáo viên hay ô đã trống). Lỗi thì cả giao
+        # dịch rollback, lịch giữ nguyên.
+        restored = [c["id"] for c in undo.get("closed") or []] + [e["id"] for e in undo.get("edited") or []]
+        clash = _clash_after_write(
+            session,
+            user,
+            restored,
+            change.effective_from,
+            exclude=_touched(undo),
+            check_class=change.kind == "move_period",
+            shared_subjects=set(undo.get("cohabit") or []),
+        )
+        if clash:
+            raise InvalidTransition(
+                f"Hoàn tác sẽ làm trùng giờ {clash} với lịch đã đổi sau đó; hoàn tác hoặc sửa thay đổi đó trước"
+            )
     record_audit(
         session,
         tenant_id=user.tenant_id,
@@ -737,25 +790,41 @@ def _assert_no_later_dependents(session: Session, user: CurrentUser, change: Dat
         )
 
 
-def _assert_no_clash_after_write(session: Session, user: CurrentUser, undo: dict, eff: date) -> None:
-    """Kiểm lại trong cùng giao dịch, SAU khi ghi: dòng mới hoặc vừa sửa không được trùng giờ với dòng khác của cùng giáo
-    viên hay cùng lớp ở ngày nào từ `eff`. Lớp chặn cuối nếu preview đọc phải dữ liệu cũ."""
-    ids = set(undo.get("created") or []) | {e["id"] for e in undo.get("edited") or []}
+def _clash_after_write(
+    session: Session,
+    user: CurrentUser,
+    ids: list[str],
+    eff: date,
+    *,
+    exclude: set[str],
+    check_class: bool,
+    shared_subjects: set[str] | None = None,
+) -> str | None:
+    """Kiểm lại trong cùng giao dịch, SAU khi ghi (áp dụng hay hoàn tác), theo đúng luật của preview: các dòng `ids` không
+    được trùng giờ với dòng khác của cùng giáo viên ở ngày nào từ `eff`; khi `check_class` (đổi tiết) thì cũng không được
+    trùng với dòng khác của cùng lớp, trừ môn trong `shared_subjects` (ô vốn có nhiều giáo viên trước khi đổi). Dòng của
+    chính thay đổi (`exclude`) không tính. Trả mô tả chỗ trùng đầu tiên, hoặc None."""
     if not ids:
-        return
+        return None
+    shared = shared_subjects or set()
     for s in session.scalars(tenant_select(TimetableSlot, user).where(TimetableSlot.id.in_(ids))):
+        same_resource = TimetableSlot.teacher_id == s.teacher_id
+        if check_class:
+            same_resource = or_(same_resource, func.lower(TimetableSlot.class_id) == s.class_id.lower())
         same_time = _overlapping(tenant_select(TimetableSlot, user), eff).where(
-            TimetableSlot.id != s.id,
+            TimetableSlot.id.not_in(exclude | {s.id}),
             TimetableSlot.weekday == s.weekday,
             TimetableSlot.period == s.period,
-            or_(TimetableSlot.teacher_id == s.teacher_id, func.lower(TimetableSlot.class_id) == s.class_id.lower()),
+            same_resource,
         )
         for t in session.scalars(same_time):
-            if _ranges_meet(s, t, eff):
-                raise VersionConflict(
-                    f"Lịch vừa đổi trùng giờ {WEEKDAY_LABELS.get(s.weekday)} tiết {s.period} (lớp {t.class_id}), "
-                    "có thể do một thay đổi khác vừa áp dụng; tải lại để xem"
-                )
+            if not _ranges_meet(s, t, eff):
+                continue
+            if t.teacher_id != s.teacher_id and _subject_key(t.subject) in shared:
+                continue
+            who = "cùng giáo viên" if t.teacher_id == s.teacher_id else "cùng lớp"
+            return f"{WEEKDAY_LABELS.get(s.weekday)} tiết {s.period} (lớp {t.class_id}, {who})"
+    return None
 
 
 # ---------- ghi thời khóa biểu ----------
@@ -807,7 +876,24 @@ def _apply_move(session: Session, user: CurrentUser, params: dict[str, Any]) -> 
         for s in _class_subject_slots(session, user, params["class_id"], params["subject"], eff)
         if s.weekday == params["weekday"] and s.period == params["period"]
     ]
-    return _split(session, slots, eff, weekday=params["new_weekday"], period=params["new_period"])
+    moving = {s.id for s in slots}
+    # Môn khác cùng lớp ở ô cũ (lớp chia nhóm, hai người cùng dạy): hoàn tác đưa tiết về ô đó không tính là trùng.
+    cohabit = sorted(
+        {
+            _subject_key(t.subject)
+            for t in session.scalars(
+                _overlapping(tenant_select(TimetableSlot, user), eff).where(
+                    func.lower(TimetableSlot.class_id) == params["class_id"].strip().lower(),
+                    TimetableSlot.weekday == params["weekday"],
+                    TimetableSlot.period == params["period"],
+                )
+            )
+            if t.id not in moving
+        }
+    )
+    undo = _split(session, slots, eff, weekday=params["new_weekday"], period=params["new_period"])
+    undo["cohabit"] = cohabit
+    return undo
 
 
 def _apply_add_teacher(session: Session, user: CurrentUser, params: dict[str, Any]) -> dict:
@@ -829,9 +915,15 @@ def _apply_add_teacher(session: Session, user: CurrentUser, params: dict[str, An
 
 
 def _used(session: Session, slot_ids: list[str], eff: date | None = None) -> bool:
+    """Có tiết của đơn nghỉ còn xử lý (chờ duyệt hoặc đã duyệt) gắn vào các dòng này. Đơn nháp, đã hoàn tất, bị từ chối
+    hay đã hủy không chặn."""
     if not slot_ids:
         return False
-    stmt = select(CasePeriod.id).where(CasePeriod.slot_id.in_(slot_ids))
+    stmt = (
+        select(CasePeriod.id)
+        .join(Case, Case.id == CasePeriod.case_id)
+        .where(CasePeriod.slot_id.in_(slot_ids), Case.state.in_(_LIVE_CASE_STATES))
+    )
     if eff is not None:
         stmt = stmt.where(CasePeriod.date >= eff)
     return session.scalar(stmt.limit(1)) is not None
@@ -842,6 +934,13 @@ def _revert_slots(session: Session, user: CurrentUser, undo: dict, eff: date) ->
     edited = list(undo.get("edited") or [])
     if _used(session, created) or _used(session, [e["id"] for e in edited], eff):
         raise InvalidTransition("Lịch mới đã có đơn nghỉ hoặc dạy thay gắn vào; xử lý các đơn đó trước khi hoàn tác")
+    # Tiết của đơn không còn xử lý (từ chối, hủy, hoàn tất) vẫn trỏ vào dòng sắp xóa: chuyển về dòng gốc được khôi phục
+    # (`_split` ghi `closed` và `created` theo cùng thứ tự), để không vỡ khóa ngoại và lịch sử vẫn đọc được.
+    origin = {new: old["id"] for new, old in zip(created, undo.get("closed") or [], strict=False)}
+    if created:
+        for p in session.scalars(select(CasePeriod).where(CasePeriod.slot_id.in_(created))):
+            p.slot_id = origin.get(p.slot_id)
+        session.flush()
 
     def _slot(sid: str) -> TimetableSlot:
         slot = session.scalar(tenant_select(TimetableSlot, user).where(TimetableSlot.id == sid))
@@ -869,11 +968,22 @@ def _revert_add_teacher(session: Session, user: CurrentUser, undo: dict, eff: da
         return
     in_use = (
         session.scalar(select(TimetableSlot.id).where(TimetableSlot.teacher_id == uid).limit(1))
-        or session.scalar(select(Case.id).where(Case.requester_id == uid).limit(1))
+        or session.scalar(select(Case.id).where(or_(Case.requester_id == uid, Case.approver_id == uid)).limit(1))
+        or session.scalar(select(ApprovalStep.id).where(ApprovalStep.approver_id == uid).limit(1))
         or session.scalar(select(SubstituteProposal.id).where(SubstituteProposal.teacher_id == uid).limit(1))
+        or session.scalar(
+            select(LessonHandover.id)
+            .where(or_(LessonHandover.created_by == uid, LessonHandover.updated_by == uid))
+            .limit(1)
+        )
     )
     if in_use:
-        raise InvalidTransition("Giáo viên mới đã có lịch dạy hoặc đơn; không hoàn tác được")
+        raise InvalidTransition("Giáo viên mới đã có lịch dạy, đơn, bố trí hoặc bàn giao; không hoàn tác được")
+    pending = session.scalars(tenant_select(DataChange, user).where(DataChange.status == "proposed"))
+    if any((c.params or {}).get("to_teacher_id") == uid for c in pending):
+        raise InvalidTransition(
+            "Giáo viên mới đang được nêu trong đề xuất chờ áp dụng; bỏ đề xuất đó trước khi hoàn tác"
+        )
     session.delete(new)
     session.flush()
 

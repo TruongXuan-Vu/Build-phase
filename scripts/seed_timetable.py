@@ -24,6 +24,7 @@ from src.config import get_settings  # noqa: E402
 from src.core.security import hash_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
 from src.db.models import Campus, TimetableSlot, User  # noqa: E402
+from src.services.timetable_lock import lock_timetable  # noqa: E402
 
 DEFAULT_TENANT = "demo-school"
 DEFAULT_CAMPUS = ("campus-a", "Cơ sở A")
@@ -71,6 +72,7 @@ def seed_timetable(
         added_users += 1
     session.flush()
 
+    lock_timetable(session, tenant_id)  # cùng khóa với thay đổi dữ liệu và sinh tiết của đơn
     existing_slots = set(session.scalars(select(TimetableSlot.id).where(TimetableSlot.tenant_id == tenant_id)))
     added_slots = 0
     for s in data["slots"]:

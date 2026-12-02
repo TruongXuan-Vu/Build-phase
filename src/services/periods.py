@@ -25,6 +25,7 @@ from src.core.errors import VersionConflict
 from src.db.models import Case, CasePeriod, SubstituteProposal, TimetableSlot
 from src.services import substitutes
 from src.services.calendar import teaching_days
+from src.services.timetable_lock import lock_timetable
 
 # Ca nghỉ không còn "sống": không chặn người đó đi dạy thay
 LEAVE_IGNORED_STATES = ("draft", "rejected", "cancelled")
@@ -70,6 +71,7 @@ def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
     existing = list_periods(session, case)
     if existing:
         return existing
+    lock_timetable(session, case.tenant_id)  # không gắn tiết vào dòng mà thay đổi dữ liệu đang đóng hay xóa
     by_weekday: dict[int, list[TimetableSlot]] = defaultdict(list)
     for slot in teacher_slots(session, case.tenant_id, case.requester_id):
         by_weekday[slot.weekday].append(slot)
