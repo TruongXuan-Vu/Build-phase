@@ -569,7 +569,7 @@ def todo(session: Session, user: CurrentUser) -> list[TodoItem]:
 
     - tiết mình được phân công dạy thay, chưa bắt đầu: tiết còn hạn trả lời (`needs_reply`: xác nhận hoặc từ chối),
       hoặc tiết phân công có hiệu lực ngay (`respond_by` trống: tiết hôm nay, tiết sắp tới gần hơn N giờ, phân công lại
-      sau khi hạn đã đóng; chỉ báo, không cần trả lời), hoặc tiết hôm nay;
+      sau khi hạn đã đóng, tổ trưởng giữ phân công sau xin miễn; chỉ báo, không cần trả lời), hoặc tiết hôm nay;
     - tiết cần dạy bù chưa hẹn giờ, tiết chưa có ghi chú bàn giao (ca của mình đã duyệt, tiết chưa diễn ra, không phải
       tiết dạy bù)."""
     from src.services.handover import is_editable_period

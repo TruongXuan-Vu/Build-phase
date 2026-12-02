@@ -92,7 +92,10 @@ async def test_keeping_the_assignment_after_an_exemption_cannot_be_undone_by_a_d
         )
         s.commit()
     kept = await flow.resolve(await flow.get(detail), "u-head", "keep", period_ids=[pf])
-    assert next(p for p in kept["periods"] if p["id"] == pf)["status"] == "assigned"
+    row = next(p for p in kept["periods"] if p["id"] == pf)
+    assert row["status"] == "assigned"
+    # tổ trưởng giữ phân công: hết hạn từ chối, nhưng KHÔNG ghi như thể người thay đã tự xác nhận
+    assert (row["respond_by"], row["confirmed_at"]) == (None, None)
     r = await client.post(
         f"/api/v1/cover/periods/{pf}/decline", json={"reason": "khong thich"}, headers=auth("u-teacher2")
     )
