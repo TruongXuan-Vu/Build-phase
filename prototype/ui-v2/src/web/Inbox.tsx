@@ -64,7 +64,7 @@ export function InboxView() {
   const sel = items.find((i) => i.id === s.inboxSel) ?? items[0]
   const groups: [Item['bucket'], string][] = [['need', 'Đang chờ bạn'], ['wait', 'Đang chờ người khác'], ['done', 'Đã xong']] // Lịch sử: chỉ xem lại và mở đúng trang để xử lý
   if (s.ui === 'loading') return <div className="grid gap-3 lg:grid-cols-[380px_1fr]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
-  if (!all.length) return <EmptyState icon="clock" title="Chưa có lịch sử" text="Đơn nghỉ, yêu cầu dạy thay và các thay đổi sẽ được ghi lại ở đây." />
+  if (!all.length) return <EmptyState icon="clock" title="Chưa có lịch sử" text="Đơn nghỉ, phân công dạy thay và các thay đổi sẽ được ghi lại ở đây." />
   return (
     <div className="grid gap-3 lg:grid-cols-[400px_minmax(0,1fr)]">
       <section className="surface p-3" aria-label="Lịch sử">

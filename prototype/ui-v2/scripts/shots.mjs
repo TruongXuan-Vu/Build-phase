@@ -61,7 +61,7 @@ const SHOTS = [
   M('03-ux-m1-vice-partial', 'role=vice&flow=leave&step=submitted'),
   M('03-ux-m2-teacher-peek', 'role=teacher&view=timetable&peek=6D'),
   W('03-cover-7-head-declined-needs-person', 'role=head&view=leave&cover=declined'),
-  W('05-now-break-0840', 'role=teacher&view=overview&now=08:40'),
+  W('05-now-break-0822', 'role=teacher&view=overview&now=08:22'),
   W('05-now-after-school', 'role=teacher&view=overview&now=17:30'),
   M('05-now-mobile-week', 'role=teacher&view=overview&now=09:12', { tall: true }),
   M('02-leave-1-teacher-idle', 'role=teacher&flow=leave&step=idle'),
