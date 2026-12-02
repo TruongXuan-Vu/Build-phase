@@ -54,12 +54,12 @@ function TeacherSelect({ value, onChange }: { value: string; onChange: (id: stri
 }
 
 type Pick = 'me' | 'class' | 'teacher'
-export function WeekBoard({ mobile, paging = true, fill }: { mobile?: boolean; paging?: boolean; fill: number }) {
+export function WeekBoard({ mobile, paging = true }: { mobile?: boolean; paging?: boolean }) {
   const school = useSchool()
-  return <Loaded q={school} label="thời khóa biểu" height="h-[600px]">{(s) => s.classes.length ? <Board school={s} mobile={mobile} paging={paging} fill={fill} /> : <EmptyState title="Chưa có thời khóa biểu" text="Trường chưa nạp thời khóa biểu nào còn hiệu lực." />}</Loaded>
+  return <Loaded q={school} label="thời khóa biểu" height="h-[600px]">{(s) => s.classes.length ? <Board school={s} mobile={mobile} paging={paging} /> : <EmptyState title="Chưa có thời khóa biểu" text="Trường chưa nạp thời khóa biểu nào còn hiệu lực." />}</Loaded>
 }
 
-function Board({ school, mobile, paging, fill }: { school: School; mobile?: boolean; paging: boolean; fill: number }) {
+function Board({ school, mobile, paging }: { school: School; mobile?: boolean; paging: boolean }) {
   const me = useMe()
   const { iso: today } = useNow()
   const teaches = me.role === 'teacher' || me.role === 'dept_head'
@@ -79,12 +79,14 @@ function Board({ school, mobile, paging, fill }: { school: School; mobile?: bool
   const options: [Pick, string, string][] = [...(teaches ? [['me', 'Lịch của tôi', 'user'] as [Pick, string, string]] : []), ['class', 'Theo lớp', 'grid'], ...(me.role === 'teacher' ? [] : [['teacher', 'Theo giáo viên', 'users'] as [Pick, string, string]])]
   const caption = `Thời khóa biểu ${who.mode === 'class' ? `lớp ${who.id}` : pick === 'me' ? 'của bạn' : 'của giáo viên'}, tuần ${weekLabel(monday, lastDay)}`
   return (
-    <section className={`${mobile ? 'surface-solid space-y-3' : 'surface space-y-2'} p-3`} aria-label="Thời khóa biểu">
+    <section className={`${mobile ? 'surface-solid space-y-3 p-3' : 'surface flex flex-auto flex-col gap-1.5 px-3 py-2'}`} aria-label="Thời khóa biểu">
       <div className="flex flex-wrap items-center gap-2 px-1">
-        {!paging && !mobile && <h2 className="mr-auto text-[15px] font-bold">Tuần {weekLabel(monday, lastDay)}</h2>}
-        <div className={mobile ? 'w-full' : paging ? 'mr-auto' : ''}><Segments label="Xem lịch" value={pick} options={options} onChange={setPick} /></div>
+        {!paging && !mobile && <h2 className="text-[15px] font-bold">Tuần {weekLabel(monday, lastDay)}</h2>}
+        {!paging && !mobile && <div className="mr-auto"><Legend /></div>}
+        <div className={mobile ? 'w-full' : ''}><Segments label="Xem lịch" value={pick} options={options} onChange={setPick} /></div>
         {pick === 'class' && <select aria-label="Chọn lớp" value={classId} onChange={(e) => setClassId(e.target.value)} className={`${SELECT} ${mobile ? 'flex-1' : ''}`}>{school.classes.map((c) => <option key={c} value={c}>Lớp {c}</option>)}</select>}
         {pick === 'teacher' && <TeacherSelect value={teacherId} onChange={setTeacherId} />}
+        {paging && !mobile && <div className="mx-auto"><Legend /></div>}
         {paging && (
           <div className={`flex items-center gap-1 ${mobile ? 'w-full justify-between' : ''}`} role="group" aria-label="Chuyển tuần">
             <button type="button" aria-label="Tuần trước" onClick={() => move(-7)} className="grid size-11 place-items-center rounded-xl border border-line bg-white"><Icon n="left" /></button>
@@ -94,7 +96,7 @@ function Board({ school, mobile, paging, fill }: { school: School; mobile?: bool
         )}
         {mobile && <div className="w-full"><Segments label="Kiểu xem" value={byDay ? 'day' : 'week'} options={[['week', 'Cả tuần', 'grid'], ['day', 'Từng ngày', 'calendar']]} onChange={(v) => setByDay(v === 'day')} /></div>}
       </div>
-      <div className="px-1"><Legend /></div>
+      {mobile && <div className="px-1"><Legend /></div>}
       {who.id === '' ? <EmptyState icon="user" title="Chọn một giáo viên" text="Thời khóa biểu tuần của giáo viên đó sẽ hiện ở đây." /> : (
         <Loaded q={q} label="thời khóa biểu" height="h-[560px]">{(week) => mobile && byDay ? (
           <>
@@ -103,7 +105,7 @@ function Board({ school, mobile, paging, fill }: { school: School; mobile?: bool
             </div>
             <DayList week={week} who={who} date={week.days.some((d) => d.date === day) ? day : week.days[0].date} onSelect={setOpen} />
           </>
-        ) : <Timetable week={week} who={who} caption={caption} compact={mobile} fill={mobile ? undefined : fill} onSelect={setOpen} />}</Loaded>
+        ) : <Timetable week={week} who={who} caption={caption} compact={mobile} fill={!mobile} onSelect={setOpen} />}</Loaded>
       )}
       {open && <ChangeDialog change={open} onClose={() => setOpen(null)} />}
     </section>

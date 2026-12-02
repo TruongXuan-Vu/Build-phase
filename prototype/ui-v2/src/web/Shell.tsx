@@ -1,9 +1,8 @@
 import { useRef, useState, type CSSProperties } from 'react'
 import { ChatPanel } from '../chat/ChatPanel'
-import { DAY_NAMES, fmtDate, weekdayOf } from '../data/dates'
 import { go, navFor, rolesWith, useRoute, type NavItem, type View } from '../state/nav'
-import { useNow, useSchool } from '../state/school'
-import { roleLabel, useMe } from '../state/session'
+import { useSchool } from '../state/school'
+import { useMe } from '../state/session'
 import { AccountMenu, Forbidden } from '../ui/Account'
 import { Icon } from '../ui/Icon'
 import { useBell } from './bell'
@@ -25,12 +24,12 @@ function useChatWidth() {
 
 function PageBar({ items, view, go }: { items: NavItem[]; view: View; go: (v: View) => void }) {
   return (
-    <nav aria-label="Các trang" className="surface no-scrollbar flex gap-1 overflow-x-auto p-1.5">
+    <nav aria-label="Các trang" className="surface no-scrollbar flex shrink-0 gap-1 overflow-x-auto p-1">
       {items.map((x) => {
         const on = view === x.v
         return (
           <button key={x.v} type="button" aria-current={on ? 'page' : undefined} onClick={() => go(x.v)}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-4 text-[15px] ${on ? 'border-line bg-neutral-bg font-semibold text-ink shadow-[inset_0_-2px_0_#1a1f1c]' : 'border-transparent font-medium text-ink-2 hover:bg-neutral-bg/60'}`}>
+            className={`flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-[15px] ${on ? 'border-line bg-neutral-bg font-semibold text-ink shadow-[inset_0_-2px_0_#1a1f1c]' : 'border-transparent font-medium text-ink-2 hover:bg-neutral-bg/60'}`}>
             <Icon n={x.i} size={18} />{x.l}
           </button>
         )
@@ -60,7 +59,7 @@ function Resizer({ w, set }: { w: number; set: (v: number) => void }) {
         else return
         e.preventDefault()
       }}
-      className="group sticky top-[74px] hidden h-[calc(100dvh-90px)] w-4 shrink-0 cursor-col-resize touch-none select-none items-center justify-center rounded-full min-[1100px]:flex">
+      className="group hidden h-full w-4 shrink-0 cursor-col-resize touch-none select-none items-center justify-center rounded-full min-[1100px]:flex">
       <span className={`h-14 w-1.5 rounded-full transition-colors ${active ? 'bg-ink' : 'bg-ink-3/40 group-hover:bg-ink-3 group-focus-visible:bg-ink'}`} aria-hidden="true" />
     </div>
   )
@@ -70,14 +69,13 @@ export function WebShell() {
   const me = useMe()
   const route = useRoute()
   const school = useSchool().data
-  const now = useNow()
   const { n, target } = useBell()
   const nav = navFor(me.role)
   const page = nav.find((x) => x.v === (route.view ?? nav[0].v))
   const [chatW, setChatW] = useChatWidth()
   const roleName = (code: string) => school?.roles.find((r) => r.code === code)?.label.toLowerCase() ?? 'vai trò khác'
   return (
-    <div className="app-frame">
+    <div className="app-frame min-[1100px]:h-dvh min-[1100px]:overflow-hidden">
       <header className="nav-bar sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 px-3 py-2">
         <div className="flex items-center gap-2 pr-1">
           <span className="relative inline-block h-6 w-8 shrink-0" aria-hidden="true"><span className="absolute left-0 top-0 size-5 rounded-full bg-brand" /><span className="absolute left-2.5 top-1 size-5 rounded-full bg-[#5b8cff] opacity-90" /></span>
@@ -90,16 +88,12 @@ export function WebShell() {
           <AccountMenu />
         </div>
       </header>
-      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 min-[1100px]:flex-row min-[1100px]:items-start min-[1100px]:gap-0" style={{ '--chat-w': `${chatW}px` } as CSSProperties}>
-        <ChatPanel className="h-[460px] w-full shrink-0 min-[1100px]:sticky min-[1100px]:top-[74px] min-[1100px]:h-[calc(100dvh-90px)] min-[1100px]:w-[var(--chat-w)]" />
+      <div className="flex min-w-0 flex-1 flex-col gap-3 p-3 min-[1100px]:min-h-0 min-[1100px]:flex-row min-[1100px]:gap-0" style={{ '--chat-w': `${chatW}px` } as CSSProperties}>
+        <ChatPanel className="h-[460px] w-full shrink-0 min-[1100px]:h-full min-[1100px]:w-[var(--chat-w)]" />
         <Resizer w={chatW} set={setChatW} />
-        <main className="flex min-w-0 flex-1 flex-col gap-4 min-[1100px]:min-h-[calc(100dvh-90px)]" aria-label={roleLabel(me)}>
-          <div>
-            <h1 className="on-bg text-[44px] font-semibold leading-[1.1] tracking-[-0.02em]">{page?.l ?? 'Không có quyền'}</h1>
-            <p className="on-bg-2 mt-1 text-[15px]">{DAY_NAMES[weekdayOf(now.iso)]}, {fmtDate(now.iso)} · {roleLabel(me)}</p>
-          </div>
+        <main className="flex min-w-0 flex-1 flex-col gap-3" aria-label={page?.l ?? 'Không có quyền'}>
           <PageBar items={nav} view={page?.v ?? nav[0].v} go={go} />
-          <div className="flex flex-1 flex-col *:flex-1">
+          <div className="scroll-thin relative flex flex-1 flex-col *:flex-auto min-[1100px]:min-h-0 min-[1100px]:overflow-y-auto min-[1100px]:rounded-[var(--radius-card)]">
             {page ? <PageView view={page.v} id={route.id} /> : <Forbidden forWho={rolesWith(route.view!).map(roleName).join(', ') || 'vai trò khác'} home={() => go(nav[0].v)} />}
           </div>
         </main>

@@ -17,6 +17,7 @@ import { ThreadButton } from './History'
 import { OpenPeriods, TodayStatus } from './OpenPeriods'
 import { ChangeDialog } from './WeekBoard'
 
+const MINE = 'Đang chờ bạn'
 const rowsOf = (c: Card) => c.blocks.flatMap((b) => (b.type === 'period_rows' ? b.rows : []))
 
 function RequesterWeek({ request, cards, mobile }: { request: CaseOut; cards: Card[]; mobile?: boolean }) {
@@ -42,7 +43,7 @@ function RequesterWeek({ request, cards, mobile }: { request: CaseOut; cards: Ca
         {last > first && <><Button icon="left" disabled={monday === first} onClick={() => setMonday(addDays(monday, -7))}>Tuần trước</Button><Button disabled={monday === last} onClick={() => setMonday(addDays(monday, 7))}>Tuần sau<Icon n="right" /></Button></>}
         <Legend />
       </div>
-      <Loaded q={q} label="thời khóa biểu" height="h-[460px]">{(week) => <Timetable week={week} who={{ mode: 'teacher', id: request.requester_id }} caption={`Thời khóa biểu tuần ${label} của người xin nghỉ`} compact={mobile} fill={mobile ? undefined : 560} onSelect={select} />}</Loaded>
+      <Loaded q={q} label="thời khóa biểu" height="h-[460px]">{(week) => <Timetable week={week} who={{ mode: 'teacher', id: request.requester_id }} caption={`Thời khóa biểu tuần ${label} của người xin nghỉ`} compact={mobile} onSelect={select} />}</Loaded>
       {open && <ChangeDialog change={open} onClose={() => setOpen(null)} />}
       {picking && <PickTeacher {...picking} onClose={() => setPicking(null)} />}
     </section>
@@ -78,14 +79,13 @@ function RequestView({ threadId, mobile }: { threadId: string; mobile?: boolean 
       const week = request.data && (mobile
         ? <details className="surface-solid p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 font-bold"><Icon n="calendar" />Xem trên thời khóa biểu</summary><div className="mt-2"><RequesterWeek request={request.data} cards={cards} mobile /></div></details>
         : <RequesterWeek request={request.data} cards={cards} />)
-      const decides = !!head?.actions.length
       return (
         <div className="space-y-3" data-request={threadId}>
           {head && <CardView card={head} hideActions skip={['period_rows', 'citation']} />}
           {week}
           {others.map((c) => <CardView key={c.id} card={c} />)}
           {rest.length > 0 && <section className="surface-solid space-y-3 p-4 text-ink" aria-label="Phương án và căn cứ">{rest.map((b, i) => <BlockView key={i} block={b} />)}</section>}
-          {decides && <DecisionBar card={head} mobile={mobile} />}
+          {head?.actions.some((a) => !a.disabled_reason) && <DecisionBar card={head} mobile={mobile} />}
         </div>
       )
     }}</Loaded>
@@ -109,14 +109,14 @@ export function RequestsPage({ id, mobile }: { id: string | null; mobile?: boole
         const picked = id ?? (mobile ? null : (mine[0]?.id ?? null))
         if (!items.length && !picked) return <EmptyState icon="inbox" title={head ? 'Chưa có đơn nào trong tổ' : 'Chưa có đơn nào chờ bạn duyệt'} text="Khi giáo viên gửi đơn, cả gói phương án dạy thay sẽ hiện ở đây." />
         const list = (label: string, ts: Thread[]) => ts.length > 0 && (
-          <div><h2 className="px-1 pb-1 text-[13px] font-bold uppercase tracking-wide text-ink-3">{label} · {ts.length}</h2>
-            <ul className="grid gap-2 md:grid-cols-2 min-[1500px]:grid-cols-3">{ts.map((t) => <li key={t.id}><ThreadButton t={t} on={t.id === picked} open={() => go('leave', t.id)} /></li>)}</ul></div>
+          <details open={label === MINE || ts.some((t) => t.id === picked)}><summary className="flex min-h-8 cursor-pointer items-center gap-1 px-1 text-[13px] font-bold uppercase tracking-wide text-ink-2"><Icon n="down" size={14} />{label} · {ts.length}</summary>
+            <ul className="mt-1 grid gap-2 p-1 md:grid-cols-2 min-[1280px]:grid-cols-3">{ts.map((t) => <li key={t.id}><ThreadButton t={t} on={t.id === picked} open={() => go('leave', t.id)} /></li>)}</ul></details>
         )
         if (mobile && picked) return <div className="space-y-3"><Button icon="left" onClick={() => go('leave')}>Về danh sách</Button><RequestView key={picked} threadId={picked} mobile /></div>
         return (
           <>
-            {items.length > 0 && <section className="surface space-y-3 p-3" aria-label="Các đơn">
-              {mine.length ? list('Đang chờ bạn', mine) : <p className="px-1 text-[14px] text-ink-2">Không có đơn nào đang chờ bạn{head ? '' : ' duyệt'}.</p>}
+            {items.length > 0 && <section className="surface space-y-1 p-2" aria-label="Các đơn">
+              {mine.length ? list(MINE, mine) : <p className="px-1 text-[14px] text-ink-2">Không có đơn nào đang chờ bạn{head ? '' : ' duyệt'}.</p>}
               {list('Đang chờ người khác', waiting)}
             </section>}
             {picked && <RequestView key={picked} threadId={picked} />}

@@ -68,10 +68,10 @@ export function AuditPage({ mobile }: { mobile?: boolean }) {
             {mobile ? (
               <ul className="space-y-2">{rows.map((e) => <li key={e.id} className="rounded-xl bg-white p-3 ring-1 ring-line"><p className="font-semibold text-ink">{e.action_label}</p><p className="text-[14px] text-ink">{e.actor_name ?? 'Hệ thống'}{e.requester_name ? ` · đơn của ${e.requester_name}` : ''}</p><p className="text-[13px] text-ink-2">{when(e)}{detail(e, nameOf) && ` · ${detail(e, nameOf)}`}</p></li>)}</ul>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-line bg-white">
+              <div className="scroll-thin overflow-auto rounded-xl border border-line bg-white min-[1100px]:min-h-60 min-[1100px]:flex-[1_1_0]" tabIndex={0} role="region" aria-label="Bảng nhật ký">
                 <table className="w-full text-left text-[14px]">
                   <caption className="sr-only">Nhật ký, mới nhất ở trên</caption>
-                  <thead className="bg-neutral-bg text-[13px] text-ink-2"><tr>{['Lúc', 'Người làm', 'Hành động', 'Đơn của', 'Chi tiết'].map((x) => <th key={x} scope="col" className="px-3 py-2 font-semibold">{x}</th>)}</tr></thead>
+                  <thead className="sticky top-0 bg-neutral-bg text-[13px] text-ink-2"><tr>{['Lúc', 'Người làm', 'Hành động', 'Đơn của', 'Chi tiết'].map((x) => <th key={x} scope="col" className="px-3 py-2 font-semibold">{x}</th>)}</tr></thead>
                   <tbody className="divide-y divide-divider">{rows.map((e) => (
                     <tr key={e.id} data-audit={e.action}><td className="whitespace-nowrap px-3 py-2 text-ink-2">{when(e)}</td><td className="px-3 py-2 font-semibold text-ink">{e.actor_name ?? 'Hệ thống'}</td><td className="px-3 py-2 text-ink">{e.action_label}</td><td className="px-3 py-2 text-ink">{e.requester_name}</td><td className="px-3 py-2 text-ink-2">{detail(e, nameOf)}</td></tr>))}</tbody>
                 </table>

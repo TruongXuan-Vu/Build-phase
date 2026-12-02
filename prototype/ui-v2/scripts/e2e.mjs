@@ -33,7 +33,7 @@ const vn = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 async function freeTeachingDay(page) {
   await open(page, 'timetable')
   for (let week = 0; week < 8; week++) {
-    await page.getByRole('button', { name: 'Tuần sau' }).click()
+    await page.getByRole('button', { name: 'Tuần sau', exact: true }).click()
     await page.waitForResponse((r) => r.url().includes('/timetable') && r.ok())
     await page.waitForTimeout(300)
     const days = await page.locator('[role=gridcell]').evaluateAll((cells) => {
@@ -55,25 +55,26 @@ try {
   const teacher = await person('teacher')
   const day = await step(teacher, 'Giáo viên tìm một ngày có tiết, chưa có đơn', () => freeTeachingDay(teacher))
 
-  const card = await step(teacher, `Nhờ Trợ lý xin nghỉ ngày ${vn(day)} bằng một câu, nhận thẻ đơn nháp`, async () => {
+  const card = await step(teacher, `Nhờ Trợ lý xin nghỉ ngày ${vn(day)} bằng một câu, bản nháp mở ở băng chuyền Đơn của tôi`, async () => {
     const box = teacher.getByPlaceholder('Nhắn cho trợ lý')
     await box.fill(`Em xin nghỉ ốm ngày ${vn(day)} vì đi khám bệnh`)
     await box.press('Enter')
-    const draft = teacher.locator('[data-card=leave_draft]').last()
+    const draft = teacher.locator('[data-testid=coverflow] [data-mine=draft]')
     await draft.waitFor({ timeout: LLM_MS })
-    assert.match(await draft.innerText(), new RegExp(vn(day)))
+    assert.match(await draft.innerText(), new RegExp(vn(day).slice(0, 5)))
+    assert.equal(await teacher.locator('aside [data-card=leave_draft]').count(), 0)
     return draft
   })
 
-  const caseId = await step(teacher, 'Tạo đơn nháp từ thẻ rồi gửi duyệt', async () => {
-    await card.locator('[data-action=create_draft]').click()
-    if (await teacher.getByRole('dialog').count()) await confirmDialog(teacher)
+  const caseId = await step(teacher, 'Mở bản nháp, tạo đơn bằng một nút rồi gửi duyệt', async () => {
+    await card.click()
+    await teacher.locator('[data-action=create_draft_run]').click()
     const own = teacher.locator('[data-card=own_request]').last()
     await own.waitFor()
     const id = await own.getAttribute('data-case')
     await own.locator('[data-action=submit]').click()
     await teacher.waitForTimeout(300)
-    if (await teacher.getByRole('dialog').count()) await confirmDialog(teacher)
+    if ((await teacher.getByRole('dialog').count()) > 1) await confirmDialog(teacher)
     await own.getByText('Chờ duyệt', { exact: true }).first().waitFor()
     return id
   })

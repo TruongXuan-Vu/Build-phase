@@ -16,7 +16,8 @@ export function applyEvent(t: Turn, { event, data }: SseEvent): Turn {
     case 'token':
       return { ...t, text: t.text + String(data.text ?? '') }
     case 'card': {
-      const card = data.card as Card
+      const raw = data.card as Card
+      const card = raw.type === 'leave_draft' ? { ...raw, id: `${raw.id}/${t.startedAt}` } : raw
       return { ...t, cards: [...t.cards.filter((c) => c.id !== card.id), card] }
     }
     case 'done':
