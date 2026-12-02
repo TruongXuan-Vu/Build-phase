@@ -80,6 +80,7 @@ def test_any_day_gives_the_four_cases_in_their_state(session, on, day):
     statuses = [p.status for p in session.scalars(select(CasePeriod).where(CasePeriod.case_id == short.id))]
     assert statuses.count("open") == 1 and "assigned" in statuses and short.date_from > day
     assert cases["awaiting_approval"][0].date_from > day
+    assert len({c.date_from for group in cases.values() for c in group}) == 4
 
     cfg = get_approval_config()
     teacher = seed._Demo(session).teacher

@@ -135,6 +135,7 @@ class _Demo:
         self.pack = get_pack()
         self.cfg = from_pack(self.pack.model_dump())
         self.today = clock.local_now().date()
+        self.leave_days: set[date] = set()
         self.teacher = self.user(f"u-{TEACHER}")
         self.head = self.user(f"u-{DEPT_HEAD}")
         self.principal = self.user("u-principal")
@@ -166,8 +167,9 @@ class _Demo:
     ) -> tuple[CurrentUser, date]:
         for day in days:
             for who in people:
-                if suits(who, day):
+                if day not in self.leave_days and suits(who, day):
                     people.remove(who)
+                    self.leave_days.add(day)
                     return who, day
         raise SystemExit("Không tìm được ngày phù hợp cho đơn mẫu: kiểm tra lịch nghỉ lễ và ngày của máy")
 
