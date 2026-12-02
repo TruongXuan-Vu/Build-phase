@@ -322,7 +322,6 @@ def count_working_days(ctx: ToolContext, args: DaysArgs) -> ToolResult:
 def _match_leave_type(ctx: ToolContext, raw: str | None) -> str | None:
     if not raw:
         return None
-    """Mã loại nghỉ từ mã, tên, hoặc cụm có chứa từ đặc trưng của tên ("ốm" -> Nghỉ ốm). Mơ hồ (hòa điểm) thì None."""
     key = fold(raw)
     for lt in ctx.pack.leave_types:
         if key == lt.code or key == fold(lt.name):

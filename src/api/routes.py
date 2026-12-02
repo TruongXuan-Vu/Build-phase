@@ -105,7 +105,7 @@ async def chat(
 ) -> ChatResponse:
     """Chat với AI agent. Nếu agent đang chờ human review, response chứa hướng dẫn resume.
 
-    Bỏ trống `session_id` → server mở thread mới. Có `session_id` → phải là thread của chính người gọi, nếu không 404."""
+    Bỏ trống `session_id` → vào cuộc trò chuyện duy nhất của người gọi. Có `session_id` → phải là thread của chính người gọi, nếu không 404."""
     session_id = _session_for(request, user)
     bind = session.get_bind()
     try:

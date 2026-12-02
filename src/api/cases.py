@@ -780,8 +780,8 @@ def draft_handover(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> Card:
-    """Tách giáo án dán vào thành BẢN NHÁP ghi chú theo tiết (thẻ `handover_draft`). KHÔNG ghi gì. Có LLM thì LLM tách;
-    không có hoặc lỗi thì tách bằng luật; không tách được thì trả thẻ không có nút lưu để nhập tay. Chỉ người xin nghỉ."""
+    """Tách giáo án dán vào thành BẢN NHÁP ghi chú theo tiết (thẻ `handover_draft`). KHÔNG ghi gì. LLM tách;
+    LLM tắt, lỗi hoặc không tách được thì trả thẻ không có nút lưu để nhập tay. Chỉ người xin nghỉ."""
     draft = handover_svc.draft_from_text(session, user, case_id, body.text, config)
     return card_svc.handover_draft_card(draft, user, config)
 
