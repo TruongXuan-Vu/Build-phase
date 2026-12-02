@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from src.config import get_settings
 from src.core import clock
-from src.core.security import create_access_token, hash_password
+from src.core.security import create_access_token, hash_password, new_login
 from src.db.models import User
 from src.packs import reload_pack
 from tests.pack_util import pack_dict
@@ -75,7 +75,8 @@ def span():
 
 
 def login(uid, role):
-    return {"Authorization": f"Bearer {create_access_token(user_id=uid, tenant_id='t1', role=role)}"}
+    token = create_access_token(user_id=uid, tenant_id="t1", role=role, login=new_login())
+    return {"Authorization": f"Bearer {token}"}
 
 
 def new_body():

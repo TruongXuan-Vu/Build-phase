@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.core import clock
-from src.core.security import create_access_token, hash_password
+from src.core.security import create_access_token, hash_password, new_login
 from src.db.base import Base, get_session
 from src.db.models import Campus, TimetableSlot, User
 
@@ -100,7 +100,7 @@ def app(engine):
 def auth():
     def _headers(user_id: str) -> dict:
         tenant, role = USERS[user_id][:2]
-        token = create_access_token(user_id=user_id, tenant_id=tenant, role=role)
+        token = create_access_token(user_id=user_id, tenant_id=tenant, role=role, login=new_login())
         return {"Authorization": f"Bearer {token}"}
 
     return _headers
