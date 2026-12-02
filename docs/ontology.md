@@ -13,7 +13,7 @@ File này chốt tên thực thể và trạng thái để mọi người dùng 
 | `Tenant` | Một trường (hoặc một doanh nghiệp ở pack config) | `id`, `name`, `pack_id` | Mọi bảng khác có `tenant_id` (XD-02 rút gọn) |
 | `Campus` | Cơ sở của trường | `id`, `tenant_id`, `name` | Đơn được định tuyến duyệt theo cơ sở của người tạo |
 | `User` | Tài khoản đăng nhập | `id`, `tenant_id`, `email`, `name`, `role`, `extra_roles[]?`, `teacher_id?`, `department?`, `campus_id?` | `role` xem §3; `extra_roles` là vai trò phụ (người nhiều vai trò, chọn vai trò khi đăng nhập, mọi kiểm tra quyền xét đủ các vai trò). `department` là tổ chuyên môn (chuỗi, ví dụ "Toán"); tổ trưởng thấy đơn và bố trí người thay cho người cùng `department`. `campus_id` là cơ sở làm việc (hiệu trưởng cấp trường thì để trống). `email` duy nhất toàn hệ thống vì đăng nhập chỉ nhận email và mật khẩu |
-| `Delegation` | Ủy quyền duyệt đơn | `id`, `tenant_id`, `principal_id`, `delegate_id`, `campus_id`, `valid_from`, `valid_to`, `revoked_at?` | Hiệu trưởng ủy cho một thành viên BGH (`delegate_id`) theo cơ sở, trong khoảng ngày. Hiệu lực khi chưa thu hồi và `valid_from` ≤ hôm nay ≤ `valid_to` (tính cả hai đầu, giờ Việt Nam). Thu hồi bằng đặt `revoked_at`, không xóa dòng |
+| `Delegation` | Ủy quyền duyệt đơn (**đã bỏ 02/12/2026**) | — | Hiệu trưởng và phó hiệu trưởng cùng duyệt trực tiếp, không ủy quyền, một cơ sở. Bảng `delegations` (migration 0003) còn trong DB nhưng không còn model, API `/delegations` trả `404` |
 | `Teacher` | Giáo viên | `id`, `tenant_id`, `name`, `department`, `subjects[]` | `department` là tổ chuyên môn. Không có trần số tiết dạy thay (đã xác nhận 18/11) |
 | `Class` | Lớp học | `id`, `tenant_id`, `name`, `grade` | Ví dụ 8A |
 | `TimetableSlot` | Một tiết cố định hằng tuần trong thời khóa biểu của giáo viên | `id`, `tenant_id`, `teacher_id` (`User.id`), `class_id`, `subject`, `weekday` (1 = thứ Hai … 6 = thứ Bảy), `period`, `room?` | Dữ liệu thật do T-025 nạp; seed mẫu cho dev. Định dạng nạp ở `docs/api-contract.md` |
@@ -95,7 +95,7 @@ Tên vai trò là chuỗi lấy từ cấu hình, không phải enum. `registrar
 | `principal` (hiệu trưởng) | Toàn trường (mọi cơ sở) | **Không tạo hay gửi đơn** (xin nghỉ ngoài hệ thống; trả `403` nêu rõ). Duyệt mọi đơn (duy nhất duyệt đơn của BGH); bố trí và xử lý xin miễn/dạy bù; tạo, xem, thu hồi ủy quyền |
 | `admin` (điều phối viên) | Toàn trường | Sửa pack YAML; không duyệt, không tạo đơn |
 
-Mọi truy vấn lọc theo `tenant_id` của người dùng. Ca ngoài phạm vi xem (khác tenant, khác tổ, khác cơ sở không được ủy quyền, đơn người khác) trả `404`, không lộ việc ca có tồn tại. Ngoại lệ: BGH từng được ủy quyền cho cơ sở của ca nhưng nay **hết hạn hoặc bị thu hồi** nhận `403` nêu rõ lý do khi cố thao tác. Phạm vi của vai trò điều phối suy từ cấu hình: vai trò duyệt (`approver_role`) là cả trường, vai trò ủy quyền (`delegate_role`) theo cơ sở được ủy quyền, các vai trò còn lại trong `coordinator_roles` theo tổ. `admin` xem cả trường (đang viết tạm trong code, chuyển vào pack khi chốt vai trò).
+Mọi truy vấn lọc theo `tenant_id` của người dùng. Ca ngoài phạm vi xem (khác tenant, khác tổ, đơn người khác) trả `404`, không lộ việc ca có tồn tại. Phạm vi của vai trò điều phối suy từ cấu hình: Ban Giám hiệu (`approver_role` và `co_approver_role`, cùng quyền, không ủy quyền) là cả trường (một cơ sở), các vai trò còn lại trong `coordinator_roles` theo tổ. `admin` xem cả trường (đang viết tạm trong code, chuyển vào pack khi chốt vai trò).
 
 ## 4. Quan hệ chính
 

@@ -76,6 +76,7 @@ class DecisionBody(BaseModel):
     # Duyệt một phần: các tiết ngoại lệ giữ lại chờ tổ trưởng chốt (chỉ dùng với approve), theo ngày + số tiết hoặc id tiết
     hold: list[HoldItem] = Field(default_factory=list, max_length=200)
     hold_period_ids: list[str] = Field(default_factory=list, max_length=500)
+    partial: bool = False  # nút "duyệt một phần": bắt buộc có tiết giữ lại (không ngầm duyệt cả gói)
 
 
 class PlanItem(BaseModel):
@@ -360,9 +361,20 @@ def _detail(session: Session, case: Case, user: CurrentUser, config: ApprovalCon
     )
 
 
-def _audit(a: AuditLog, hide_reason: bool = False, coordinator: bool = False) -> AuditOut:
-    """`hide_reason`: người xin nghỉ. `coordinator`: người thấy được lý do từ chối phân công (cover.sees_decline_reason)."""
+# Phần của nhật ký duyệt chỉ người thấy gói phương án được xem (tiết bị giữ, phương án không dùng được)
+_PLAN_ONLY_KEYS = ("partial", "plan_conflicts")
+
+
+def _audit(a: AuditLog, hide_reason: bool = False, coordinator: bool = False, show_plan: bool = True) -> AuditOut:
+    """`hide_reason`: người xin nghỉ. `coordinator`: người thấy được lý do từ chối phân công (cover.sees_decline_reason).
+    `show_plan`: người thấy gói phương án (svc.sees_plan); người khác không thấy tiết nào bị giữ khi duyệt một phần."""
     result = a.tool_result
+    if not show_plan and result and a.action == "case.approve":
+        result = {k: v for k, v in result.items() if k not in _PLAN_ONLY_KEYS}
+        if isinstance(result.get("periods"), list):
+            result["periods"] = [
+                {k: v for k, v in e.items() if k != "held"} if isinstance(e, dict) else e for e in result["periods"]
+            ]
     if not coordinator and result and "reason" in result and a.action in cover_svc.COORDINATOR_ONLY_REASON_ACTIONS:
         result = {k: v for k, v in result.items() if k != "reason"}  # lý do từ chối chỉ tổ trưởng thấy
     if hide_reason and result and "reason" in result and a.action == "case.request_exemption":
@@ -412,7 +424,7 @@ def case_audit(
     show_plan = svc.sees_plan(session, user, case, config)  # phương án dự kiến chưa báo ai, không lộ qua nhật ký
     coordinator = cover_svc.sees_decline_reason(session, user, case, config)
     return [
-        _audit(a, hide, coordinator)
+        _audit(a, hide, coordinator, show_plan)
         for a in svc.audit_trail(session, user, case_id, config)
         if show_plan or a.action != "case.plan"
     ]
@@ -557,7 +569,7 @@ def decide_case(
     hold = [svc.HoldRef(h.date, h.period) for h in body.hold]
     case = svc.decide(
         session, user, case_id, action=body.action, version=body.version, note=body.note, hold=hold,
-        hold_period_ids=body.hold_period_ids, config=config,
+        hold_period_ids=body.hold_period_ids, partial=body.partial, config=config,
     )
     session.commit()
     return _out(case)

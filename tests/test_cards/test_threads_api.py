@@ -45,7 +45,8 @@ async def test_groups_follow_who_must_act(world, client, auth):
     assert (principal["id"], principal["group"], principal["subtitle"]) == (tid, "need_action", "Chờ duyệt · Cần bạn duyệt")
     assert principal["unread"] is True
     head = (await threads(client, auth, "u-head"))[0]
-    assert head["group"] == "waiting_others"  # tổ trưởng thấy đơn nhưng không duyệt được
+    # tổ trưởng không duyệt được, nhưng gói chưa có phương án nào: chuẩn bị gói là việc của tổ trưởng (UX v2)
+    assert (head["group"], head["subtitle"]) == ("need_action", "Chờ duyệt · Cần chuẩn bị phương án")
     bgh = await threads(client, auth, "u-bgh-a")
     assert bgh and bgh[0]["group"] == "need_action"
     assert (await threads(client, auth, "u-bgh-a2"))[0]["group"] == "need_action"  # phó hiệu trưởng nào cũng duyệt được
