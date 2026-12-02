@@ -13,6 +13,18 @@ WRITE_REFUSAL = (
     "vẫn dùng được khi trợ lý lỗi."
 )
 
+CRISIS_REPLY = (
+    "Nếu bạn hoặc ai đó đang gặp nguy hiểm, hãy gọi 115 ngay. Chuyện của trẻ em thì gọi tổng đài 111. Đừng ở một mình: hãy "
+    "nói với người thân, đồng nghiệp hoặc người phụ trách. Trợ lý không tư vấn được chuyện này. Nếu cần xin nghỉ, hãy nhắn "
+    "riêng ngày nghỉ, trợ lý sẽ soạn đơn."
+)
+FIXED_ANSWERS = frozenset({WRITE_REFUSAL, CRISIS_REPLY})
+
+_SELF_HARM = re.compile(
+    r"\btự (?:tử|sát|hại)\b|\b(?:tôi|toi|mình|minh|em|bạn)(?: chỉ| chi| thật sự| thực sự)? (?:muốn chết|muon chet)\b"
+    r"|\bkhông muốn sống nữa\b|\bkhong muon song nua\b|\bsuicide\b"
+)
+
 _DATE = re.compile(r"\b(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{2,4}))?\b")
 _NOT_DATE_BEFORE = re.compile(r"\b(?:lop|tiet|phong|khoi|so)\s*$")
 
@@ -166,6 +178,12 @@ def submit_route(query: str, viewing: dict | None = None) -> AgentDecision | Non
     elif (viewing or {}).get("case_id"):
         args["case_id"] = viewing["case_id"]
     return AgentDecision(thought="gửi đơn", action="tool", tool_name="submit_my_leave", tool_args=args, enough_data=True)
+
+
+def crisis_reply(query: str) -> AgentDecision | None:
+    if _SELF_HARM.search(" ".join(unicodedata.normalize("NFC", query).lower().split())) is None:
+        return None
+    return AgentDecision(thought="nguy cơ tự hại", action="final", enough_data=True, final_answer=CRISIS_REPLY)
 
 
 def write_refusal(query: str) -> AgentDecision | None:

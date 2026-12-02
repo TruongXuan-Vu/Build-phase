@@ -19,12 +19,12 @@
   tóm tắt — khi mâu thuẫn, CODE WINS (inspire team 011 source-of-truth rule).
 - **Agent graph**: `src/agents/graph.py` — ReAct harness loop: guardrail → reason → act
   (tools, HITL interrupt cho risky tools) → assess → finalize (escape hatch max-iterations).
-  Pattern pipeline thay thế: safety → retrieve → synthesize → validate (nodes/ còn lại,
-  dùng khi cần RAG pipeline tuyến tính thay vì ReAct loop). Đừng thêm node mà không cập nhật state schema.
+  Đừng thêm node mà không cập nhật state schema.
 - **Prompts**: nằm ở `prompts/*.md` (external file, `{{placeholder}}`). KHÔNG nhúng
   prompt dài trong Python string.
-- **Safety guardrail**: DANGER_KEYWORDS ở `nodes/safety_node.py`. Domain-specific →
-  team phải cập nhật theo app của mình.
+- **An toàn đầu vào**: `src/agents/guardrails.py` chặn prompt injection; `src/agents/guards.py` trả lời cố định khi có
+  dấu hiệu tự hại (`crisis_reply`) và khi người dùng bảo trợ lý ghi hộ (`write_refusal`). Không chặn từ khóa bệnh (khó thở, ra máu):
+  đó là lý do xin nghỉ hợp lệ.
 - **Logging hooks**: `.claude/.cursor/.codex/.gemini/.github` auto-log prompt vào
   `.ai-log/`. KHÔNG disable, KHÔNG bypass `--no-verify`.
 
@@ -42,16 +42,15 @@ python eval/run_eval.py
 
 ```
 src/agents/
-  graph.py            # LangGraph orchestration (retry loop, safety gate)
-  guards.py           # luật từ khóa chạy TRƯỚC LLM ở production (gửi đơn, từ chối ghi, số liệu đồng nghiệp)
+  graph.py            # LangGraph orchestration (guardrail, retry loop, HITL)
+  guards.py           # luật từ khóa chạy TRƯỚC LLM ở production (tự hại, gửi đơn, từ chối ghi, số liệu đồng nghiệp)
   verifier.py         # kiểm câu trả lời cuối bằng code (tự nhận đã ghi, trích dẫn bịa)
   state.py            # AgentState TypedDict
-  prompts.py          # loader + SHARED_RULES
+  prompts.py          # loader của prompts/*.md
   personas.py         # persona registry (frozen dataclass)
   nodes/              # reason, act, assess, human_review, finalize (ReAct loop)
-  #                     # + safety, retrieve, synthesize, validate (pattern pipeline)
   tools/              # tool tra cứu (domain, overview, fairness, datachange) và tool gửi đơn có HITL (actions)
-prompts/              # system_prompt.md, safeguards.md, citation_rules.md
+prompts/              # handover_extract.md, memory_summary.md
 eval/                 # run_eval.py: bộ hàm thuần (engine, quy tắc/trích dẫn, quy chế, bàn giao, fairness_assign) tất định, CI;
                       # bộ Trợ lý (school_assistant, fairness, roles, bo07) chỉ với --llm, 3 lượt; TKB thật ở data/
 ```
@@ -67,6 +66,9 @@ rồi thêm dòng ở đây. Quy tắc đã có mà chưa gì chặn thì lần 
 | Thêm endpoint ghi cho ca hay dạy thay thì thêm nút trên thẻ; nút bấm được thì endpoint nhận, nút khóa thì endpoint từ chối | `tests/test_cards/test_actions_match_endpoints.py` (hai chiều; ngoại lệ có lý do ở `NO_CASE_CARD_BUTTON`) |
 | Luật chạy trước LLM ở production nằm ở `src/agents/guards.py` (gọi qua `guard_route`); không viết luật từ khóa chọn tool thay LLM | Kiến trúc: `src/agents/offline.py` không còn; không có khóa API thì Trợ lý tắt (`DISABLED_TEXT` ở `src/agents/graph.py`) |
 | Ghi `TimetableSlot` thì gọi `lock_timetable(session, tenant_id)` trong cùng giao dịch | `tests/test_timetable_writers_lock.py` |
+| Tool tra cứu của Trợ lý đọc DB qua `ctx.read_only_session()`: cơ sở dữ liệu từ chối ghi, không dựa vào việc tool tự giữ ý | `tests/test_agents/test_read_only_session.py` (SQLite luôn chạy; Postgres khi có `P069_TEST_PG_URL`) |
+| Trạng thái của Trợ lý mà người dùng còn cần ở lần bấm sau thì không nằm trong bộ nhớ tiến trình; một người chỉ chạy một lượt tại một thời điểm, kể cả ở hai tiến trình (đi qua `chat_threads.turn`) | `tests/test_assistant/test_two_servers_pg.py` (hai uvicorn thật, khi có `P069_TEST_PG_URL`; CI chưa có Postgres nên bỏ qua) |
+| Nâng `langgraph-checkpoint-postgres` mà bảng của nó đổi thì thêm revision alembic | `tests/test_assistant/test_chat_threads.py` |
 | Prompt dài nằm ở `prompts/*.md`, không nhúng trong Python | Chưa gì chặn. Còn hai chỗ vi phạm: `reason_node._REASON_PROMPT`, `finalize_node._GENERATE_PROMPT` (dời ở đợt tái cấu trúc tầng agent) |
 | Bộ Trợ lý trong eval chỉ chạy bằng LLM thật (agent của server), 3 lượt, chấm theo lượt thấp nhất; không thêm bộ suy luận thay LLM cho eval | `tests/test_eval/test_run_eval.py` (`test_default_run_is_pure_functions_only_and_never_asks_the_assistant`, `test_llm_run_reports_every_round_and_gates_on_the_lowest`, `test_llm_run_asks_the_servers_agent`) |
 | Gộp nhánh làm song song thì chạy cả bộ test sau khi gộp, sửa test còn khẳng định luật cũ (đã lặp: f8755ee, 8a98739) | Chưa gì chặn khi gộp cục bộ; CI chỉ chạy cho `main` và `develop` |
@@ -80,6 +82,5 @@ rồi thêm dòng ở đây. Quy tắc đã có mà chưa gì chặn thì lần 
   key thì Trợ lý tắt, phần còn lại vẫn chạy ngay khi clone. Test qua /chat dùng LLM giả `scripted_agent`
   (`tests/conftest.py`).
 - **External prompt files**: tách prompt khỏi code → mentor review được, diff rõ.
-- **Defence-in-depth safety**: guardrail ở cả prompt (safeguards.md) LẪN code
-  (safety_node) → chống jailbreak bỏ qua 1 lớp.
+- **An toàn bằng code, không chỉ bằng prompt**: guardrails, guards và verifier chạy ngoài LLM → jailbreak không bỏ qua được.
 - **Retry loop trong graph**: dùng conditional edge thay vì try/except đệ quy.
