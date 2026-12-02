@@ -130,8 +130,11 @@ try {
 
   await step(teacher, 'Người xin nghỉ thấy ai dạy từng tiết, không phải tải lại trang', async () => {
     await open(teacher, `mine/${caseId}`)
-    const own = teacher.locator(`main [data-card=own_request][data-case="${caseId}"]`)
+    const own = teacher.getByRole('dialog').locator(`[data-card=own_request][data-case="${caseId}"]`)
     for (const { name } of chosen) await own.getByText(name).first().waitFor({ timeout: 20_000 })
+    await teacher.keyboard.press('Escape')
+    await teacher.getByRole('dialog').waitFor({ state: 'detached' })
+    await teacher.locator(`[data-testid=coverflow] [data-mine="${caseId}"]`).waitFor()
   })
 
   await step(approver, 'Nhật ký ghi lại gửi, duyệt và xác nhận', async () => {

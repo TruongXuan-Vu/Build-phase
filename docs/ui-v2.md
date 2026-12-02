@@ -95,6 +95,12 @@ Mọi màu nằm trong một file; component chỉ đọc token. Bốn lớp:
 4. **Mở hộp thoại thì tắt blur** của khung chat bên dưới.
 5. **Giảm trong suốt** (`prefers-reduced-transparency`): khung chat thành màu đặc `#F6F8F9`, nền thành màu trơn; 0 phần tử còn blur.
 
+## 5b. Cover flow ở "Đơn của tôi"
+
+Trên web, trang "Đơn của tôi" là một băng chuyền 3D: mỗi thẻ là một đơn, đơn có ngày nghỉ muộn nhất ở cuối và nằm giữa khi mở trang. Bấm thẻ giữa để mở popup chi tiết, có thanh tiến trình của đơn. Lật bằng nút mũi tên, phím ← →, chấm bên dưới hoặc lăn chuột; ở thẻ đầu và thẻ cuối thì trang cuộn tiếp. Người dùng chọn giảm chuyển động thì thẻ không xoay. Trên điện thoại là danh sách phẳng.
+
+Popup chọn người dạy thay dùng danh sách phẳng, vì người chọn cần so sánh mọi phương án cùng lúc.
+
 ## 6. Kết quả kiểm tra truy cập
 
 Đo ngày 03/12/2026 bằng `npm run a11y` và `npm run screens` (báo cáo: `prototype/ui-v2/screenshots/a11y-report.md`, sinh tự động, không nằm trong git).
