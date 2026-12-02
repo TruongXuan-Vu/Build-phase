@@ -33,7 +33,8 @@ def build(args: argparse.Namespace) -> dict:
     staff = si.read_assignment(sheet, aliases)
     mismatch = si.apply_positions(staff, si.read_positions(args.positions)) if args.positions else {}
     no_department = si.infer_departments(staff)
-    slots = [s for r in ti.read_workbook(ti.open_workbook(args.timetable), aliases, args.sheet) for s in r.slots]
+    sheets = ti.read_workbook(ti.open_workbook(args.timetable), aliases, args.sheet)
+    slots = [s for r in sheets for s in r.slots]
     resolved, unresolved = si.resolve(slots, staff)
     data = si.build_school(
         staff, resolved, unresolved, valid_from=args.valid_from, valid_to=args.valid_to,
@@ -41,6 +42,7 @@ def build(args: argparse.Namespace) -> dict:
     )  # fmt: skip
     data["report"]["without_department"] = sorted(si.account_slug(n) for n in no_department)
     data["report"]["timetable_cells"] = len(slots)
+    data["report"]["bell_warnings"] = ti.bell_warnings((s["period"] for s in data["slots"]), sheets)
     return data
 
 
@@ -84,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
         "người không có tiết nào trong thời khóa biểu": len(r["without_timetable"]),
         "tên lệch giữa file phân công và file chức vụ": sum(len(v) for v in r["name_mismatch"].values()),
     }
+    for warning in r["bell_warnings"]:
+        print(f"  CẢNH BÁO: {warning}")
     for label, n in notes.items():
         if n:
             print(f"  CẦN SOÁT: {n} {label} (xem `report` trong JSON)")

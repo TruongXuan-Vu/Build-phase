@@ -35,6 +35,8 @@ from src.core.security import hash_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
 from src.db.models import Campus, TimetableSlot, User  # noqa: E402
 from src.services.staff_import import FORMAT, ROLE_PRINCIPAL  # noqa: E402
+from src.services.timetable_import import bell_warnings  # noqa: E402
+from src.services.timetable_lock import lock_timetable  # noqa: E402
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 # Bỏ các chữ dễ đọc nhầm khi chép tay (0/O, 1/l/I)
@@ -94,6 +96,7 @@ def seed_school(
             counts["users_updated"] += 1
     session.flush()
 
+    lock_timetable(session, tenant_id)  # cùng khóa với thay đổi dữ liệu và sinh tiết của đơn
     ids = {
         slot_id(valid_from, user_id[s["staff"]], s["class_id"], s["weekday"], s["period"]): s for s in data["slots"]
     }
@@ -154,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
     data = json.loads(args.json.read_text(encoding="utf-8"))
     if unresolved := data.get("report", {}).get("unresolved"):
         print(f"LƯU Ý: {len(unresolved)} ô thời khóa biểu chưa gắn được người nên không có trong lần nạp này.", file=sys.stderr)
+    for warning in bell_warnings(s["period"] for s in data["slots"]):  # theo BELL_* của máy nạp, có thể khác máy tạo JSON
+        print(f"CẢNH BÁO: {warning}", file=sys.stderr)
     with Session(get_engine()) as session:
         counts, credentials = seed_school(session, data, tenant_id=args.tenant, campus=(args.campus_id, args.campus_name))
         if credentials:

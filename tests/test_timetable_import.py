@@ -258,6 +258,18 @@ def test_cli_prints_only_counts_and_writes_files(tmp_path, aliases, capsys):
     assert tmap.exists() and not any(name in out.read_text(encoding="utf-8") for name in FAKE_NAMES)
 
 
+def test_cli_warns_when_periods_do_not_fit_the_bell(tmp_path, monkeypatch, capsys):
+    """Sáng 4 tiết > BELL_MORNING_PERIODS=3, chiều nối sau tiết 4 nên tiết 2 chiều thành tiết 6, vượt giờ chuông 5 tiết: in cả hai cảnh báo."""
+    monkeypatch.setattr(ti, "_morning_periods", lambda: 3)
+    monkeypatch.setattr(ti, "_bell_max_period", lambda: 5)
+    xls = build(tmp_path / "tkb.xls", afternoon=True)
+    out, tmap = tmp_path / "out.json", tmp_path / "map.json"
+    assert cli.main([str(xls), "--valid-from", "2026-01-12", "--output", str(out), "--teacher-map", str(tmap)]) == 0
+    shown = capsys.readouterr().out
+    assert "CẢNH BÁO: sheet #1 buổi sáng có 4 tiết" in shown
+    assert "CẢNH BÁO: tiết 6 nằm ngoài giờ chuông" in shown
+
+
 def test_cli_rejects_a_valid_to_before_valid_from(tmp_path):
     xls = build(tmp_path / "tkb.xls")
     with pytest.raises(SystemExit):

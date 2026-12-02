@@ -1,5 +1,6 @@
 """Nạp JSON ẩn danh vào DB demo (scripts/seed_timetable.py): tài khoản mẫu, dòng thời khóa biểu, chạy lặp lại an toàn."""
 
+import json
 from datetime import date
 
 import pytest
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from scripts import seed_timetable as seed
 from src.db.models import Case, TimetableSlot, User
-from src.services import periods
+from src.services import periods, timetable_import
 from tests.test_cases.conftest import engine  # noqa: F401  (fixture dùng lại)
 
 DATA = {
@@ -90,3 +91,12 @@ def test_refuses_to_run_in_production(monkeypatch, tmp_path, capsys):
         monkeypatch.delenv("APP_ENV")
         get_settings.cache_clear()
     assert "production" in capsys.readouterr().err
+
+
+def test_seeding_warns_on_periods_outside_this_servers_bell(engine, tmp_path, monkeypatch, capsys):  # noqa: F811
+    monkeypatch.setattr(seed, "get_engine", lambda: engine)
+    monkeypatch.setattr(timetable_import, "_bell_max_period", lambda: 2)
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps(DATA), encoding="utf-8")
+    assert seed.main([str(path)]) == 0
+    assert "CẢNH BÁO: tiết 3 nằm ngoài giờ chuông" in capsys.readouterr().err

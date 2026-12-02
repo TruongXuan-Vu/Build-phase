@@ -126,6 +126,29 @@ def _bell_max_period() -> int:
     return s.bell_morning_periods + s.bell_afternoon_periods
 
 
+def periods_outside_bell(periods: Iterable[int]) -> list[int]:
+    """Số tiết không có trong giờ chuông (src/core/bell.py): không biết giờ vào/ra nên không tự ghi "đã dạy"."""
+    limit = _bell_max_period()
+    return sorted({p for p in periods if p > limit})
+
+
+def bell_warnings(periods: Iterable[int], sheets: Iterable[SheetResult] = ()) -> list[str]:
+    """Cảnh báo thời khóa biểu lệch giờ chuông, theo cấu hình BELL_* của máy đang chạy. Mọi đường nạp (xuất JSON lẫn
+    nạp vào DB) dùng chung hàm này. `sheets` chỉ có khi đọc file .xls (biết khối sáng dùng bao nhiêu tiết)."""
+    out = [
+        f"sheet #{i} buổi sáng có {r.morning_periods_over_bell} tiết, nhiều hơn BELL_MORNING_PERIODS: tiết buổi chiều "
+        "sẽ lệch giờ chuông; sửa BELL_MORNING_PERIODS rồi nạp lại."
+        for i, r in enumerate(sheets, start=1)
+        if r.morning_periods_over_bell
+    ]
+    if outside := periods_outside_bell(periods):
+        out.append(
+            f"tiết {', '.join(map(str, outside))} nằm ngoài giờ chuông (BELL_MORNING_PERIODS + BELL_AFTERNOON_PERIODS = "
+            f"{_bell_max_period()}): không có giờ vào/ra nên không tự ghi \"đã dạy\"; kiểm tra file hoặc sửa BELL_*."
+        )
+    return out
+
+
 def _find_header(sheet: SheetLike) -> int | None:
     for r in range(min(sheet.nrows, 25)):
         first = fold(text_of(sheet.row_values(r)[0] if sheet.ncols else ""))
@@ -400,8 +423,7 @@ def _report(
             "classes": len({s["class_id"] for s in slots}),
             "has_saturday": any(s["weekday"] == 6 for s in slots),
             "max_period": max((s["period"] for s in slots), default=0),
-            # Tiết không có trong giờ chuông (src/core/bell.py): không biết giờ vào/ra nên không tự ghi "đã dạy"
-            "periods_outside_bell": sorted({s["period"] for s in slots if s["period"] > _bell_max_period()}),
+            "periods_outside_bell": periods_outside_bell(s["period"] for s in slots),
         },
         "teacher_conflicts": conflicts,
         # Tên tắt bị tách thành nhiều người vì một tên đứng hai lớp cùng thứ và tiết (suy đoán, cần kiểm lại)

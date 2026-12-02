@@ -64,11 +64,8 @@ def main(argv: list[str] | None = None) -> int:
             f"{len(sheet['unknown_subjects'])} ô môn chưa có trong bảng, "
             f"{sheet['rows_without_period_ignored']} dòng không có số tiết bị bỏ qua"
         )
-        if sheet.get("morning_periods_over_bell"):
-            print(
-                f"  CẢNH BÁO: sheet #{i} buổi sáng có {sheet['morning_periods_over_bell']} tiết, nhiều hơn "
-                "BELL_MORNING_PERIODS: tiết buổi chiều sẽ lệch giờ chuông; sửa BELL_MORNING_PERIODS rồi nạp lại."
-            )
+    for warning in ti.bell_warnings((s["period"] for s in data["slots"]), results):
+        print(f"  CẢNH BÁO: {warning}")
     if totals["has_saturday"]:
         print("  Có tiết thứ Bảy (weekday 6).")
     split = data["report"]["homonym_splits"]

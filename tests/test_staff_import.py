@@ -21,6 +21,7 @@ from scripts import import_school, seed_school  # noqa: E402
 from src.core.security import verify_password  # noqa: E402
 from src.db.models import TimetableSlot, User  # noqa: E402
 from src.services import staff_import as si  # noqa: E402
+from src.services import timetable_import as ti  # noqa: E402
 from tests.test_cases.conftest import engine  # noqa: E402, F401  (fixture dùng lại)
 
 # (họ tên, [(môn như trong bảng phân công, {lớp: số tiết})], chủ nhiệm)
@@ -205,8 +206,22 @@ def test_an_ambiguous_given_name_is_settled_by_who_is_assigned_that_subject_and_
 def test_the_afternoon_block_gets_periods_after_the_morning_ones(school):
     assert who(school, "6A", 1, 6) == ["Phạm Văn Cường"] and who(school, "6B", 1, 7) == ["Phạm Văn Cường"]
     assert school["report"]["max_period"] == 7
+    assert school["report"]["bell_warnings"] == [] and "CẢNH BÁO" not in school["_stdout"]
     # tiết 1 sáng và tiết 1 chiều không còn bị coi là cùng lúc: người dạy cả hai không bị báo đứng hai lớp
     assert "phamvancuong" not in {c["staff"] for c in school["report"]["conflicts"]}
+
+
+def test_periods_that_do_not_fit_the_bell_are_warned(files, tmp_path, capsys, monkeypatch):
+    """Cùng cảnh báo giờ chuông như đường demo (timetable_import.bell_warnings): sáng 5 tiết > BELL_MORNING_PERIODS=4,
+    tiết 7 vượt giờ chuông 6 tiết."""
+    monkeypatch.setattr(ti, "_morning_periods", lambda: 4)
+    monkeypatch.setattr(ti, "_bell_max_period", lambda: 6)
+    assignment, timetable, _ = files
+    out = tmp_path / "school.json"
+    assert import_school.main([str(assignment), str(timetable), "--valid-from", "2026-11-30", "--output", str(out)]) == 0
+    shown = capsys.readouterr().out
+    assert "CẢNH BÁO: sheet #1 buổi sáng có 5 tiết" in shown and "CẢNH BÁO: tiết 7 nằm ngoài giờ chuông" in shown
+    assert len(json.loads(out.read_text(encoding="utf-8"))["report"]["bell_warnings"]) == 2
 
 
 def test_one_person_in_two_classes_at_the_same_period_is_flagged_for_review(school):
@@ -329,6 +344,26 @@ def test_a_login_that_already_belongs_to_another_account_is_refused(session, sch
     session.commit()
     with pytest.raises(SystemExit, match="tên đăng nhập"):
         seed(session, school)
+
+
+def test_seeding_takes_the_timetable_lock_before_writing_rows(session, school, monkeypatch):
+    """Cùng khóa với áp dụng, hoàn tác thay đổi dữ liệu (src/services/timetable_lock.py): nạp không chen giữa hai luồng đó."""
+    seen = []
+    monkeypatch.setattr(
+        seed_school, "lock_timetable", lambda s, t: seen.append((t, any(isinstance(o, TimetableSlot) for o in s.new)))
+    )
+    counts, _ = seed(session, school)
+    assert counts["slots_added"] > 0 and seen == [("truong", False)]
+
+
+def test_seeding_warns_on_periods_outside_this_servers_bell(engine, school, tmp_path, monkeypatch, capsys):  # noqa: F811
+    """Giờ chuông của máy nạp (production) có thể khác máy tạo JSON: kiểm lại lúc nạp."""
+    monkeypatch.setattr(seed_school, "get_engine", lambda: engine)
+    monkeypatch.setattr(ti, "_bell_max_period", lambda: 6)
+    path = tmp_path / "school.json"
+    path.write_text(json.dumps(school, ensure_ascii=False), encoding="utf-8")
+    assert seed_school.main([str(path), "--credentials", str(tmp_path / "cred.csv")]) == 0
+    assert "CẢNH BÁO: tiết 7 nằm ngoài giờ chuông" in capsys.readouterr().err
 
 
 def test_passwords_go_to_a_local_file_appended_never_to_the_screen(tmp_path):

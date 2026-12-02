@@ -24,6 +24,7 @@ from src.config import get_settings  # noqa: E402
 from src.core.security import hash_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
 from src.db.models import Campus, TimetableSlot, User  # noqa: E402
+from src.services.timetable_import import bell_warnings  # noqa: E402
 from src.services.timetable_lock import lock_timetable  # noqa: E402
 
 DEFAULT_TENANT = "demo-school"
@@ -108,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Từ chối chạy: APP_ENV=production (tài khoản mẫu có mật khẩu dev công khai).", file=sys.stderr)
         return 1
     data = json.loads(args.json.read_text(encoding="utf-8"))
+    for warning in bell_warnings(s["period"] for s in data["slots"]):  # theo BELL_* của máy nạp, có thể khác máy tạo JSON
+        print(f"CẢNH BÁO: {warning}", file=sys.stderr)
     with Session(get_engine()) as session:
         added = seed_timetable(session, data, tenant_id=args.tenant, campus=(args.campus_id, DEFAULT_CAMPUS[1]))
         session.commit()
