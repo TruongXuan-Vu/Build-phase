@@ -14,7 +14,8 @@ có hai phần tách bạch:
   xin miễn, dạy bù, phân công) chỉ đi qua REST khi người có quyền bấm nút trên thẻ.
 - **Trợ lý LangGraph chỉ đọc**: vòng ReAct gọi 13 tool tra cứu và một tool soạn nháp đơn, không có tool ghi
   (`RISKY_TOOL_NAMES` rỗng, `src/agents/tools/__init__.py`). Có `OPENAI_API_KEY` thật thì gọi LLM qua endpoint tương
-  thích OpenAI; không có key thì chạy luật offline tất định (`src/agents/offline.py`).
+  thích OpenAI; không có key thì chạy luật offline tất định (`src/agents/offline.py`). Ở cả hai chế độ, luật trong
+  `src/agents/guards.py` chạy trước (gửi đơn qua xác nhận, từ chối yêu cầu ghi, số liệu dạy thay của đồng nghiệp).
 
 Quy trình nghiệp vụ (duyệt, bố trí, vai trò) cấu hình bằng domain pack YAML (`packs/truong-thcs.yaml`, `packs/bo07.yaml`),
 chọn bằng `PACK_PATH`.

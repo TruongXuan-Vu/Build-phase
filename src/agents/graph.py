@@ -18,7 +18,8 @@ không bao giờ được gọi. Bản v2 sửa cả bốn lỗi harness:
       qua nút thẻ.
   (e) Verifier C-11 (node verify, src/agents/verifier.py): kiểm câu trả lời
       cuối bằng code trước END (tự nhận đã ghi, trích dẫn bịa, quy định chưa tra).
-  (f) Không có OPENAI_API_KEY thì chạy luật offline (src/agents/offline.py).
+  (f) Không có OPENAI_API_KEY thì chạy luật offline (src/agents/offline.py). Luật chặn trong
+      src/agents/guards.py chạy trước LLM ở cả hai chế độ.
 
 build_graph() nhận reason_fn / generate_fn injectable để test không cần
 API key — mock LLM, không mock graph.

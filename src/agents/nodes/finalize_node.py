@@ -62,8 +62,8 @@ def _fixed_refusal(trace: list[dict]) -> FinalAnswer | None:
 
 async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     """Default generate_fn — model mạnh (generate tier) vì đây là đầu ra chính."""
+    from src.agents.guards import WRITE_REFUSAL
     from src.agents.nodes.reason_node import memory_context, viewing_context
-    from src.agents.offline import WRITE_REFUSAL
 
     decision = state.get("last_decision") or {}
     if not state.get("tool_trace") and decision.get("final_answer") == WRITE_REFUSAL:

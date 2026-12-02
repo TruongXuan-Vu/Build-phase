@@ -8,7 +8,8 @@ import pytest
 from langgraph.checkpoint.memory import MemorySaver
 
 from src.agents.graph import build_graph
-from src.agents.offline import BLOCKED_TEXT, offline_generate, offline_reason, submit_route
+from src.agents.guards import submit_route
+from src.agents.offline import BLOCKED_TEXT, offline_generate, offline_reason
 from src.agents.verifier import WRITE_NOTE, verify
 from src.api import routes
 from src.models.schemas import AgentDecision

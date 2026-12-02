@@ -6,7 +6,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from src.agents.offline import decide, other_person
+from src.agents.guards import other_person
+from src.agents.offline import decide
 from src.agents.tools import TOOL_REGISTRY
 from src.agents.tools.context import ToolContext
 from src.core.approval_config import get_approval_config

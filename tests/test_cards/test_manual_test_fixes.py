@@ -9,8 +9,9 @@ from datetime import date
 
 import pytest
 
+from src.agents.guards import colleague_stats_route
 from src.agents.nodes import finalize_node, reason_node
-from src.agents.offline import absence_args, colleague_stats_route, decide
+from src.agents.offline import absence_args, decide
 from src.agents.tools.fairness import OTHERS_REFUSAL
 from src.agents.tools.overview import week_range
 from tests.test_cards import scenarios as sc

@@ -7,7 +7,8 @@ from datetime import date
 
 import pytest
 
-from src.agents.offline import decide, draft_args, parse_dates
+from src.agents.guards import parse_dates
+from src.agents.offline import decide, draft_args
 from src.agents.tools import RISKY_TOOL_NAMES, TOOL_REGISTRY
 from src.agents.verifier import UNVERIFIED_NOTE, WRITE_NOTE, verify
 

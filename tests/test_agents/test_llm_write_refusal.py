@@ -2,8 +2,8 @@
 
 import pytest
 
+from src.agents.guards import WRITE_REFUSAL, write_refusal
 from src.agents.nodes import finalize_node, reason_node
-from src.agents.offline import WRITE_REFUSAL, write_refusal
 
 
 @pytest.fixture

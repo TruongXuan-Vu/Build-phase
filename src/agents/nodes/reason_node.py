@@ -97,7 +97,7 @@ async def llm_reason(state: AgentState) -> AgentDecision:
 
     Yêu cầu ghi bị chặn bằng code trước khi gọi LLM (cùng luật với chế độ offline): LLM không quyết định việc từ chối.
     Câu hỏi số tiết dạy thay của người khác cũng đi thẳng tới tool (tool trả câu từ chối theo phân quyền)."""
-    from src.agents.offline import colleague_stats_route, submit_route, write_refusal
+    from src.agents.guards import colleague_stats_route, submit_route, write_refusal
 
     if not state.get("tool_trace"):
         query = state.get("query", "")
