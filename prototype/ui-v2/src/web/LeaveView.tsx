@@ -143,7 +143,7 @@ export function LeaveView() {
           <div><h3 className="text-[15px] font-bold">Tuần {weekLabel(1)} · giáo viên {tLabel(ABSENT)}</h3><p className="text-[13px] text-ink-2">Bấm vào ô có viền để xem và đổi phương án của tiết đó.</p></div>
           <Legend />
         </div>
-        <Timetable fill={430} mode="teacher" id={ABSENT} week={1} overlays={overlays} selected={selectedSlot} onSelect={openSlot} caption={`Thời khóa biểu tuần ${weekLabel(1)} của giáo viên xin nghỉ`} />
+        <Timetable fill={isBGH(s.role) && !(L.returned && L.phase === 'submitted') ? 560 : 430} mode="teacher" id={ABSENT} week={1} overlays={overlays} selected={selectedSlot} onSelect={openSlot} caption={`Thời khóa biểu tuần ${weekLabel(1)} của giáo viên xin nghỉ`} />
       </section>
       {isBGH(s.role) && !(L.returned && L.phase === 'submitted') && <DecisionBar edited={edited} excCount={exc.length} conflict={conflict} />}
       <PlanDialog canEdit={canEdit} />

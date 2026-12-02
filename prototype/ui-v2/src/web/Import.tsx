@@ -32,6 +32,7 @@ export function ImportView() {
   const im = s.imp
   const [drag, setDrag] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [old, setOld] = useState(false) // sau khi áp dụng: phần đối chiếu lần nạp chỉ mở khi cần xem lại
   const inRef = useRef<HTMLInputElement>(null)
   const start = () => {
     d({ t: 'imp', v: { phase: 'reading', progress: 0, files: 3 } })
@@ -93,8 +94,14 @@ export function ImportView() {
         </Banner>
       )}
       {im.phase === 'applied' && <DataChange />}
+      {im.phase === 'applied' && (
+        <section className="surface flex flex-wrap items-center gap-3 p-4" aria-label="Lần nạp đầu học kỳ">
+          <p className="min-w-0 flex-1 text-[14px] text-ink-2"><b className="text-ink">Lần nạp đầu học kỳ: đã xong (07/12/2026).</b> Các chỗ cần xác nhận đã theo lựa chọn của bạn hoặc gợi ý của trợ lý. Không còn việc gì ở phần này.</p>
+          <Button icon={old ? 'x' : 'eye'} aria-expanded={old} onClick={() => setOld((x) => !x)}>{old ? 'Ẩn lần nạp' : 'Xem lại lần nạp'}</Button>
+        </section>
+      )}
 
-      {(im.phase === 'review' || im.phase === 'applied') && (
+      {(im.phase === 'review' || (im.phase === 'applied' && old)) && (
         <>
           <section className="surface p-4" aria-labelledby="imp-1">
             <div className="flex flex-wrap items-center gap-2">

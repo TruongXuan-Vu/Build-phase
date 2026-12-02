@@ -1,7 +1,7 @@
 import { isBGH } from '../data/types'
 import { ABSENT, COVER_REQ, TODAY_ABSENT, TODAY_COMMITTED, TODAY_PKG, openSlots } from '../data/scenario'
 import { DAY_NAMES, periodLabel } from '../data/dates'
-import { tLabel } from '../data/school'
+import { tLabel, SELF } from '../data/school'
 import type { SubjectId } from '../data/types'
 import { coverOpen, effectivePlan, isException, pkg, type State, type View } from './store'
 
@@ -88,7 +88,7 @@ export function todayOverlays(s?: State): Map<string, Overlay> {
       put(m, ovKey('class', c.class, c.day, c.period), { status: 'committed', label: t })
       put(m, ovKey('teacher', TODAY_ABSENT, c.day, c.period), { status: 'committed', label: 'Nghỉ ốm' })
     } else if (s?.picks[pp.key]) {
-      put(m, ovKey('class', c.class, c.day, c.period), { status: 'committed', label: `${tLabel(s.picks[pp.key])} thay` })
+      put(m, ovKey('class', c.class, c.day, c.period), { status: 'committed', label: s.picks[pp.key] === SELF ? 'Tự học · cần dạy bù' : `${tLabel(s.picks[pp.key])} thay` })
       put(m, ovKey('teacher', TODAY_ABSENT, c.day, c.period), { status: 'committed', label: 'Nghỉ ốm' })
     } else {
       put(m, ovKey('class', c.class, c.day, c.period), { status: 'pending', label: 'Chưa có người' })

@@ -7,7 +7,10 @@ export const classes = fx.classes
 export const T = new Map<string, Teacher>(teachers.map((t) => [t.id, t]))
 export const teacherName = (id: string) => T.get(id)?.name ?? id
 export const title = (t: Teacher) => (t.female ? 'Cô' : 'Thầy')
+/** Đánh dấu trong picks: tiết đã qua, lớp tự học, cần dạy bù (không có người dạy thay). */
+export const SELF = 'tuhoc'
 export const tLabel = (id: string) => {
+  if (id === SELF) return 'Lớp tự học'
   const t = T.get(id)
   return t ? `${title(t)} ${t.alias}` : id
 }

@@ -7,7 +7,7 @@ export function Button({ v = 'secondary', icon, big, className = '', children, .
   const size = big ? 'min-h-12 px-5 text-[15px]' : 'min-h-11 px-4 text-sm'
   const look = {
     primary: 'bg-btn-primary text-white shadow-[0_8px_20px_rgba(0,0,0,0.28)] hover:bg-black',
-    secondary: 'bg-btn-glass text-white border border-btn-glass-edge hover:bg-[rgba(55,60,66,0.75)]',
+    secondary: 'bg-white text-ink border border-input-edge hover:bg-neutral-bg', // nút phụ viền trắng: xám đặc trông như nút bị khóa
     ghost: 'bg-transparent text-ink hover:bg-white/50',
     danger: 'bg-white text-danger border border-danger hover:bg-danger-bg',
   }[v]

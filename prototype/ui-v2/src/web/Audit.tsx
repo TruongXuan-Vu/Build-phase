@@ -18,7 +18,7 @@ function entries(s: State): Entry[] {
   add('06:40', tLabel(TODAY_ABSENT), 'Gửi đơn', `Đơn nghỉ ốm ${TODAY}`, `${TODAY_PKG.length} tiết`)
   add('06:52', vice, 'Duyệt', `Đơn nghỉ ốm của ${tLabel(TODAY_ABSENT)}`, `${TODAY_COMMITTED.size}/${TODAY_PKG.length} tiết đã có người`)
   for (const p of TODAY_PKG) {
-    if (s.picks[p.key]) add('07:30', head, 'Phân công', `Lớp ${p.cell.class} · ${periodLabel(p.cell.period)} hôm nay`, `${tLabel(s.picks[p.key])} dạy thay (gấp)`)
+    if (s.picks[p.key]) add('07:30', head, 'Phân công', `Lớp ${p.cell.class} · ${periodLabel(p.cell.period)} hôm nay`, s.picks[p.key] === 'tuhoc' ? 'Tiết đã qua: ghi nhận lớp tự học, cần dạy bù' : `${tLabel(s.picks[p.key])} dạy thay (gấp)`)
     if (s.noshow[p.key]) add('07:05', head, 'Báo người thay vắng', `Lớp ${p.cell.class} · ${periodLabel(p.cell.period)} hôm nay`, 'Tiết quay lại "Tiết cần người"')
   }
   // Nhờ dạy thay ngày mai

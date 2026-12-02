@@ -165,13 +165,19 @@ function Detail({ id }: { id: string }) {
           <dt className="text-ink-2">Loại, lý do</dt><dd className="text-ink">{L.type}, {L.reason}</dd>
         </dl>
       )}
+      {ph === 'committed' && <><MakeupSection /><HandoverSection /></>}{/* đơn đã duyệt: việc còn phải làm lên đầu */}
       {L.type === 'Nghỉ ốm' && <CertRow />}
-      {L.type === 'Nghỉ ốm' ? (
+      {L.type === 'Nghỉ ốm' ? (ph === 'committed' ? (
+        <details className="rounded-xl border border-line bg-neutral-bg px-3">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-1.5 text-[13px] font-bold text-ink-2"><Icon n="book" size={15} />Căn cứ · {CITE.label}</summary>
+          <blockquote className="pb-3 text-[13.5px] leading-snug text-ink-2">{CITE.text}</blockquote>
+        </details>
+      ) : (
         <figure className="rounded-xl border border-line bg-neutral-bg p-3">
           <figcaption className="flex items-center gap-1.5 text-[13px] font-bold text-ink-2"><Icon n="book" size={15} />Căn cứ · {CITE.label}</figcaption>
           <blockquote className="mt-1 text-[13.5px] leading-snug text-ink-2">{CITE.text}</blockquote>
         </figure>
-      ) : <p className="rounded-xl border border-line bg-neutral-bg p-3 text-[13.5px] text-ink-2"><Icon n="book" size={15} className="mr-1 inline" />Căn cứ: quy chế nghỉ phép của trường cho loại "{L.type}". Trợ lý chưa có điều khoản cụ thể; người duyệt sẽ đối chiếu.</p>}
+      )) : <p className="rounded-xl border border-line bg-neutral-bg p-3 text-[13.5px] text-ink-2"><Icon n="book" size={15} className="mr-1 inline" />Căn cứ: quy chế nghỉ phép của trường cho loại "{L.type}". Trợ lý chưa có điều khoản cụ thể; người duyệt sẽ đối chiếu.</p>}
       <section aria-labelledby="dl-periods">
         <h3 id="dl-periods" className="mb-1.5 text-[15px] font-semibold text-ink">Các tiết bị ảnh hưởng</h3>
         <ul className="divide-y divide-divider rounded-xl border border-line bg-white">
@@ -205,11 +211,8 @@ function Detail({ id }: { id: string }) {
           })}
         </ul>
         {ph !== 'committed' && <p className="mt-2 text-[13px] text-ink-2">Tổ trưởng và Ban Giám hiệu bố trí người dạy cho từng tiết. Bạn sẽ được báo khi đơn được duyệt. Giờ dạy bù bạn gợi ý chỉ là gợi ý (trong tuần nghỉ hoặc tuần sau, lúc cả bạn và lớp đều trống). Nếu người duyệt không dùng, bạn sẽ được báo lý do.</p>}
-        {ph === 'committed' && !L.cancelReq && <p className="mt-2 text-[13px] text-ink-2">Bạn nhớ bàn giao bài cho người dạy thay trước ngày nghỉ.</p>}
         {L.cancelReq && <p className="mt-2 rounded-lg bg-pending-bg px-3 py-2 text-[13.5px] font-semibold text-pending">Bạn đã xin hủy nghỉ. Chờ Ban Giám hiệu đồng ý; trong lúc chờ, lịch dạy thay vẫn giữ nguyên.</p>}
       </section>
-      <MakeupSection />
-      <HandoverSection />
     </div>
   )
 }

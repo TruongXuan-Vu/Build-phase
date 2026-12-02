@@ -121,7 +121,7 @@ export function Timetable({ mode, id, week, overlays, selected, onSelect, compac
                   onFocus={() => setPos({ r, c })}
                   onClick={() => onSelect?.(slot)}
                   onKeyDown={(e) => onKey(e, r, c, slot)}
-                  className={`relative flex ${rowH} flex-col justify-between overflow-hidden rounded-[var(--radius-cell)] px-1.5 py-1 text-left ${p === 6 ? 'mt-2' : ''} ${cls} ${onSelect ? 'cursor-pointer' : ''} ${hasContent ? 'border border-cell-edge' : ''} ${isNow ? 'ring-2 ring-now ring-inset' : ''}`}
+                  className={`relative flex ${rowH} scroll-mb-40 flex-col justify-between overflow-hidden rounded-[var(--radius-cell)] px-1.5 py-1 text-left ${p === 6 ? 'mt-2' : ''} ${cls} ${onSelect ? 'cursor-pointer' : ''} ${hasContent ? 'border border-cell-edge' : ''} ${isNow ? 'ring-2 ring-now ring-inset' : ''}`}
                   style={{ minHeight: fill ? `clamp(${compact ? 58 : 66}px, calc((100dvh - ${fill}px) / ${rows.length}), 104px)` : undefined, background: bg, color: fg, boxShadow: isSel ? '0 0 0 3px #1a1f1c, 0 0 0 5px #fff' : undefined }}
                 >
                   {line !== null && (

@@ -5,7 +5,7 @@ import { TODAY_COMMITTED, TODAY_PKG, openSlots, type OpenSlot } from '../data/sc
 import { BELL, DAY_NAMES, hhmm, periodLabel } from '../data/dates'
 import { useNow } from '../ui/useNow'
 import { SUBJECTS } from '../data/subjects'
-import { tLabel } from '../data/school'
+import { SELF, tLabel } from '../data/school'
 import { coverOpen, useStore } from '../state/store'
 
 /** Trang "Đơn trong tổ" của tổ trưởng, nằm TRÊN CÙNG vì gấp nhất: tiết cần người.
@@ -31,7 +31,7 @@ export function TodayStatus() {
       <ul className="space-y-2">
         {rows.map((p) => {
           const plan = p.plans.find((x) => x.kind === p.recommended) ?? p.plans[0]
-          const who = s.picks[p.key] ?? plan.who
+          const who = s.picks[p.key] === SELF ? '' : s.picks[p.key] ?? plan.who
           const [a, b] = BELL[p.cell.period]
           const st = now >= b ? { t: 'Đã dạy (tự ghi)', tone: 'committed' as const } : now >= a ? { t: 'Đang dạy', tone: 'info' as const } : { t: `Sắp dạy, vào lúc ${hhmm(a)}`, tone: 'neutral' as const }
           return (
@@ -77,8 +77,10 @@ export function OpenSlots() {
                 <p className="text-[13.5px] text-ink-2">{x.key === 'coverReq' ? (s.cover.reply === 'exempt' ? `${tLabel(x.absent)} nghỉ; người đã nhận dạy thay xin miễn (${s.cover.reason || 'việc đột xuất'})` : `${tLabel(x.absent)} nghỉ; giáo viên được nhờ đã báo không nhận`) : s.noshow[x.key] ? `${tLabel(x.absent)} nghỉ ốm; người được phân công không có mặt` : `${tLabel(x.absent)} nghỉ ốm`}</p>
                 {cd && !pk && <p className={`mt-0.5 flex items-center gap-1 text-[13.5px] font-semibold ${cd.late ? 'text-danger' : 'text-pending'}`}><Icon n="clock" size={14} />{cd.text}</p>}
               </div>
-              {pk ? <Badge tone="committed" icon="check">Đã phân công: {tLabel(pk)}</Badge> : ask ? <Badge tone="pending" icon="clock">Đã nhờ {tLabel(ask)}, chờ trả lời</Badge> : null}
-              <Button v={!done(x.key) && x.key === firstOpen ? 'primary' : 'secondary'} icon="users" className="!min-h-11" disabled={conflict} onClick={() => { setOpen(x); setWho(pk ?? ask ?? x.candidates[0]?.id ?? '') }}>{pk || ask ? 'Đổi người' : x.urgent ? 'Phân công (gấp)' : 'Chọn người để nhờ'}</Button>
+              {pk === SELF ? <Badge tone="pending" icon="clock">Đã ghi nhận lớp tự học · cần hẹn dạy bù</Badge> : pk ? <Badge tone="committed" icon="check">Đã phân công: {tLabel(pk)}</Badge> : ask ? <Badge tone="pending" icon="clock">Đã nhờ {tLabel(ask)}, chờ trả lời</Badge> : null}
+              {cd?.text === 'Tiết đã qua' && !pk
+                ? <Button v={x.key === firstOpen ? 'primary' : 'secondary'} icon="check" className="!min-h-11" disabled={conflict} onClick={() => d({ t: 'patch', v: { picks: { ...s.picks, [x.key]: SELF } } })}>Ghi nhận lớp tự học</Button>
+                : pk === SELF ? null : <Button v={!done(x.key) && x.key === firstOpen ? 'primary' : 'secondary'} icon="users" className="!min-h-11" disabled={conflict} onClick={() => { setOpen(x); setWho(pk ?? ask ?? x.candidates[0]?.id ?? '') }}>{pk || ask ? 'Đổi người' : x.urgent ? 'Phân công (gấp)' : 'Chọn người để nhờ'}</Button>}
             </li>
           )
         })}

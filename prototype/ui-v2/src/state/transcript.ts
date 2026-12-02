@@ -1,8 +1,9 @@
 import { isBGH } from '../data/types'
-import { ABSENT, COVER_REQ, LEAVE_TEXT, STAFF, TODAY_PKG, TODAY_COMMITTED } from '../data/scenario'
+import { ABSENT, COVER_REQ, LEAVE_TEXT, STAFF, TODAY_PKG, TODAY_COMMITTED, openSlots } from '../data/scenario'
+import { nowMinutes } from '../ui/useNow'
 import { tLabel } from '../data/school'
-import { DAY_NAMES, dateOf, fmt, periodLabel } from '../data/dates'
-import { AGENT_STEPS, leaveDate, leaveScope, pkg, type State } from './store'
+import { BELL, DAY_NAMES, dateOf, fmt, hhmm, periodLabel } from '../data/dates'
+import { AGENT_STEPS, coverOpen, leaveDate, leaveScope, pkg, type State } from './store'
 import { exceptionKeys, unusedPrefs } from './derive'
 import { CHANGE } from '../web/DataChange'
 
@@ -46,7 +47,9 @@ export function transcript(s: State): Msg[] {
     if (L.phase === 'submitted') out.push({ id: 'a3', from: 'agent', text: `Đã gửi đơn ${Object.keys(L.pref).length ? `kèm ${Object.keys(L.pref).length} giờ dạy bù bạn gợi ý ` : ''}tới Ban Giám hiệu (Hiệu trưởng hoặc Phó hiệu trưởng duyệt). Mình sẽ báo bạn khi đơn được duyệt và tiết nào ai nhận. Nếu không cần nghỉ nữa, bạn rút đơn trong chi tiết đơn.` })
     if (L.phase === 'committed') out.push({ id: 'a3', from: 'agent', text: `Đơn của bạn đã được duyệt lúc 08:35. ${L.held.length ? `${pkg(s).length - L.held.length} tiết đã có người; ${L.held.length} tiết tổ trưởng đang chốt, có kết quả mình sẽ báo;` : `Cả ${pkg(s).length} tiết đã có người nhận;`} bạn xem ai nhận tiết nào trong chi tiết đơn và nhớ bàn giao bài trước ngày nghỉ.${unusedPrefs(s).length ? ` Có ${unusedPrefs(s).length} giờ dạy bù bạn gợi ý không được dùng; lý do ghi ở từng tiết trong chi tiết đơn.` : ''}`, chips: [{ label: 'Xem chi tiết đơn', act: 'detail' }] })
   } else if (s.role === 'head') {
-    out.push({ id: 'b', from: 'agent', text: `Chào bạn. ${n} tiết hôm nay cần người, ${open} chưa chốt. Mình đã tự nhắc giáo viên được bố trí và tự đánh dấu "đã dạy" các tiết không ai báo vắng.` })
+    const first = openSlots(coverOpen(s), s.noshow).filter((x) => x.urgent && !s.picks[x.key] && BELL[x.cell.period][1] > nowMinutes()).sort((a, b) => a.cell.period - b.cell.period)[0]
+    const lead = first ? ` Gấp nhất: lớp ${first.cell.class} ${periodLabel(first.cell.period).toLowerCase()}, vào lúc ${hhmm(BELL[first.cell.period][0])}; bạn phân công ở "Tiết cần người".` : ''
+    out.push({ id: 'b', from: 'agent', text: `Chào bạn. ${n} tiết hôm nay cần người, ${open} chưa chốt.${lead} Mình đã tự nhắc giáo viên được bố trí và tự đánh dấu "đã dạy" các tiết không ai báo vắng.` })
     if (L.phase === 'submitted' || L.phase === 'committed') {
       const lead = `${tLabel(ABSENT)} (tổ của bạn) xin nghỉ ${leaveDate(s)}, ${pkg(s).length} tiết.`
       out.push({ id: 'a1', from: 'agent', text: L.phase === 'committed'
