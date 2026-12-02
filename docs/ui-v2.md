@@ -1,6 +1,8 @@
 # Giao diện v2: Trợ lý dạy thay theo hướng AI-first
 
-Tài liệu cho bản thử bấm được ở `prototype/ui-v2/` (chạy: xem `prototype/ui-v2/README.md`). Bản thử không gọi LLM, không có backend; trợ lý chạy theo kịch bản trên dữ liệu đã ẩn danh. Tài liệu này **không thay** `DESIGN.md` hay `PRODUCT.md`; các đề xuất sửa hai file đó nằm ở mục 9.
+Tài liệu thiết kế của `prototype/ui-v2/` (chạy và kiểm tra: `prototype/ui-v2/README.md`). Từ 03/12/2026 giao diện gọi API v2 và LLM thật. Tài liệu này **không thay** `DESIGN.md` hay `PRODUCT.md`; các đề xuất sửa hai file đó nằm ở mục 8.
+
+**Có trong bản thử kịch bản nhưng chưa có trên giao diện này, vì backend chưa có:** đổi tiết giữa hai giáo viên, nộp giấy khám, nghỉ nửa ngày hoặc theo tiết, giáo viên gợi ý giờ dạy bù trước khi duyệt, nhập file thời khóa biểu trên trình duyệt. Bản thử đó ở nhánh `feat/ui-v2-prototype`.
 
 ## 1. Ý tưởng chính
 
@@ -20,7 +22,7 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 
 ```
 ┌───────────────────────────────────────────────────────────────────────┐
-│ ●● Trợ lý dạy thay                                        🔔 BQ  DEV │  thanh trên cùng, tối đặc, dính đỉnh
+│ ●● Trợ lý dạy thay                                        🔔 BQ ▾  │  thanh trên cùng, tối đặc, dính đỉnh
 ├──────────────┬─┬──────────────────────────────────────────────────────┤
 │ Trợ lý       │┃│  Đơn nghỉ                     (tiêu đề trang 44px)   │
 │ điều phối    │┃│  ┌ thẻ trắng: đơn, căn cứ quy chế ────────────────┐  │
@@ -35,8 +37,8 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 ```
 
 - **Tràn màn hình**: không có khung nổi, không lề ngoài, không bo góc ngoài. Nền pastel cố định phía sau mọi thứ.
-- **Thanh trên cùng** (trước đây là sidebar): chỉ còn logo, tên trường, chuông, người dùng, nút DEV; **không điều hướng trang**. Dưới 1280px chỉ còn avatar (tên vẫn đọc được qua `title` và chữ ẩn cho trình đọc màn hình).
-- **Thanh chọn trang** nằm ngay dưới tiêu đề trang, trên mọi trang: thẻ trắng chứa các trang của vai trò (giáo viên: Tổng quan, Thời khóa biểu, Đơn của tôi, Đơn cần duyệt, Lịch sử; trang "Yêu cầu" cũ đổi thành **Lịch sử**: chỉ xem lại diễn tiến và nút mở đúng trang để xử lý; Yêu cầu; tổ trưởng và BGH thêm Báo cáo; quản trị: Nhập dữ liệu, Thời khóa biểu, Báo cáo). Trang đang chọn: nền xám nhạt, chữ đậm, gạch dưới tối, `aria-current="page"`; quá hẹp thì cuộn ngang. Thanh này thay chỗ thẻ "Tóm tắt buổi sáng" trên web; nội dung tóm tắt vẫn có trong lời chào của trợ lý ở khung chat, và vẫn hiện trên điện thoại.
+- **Thanh trên cùng** (trước đây là sidebar): chỉ còn logo, tên trường, chuông, người dùng; **không điều hướng trang**. Dưới 1280px chỉ còn avatar (tên vẫn đọc được qua `title` và chữ ẩn cho trình đọc màn hình).
+- **Thanh chọn trang** nằm ngay dưới tiêu đề trang, trên mọi trang: thẻ trắng chứa các trang của vai trò (danh sách ở `src/state/nav.ts`). Trang đang chọn: nền xám nhạt, chữ đậm, gạch dưới tối, `aria-current="page"`; quá hẹp thì cuộn ngang.
 - **Khung chat đổi độ rộng được**: kéo thanh chia, hoặc focus vào nó rồi dùng ← → (Shift: bước 64px), Home/End; bấm đúp để về 340px. Độ rộng lưu trong `localStorage`. Thanh chia có `role="separator"` với `aria-valuenow`. Dưới 1100px chat nằm trên nội dung, không có thanh chia.
 - Dưới 900px: thẻ thống kê tự xuống dòng, bảng rộng cuộn trong khung của nó.
 
@@ -44,33 +46,21 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 
 - Một cột thẻ trắng đặc; thanh tab tối đặc ở đáy; vùng chạm ≥ 44px (đo tự động: 0 điều khiển nhỏ hơn).
 - Chat là **sheet từ dưới lên** (tab "Trợ lý"), không phải nút nổi, vì nút nổi từng che thanh hành động.
-- **Được nhờ dạy thay là việc của mọi giáo viên, không phải vai riêng** (vai "Người dạy thay" đã bỏ). Tổ trưởng nhờ → thẻ "Được nhờ dạy thay" ở trang **Đơn cần duyệt** của giáo viên (Tổng quan, chuông thông báo và lời chào của trợ lý chỉ dẫn tới đó): **Nhận dạy thay** hoặc **Không nhận được** (chọn lý do; tổ trưởng thấy lý do, giáo viên nhờ dạy thay thì không). Nhận rồi: tiết vào thời khóa biểu của mình, có ghi chú bàn giao, vẫn báo được "có việc đột xuất". Không làm gì thì tiết tự ghi "đã dạy" khi hết tiết. Tổ trưởng thấy trạng thái trả lời trong Lịch sử.
-- Nhập dữ liệu chỉ làm trên máy tính; điện thoại báo rõ điều đó.
+- **Được phân công dạy thay là việc của mọi giáo viên, không phải vai riêng.** Thẻ phân công nằm ở trang **Việc cần trả lời**; Tổng quan và chuông dẫn tới đó.
 
-## 3. Luồng (ảnh ở `prototype/ui-v2/screenshots/`)
+## 3. Luồng
 
-**Giờ hiện tại trên thời khóa biểu.** Ở tuần hiện tại, cột hôm nay có một vạch đỏ (`--color-now #C8102E`, chữ trắng trên nền này 5,88:1) đặt đúng tỉ lệ thời gian đã trôi trong tiết đang học, ô của tiết đó có viền đỏ. Lúc giải lao, vạch nằm ở đáy tiết vừa xong. Trên bảng có dòng "Bây giờ 09:12 · Tiết 3 đang diễn ra, còn 23 phút" (hoặc "Giải lao…", "Nghỉ trưa…", "Đã hết giờ học hôm nay"). Đầu mỗi hàng ghi giờ vào tiết. Trên điện thoại, danh sách theo ngày có nhãn "Đang diễn ra". **Ngày** vẫn đóng băng ở 02/12/2026; chỉ **giờ** chạy theo đồng hồ thật, cập nhật mỗi 20 giây; `?now=HH:MM` cố định giờ (ảnh chụp dùng 09:12). Giờ chuông là **giả định** (sáng 07:00, tiết 45 phút; chiều 13:30) vì file của trường không có giờ chuông.
+| Vai | Làm gì, ở trang nào |
+|---|---|
+| Giáo viên | Nhắn Trợ lý một câu, hoặc bấm "Tạo đơn" ở **Đơn của tôi**, rồi gửi duyệt. Trước khi duyệt không thấy ai dạy thay; duyệt rồi thì thấy tên từng tiết và viết ghi chú bàn giao |
+| Tổ trưởng | **Đơn trong tổ**: chọn người dự kiến cho từng tiết của đơn đang chờ; phân công tiết chưa có người |
+| Phó hiệu trưởng, Hiệu trưởng | **Đơn cần duyệt**: xem ô đề xuất ngay trên thời khóa biểu; duyệt cả đơn, duyệt phần đã ổn, trả lại cho tổ trưởng, yêu cầu sửa hoặc từ chối |
+| Người được phân công dạy thay | **Việc cần trả lời**: xác nhận, hoặc từ chối kèm lý do trước hạn; không trả lời thì coi như nhận |
+| Quản trị | **Dữ liệu trường**: viết một câu hoặc điền form, xem trước, áp dụng, hoàn tác |
 
-**Tiết cần người của tổ trưởng** nằm ở trang **Đơn trong tổ** (mục "Tiết cần người"): tiết hôm nay chưa chốt, và tiết dạy thay ngày mai nếu giáo viên được nhờ báo không nhận. Bấm "Chọn người dạy thay" → hộp chọn trong danh sách trợ lý xếp sẵn (lý do, cảnh báo định mức) → "Chốt và báo giáo viên". Lịch sử chỉ còn nút "Mở Đơn trong tổ".
+Nút nào bấm được do server quyết định; nút khóa kèm lý do. Người khác xử lý trước thì màn báo ai đã làm và tự tải lại. Màn tự lấy dữ liệu mới mỗi 15 giây và khi quay lại tab.
 
-**Ai thấy gì trong luồng xin nghỉ**
-
-| | Người xin nghỉ | Tổ trưởng, Phó hiệu trưởng |
-|---|---|---|
-| Trước khi gửi | Đơn nháp, 4 tiết bị ảnh hưởng, căn cứ quy chế; gợi ý giờ dạy bù cho từng tiết: những giờ **sau ngày nghỉ**, trong tuần nghỉ hoặc **tuần sau**, mà cả giáo viên và lớp cùng trống (tuần sau giả định dùng lại thời khóa biểu hiện tại) | Không thấy (đơn chưa gửi) |
-| Đã gửi, chờ duyệt | "Chờ bố trí"; giờ dạy bù mình đã gợi ý. **Không thấy ai dạy thay**, kể cả trên trang Thời khóa biểu (ô của mình chỉ ghi "Chờ duyệt") | Thời khóa biểu có ô đề xuất (nhãn ghi ngắn người nhận); bấm ô → popup phương án, có dòng "giáo viên gợi ý dạy bù …" và nút "Dùng giờ này" |
-| Đã duyệt | Ai nhận tiết nào (để bàn giao bài). Giờ dạy bù mình gợi ý mà không được dùng thì có dòng **"Không dùng giờ bạn gợi ý" kèm lý do**, suy từ phương án đã chốt (đã có người dạy thay / đổi tiết nên lớp không mất tiết / người duyệt chọn giờ khác); trợ lý cũng nhắc trong chat. Người duyệt có thể **gõ kèm chú thích** (không bắt buộc); mặc định giáo viên chỉ thấy lý do hệ thống tự viết | Gói đã chốt. Trước khi duyệt, popup tiết và thanh duyệt báo trước: "giáo viên sẽ được báo lý do" |
-
-
-| # | Luồng | Ảnh |
-|---|---|---|
-| 1 | Tổng quan **chỉ để xem và điều hướng**: giáo viên thấy lịch cả tuần của mình và một dòng "1 yêu cầu dạy thay chờ bạn trả lời → Mở Đơn cần duyệt" (không nhận/từ chối ở đây; trạng thái đơn không lặp lại vì đã có "Đơn của tôi"); tổ trưởng/phó hiệu trưởng xem theo lớp / theo giáo viên | `web-01-*`, `mobile-01-*` |
-| 2 | Giáo viên xin nghỉ bằng một câu → trợ lý soạn đơn → giáo viên mở chi tiết, gợi ý giờ dạy bù (không bắt buộc) rồi gửi → trợ lý dựng 2–3 phương án mỗi tiết cho người duyệt → phó hiệu trưởng bấm ô trên thời khóa biểu để xem/sửa phương án trong popup → duyệt cả gói bằng một cú bấm → tổ trưởng xử lý ngoại lệ → giáo viên được báo ai nhận tiết nào | `web-02-*`, `mobile-02-*` |
-| 3 | Giáo viên được nhờ dạy thay: Tổng quan báo → trang Đơn cần duyệt → nhận (tiết vào lịch, ghi chú bàn giao) hoặc không nhận (chọn lý do) → tổ trưởng thấy kết quả trong Lịch sử | `web-03-*`, `mobile-03-*` |
-| 4 | Quản trị nhập file (web): kéo thả, tiến độ, hỏi tên tắt, khác biệt Lần 3 và Lần 4, ca đã chốt bị ảnh hưởng, "Áp dụng" (hộp thoại "không hoàn tác được") | `web-04-*` |
-| 5 | Hộp yêu cầu, báo cáo tháng vượt định mức, xuất CSV | `web-05-*` |
-| 6 | Trạng thái: đang tải, trống, trợ lý lỗi, người khác đã xử lý | `web-06-*`, `mobile-06-*` |
-| 7 | Dự phòng: giảm trong suốt, giảm chuyển động | `web-07-*`, `mobile-07-*` |
+**Giờ hiện tại trên thời khóa biểu.** Ở tuần hiện tại, dòng "Bây giờ" cho biết tiết đang diễn ra, giải lao hoặc hết giờ học. Giờ chuông lấy từ server.
 
 ## 4. Token (`prototype/ui-v2/src/tokens.css`)
 
@@ -91,11 +81,11 @@ Mọi màu nằm trong một file; component chỉ đọc token. Bốn lớp:
 | huy hiệu | thông tin `#EEF0FF/#3E45C2`, cảnh báo `#FDE3CF/#8A3F0D`, trung tính `#F0F0F0/#555555`, đã chốt `#DFF3E6/#1F6B3A`, lỗi `#FDE4E4/#9B1C1C`, đề xuất `#EFEAFF/#4B2FA8` | màu mạnh chỉ ở huy hiệu, thanh tiến độ, logo |
 | tiến độ | `#A3B54A` trên `#DDE2E6` | luôn kèm số % bằng chữ |
 | ô thời khóa biểu | nền trắng, viền `#E6E9E7`; ô không phải tiết học `#F0F0F0`; cột hôm nay: đầu cột đen đặc | môn học là chấm màu 10px cạnh tên môn, không tô kín ô |
-| ô trống | không viền, chữ "Trống" `#6B726E` | xem mục 8 |
+| ô trống | không viền, chữ "Trống" `#6B726E` | xem mục 7 |
 
 **Chữ**: Inter 400/500/600 (có bộ chữ tiếng Việt). Tiêu đề trang 44px/600, giãn chữ −0,02em; số lớn 28px/600; nội dung 13–15px.
 
-**Chuyển động**: thẻ hiện lên 280ms; cover flow 450ms `cubic-bezier(.16,1,.3,1)`. `?instant=1` và `prefers-reduced-motion` tắt hết; cover flow thành thẻ phẳng.
+**Chuyển động**: thẻ hiện lên 280ms. `prefers-reduced-motion` tắt hết.
 
 ## 5. Đọc được chữ trên kính
 
@@ -105,59 +95,35 @@ Mọi màu nằm trong một file; component chỉ đọc token. Bốn lớp:
 4. **Mở hộp thoại thì tắt blur** của khung chat bên dưới.
 5. **Giảm trong suốt** (`prefers-reduced-transparency`): khung chat thành màu đặc `#F6F8F9`, nền thành màu trơn; 0 phần tử còn blur.
 
-## 6. Cover flow 3D và danh sách phẳng
+## 6. Kết quả kiểm tra truy cập
 
-Dùng ở **hai chỗ**, cùng một component: (1) trang "Đơn của tôi" của giáo viên: mỗi thẻ là một đơn (đơn hiện tại ở cuối, hai đơn cũ là dữ liệu mẫu có nhãn), bấm thẻ giữa để mở popup chi tiết; đây là phần DUY NHẤT của trang và giãn hết chiều cao còn lại; (2) popup phương án của một tiết trên trang duyệt. Lăn chuột (dọc hoặc ngang) trên băng chuyền để chuyển thẻ; ở thẻ đầu/cuối thì trang cuộn tiếp như bình thường. Trên điện thoại cả hai là danh sách phẳng. Đổi qua nút DEV hoặc `?plans=cover|flat`.
+Đo ngày 03/12/2026 bằng `npm run a11y` và `npm run screens` (báo cáo: `prototype/ui-v2/screenshots/a11y-report.md`, sinh tự động, không nằm trong git).
 
-| | Cover flow 3D | Phẳng |
-|---|---|---|
-| So sánh 2–3 phương án | thấy một thẻ rõ, hai thẻ bên nghiêng mờ; phải lật | thấy cả ba cùng lúc |
-| Bàn phím, trình đọc màn hình | chấm chọn thẻ có `role="tablist"`; phải lật từng thẻ, thẻ nghiêng khó đọc | đơn giản nhất |
-| Giảm chuyển động | tự thành phẳng | không đổi |
-| Cảm giác "trợ lý đã chọn sẵn" | rõ: thẻ giữa là đề xuất | rõ nhờ huy hiệu "Đề xuất" và "Đang chọn" |
-
-**Khuyến nghị:** cover flow hợp với danh sách đơn của giáo viên (lướt qua lịch sử, một đơn nổi bật). Với phương án của một tiết, nên dùng phẳng làm mặc định, vì người duyệt cần so sánh cả ba phương án cùng lúc.
-
-## 7. Kết quả kiểm tra truy cập
-
-Chi tiết: `prototype/ui-v2/screenshots/a11y-report.md` (sinh tự động).
-
-- Tương phản: mọi cặp chữ đang dùng ≥ 4,5:1 (tiêu đề trên nền 11,9:1; mục chưa chọn trên thanh tối 10,5:1; nút kính 5,0:1; huy hiệu 5,6–7,9:1).
-- Bàn phím: lưới thời khóa biểu là một điểm dừng Tab, di chuyển bằng mũi tên, Enter chọn ô; 57/57 điểm dừng có vòng focus hai lớp; duyệt cả gói được bằng Enter.
-- Hộp thoại: giữ focus bên trong, Esc đóng được.
-- Popup phương án: Enter trên ô của đơn nghỉ mở popup; Esc đóng và trả tiêu điểm về đúng ô.
-- Trạng thái ô không chỉ bằng màu: viền khác kiểu + hoa văn + biểu tượng + chữ.
-- Điện thoại: 0 điều khiển cao dưới 44px trên các màn mẫu.
+- Tương phản: mọi cặp chữ đang dùng đạt 4,5:1.
+- Bàn phím: lưới thời khóa biểu là một điểm dừng Tab, di chuyển bằng mũi tên; mọi điểm dừng có vòng tiêu điểm.
+- Hộp thoại: giữ tiêu điểm bên trong, Esc đóng và trả tiêu điểm về nút đã mở.
+- Trạng thái ô không chỉ bằng màu: viền khác kiểu, biểu tượng và chữ.
+- Điện thoại 390px: không điều khiển nào thấp hơn 44px, không trang nào tràn ngang, ở mọi trang của năm vai.
 - **Chưa kiểm**: trình đọc màn hình thật (NVDA, VoiceOver), phóng to 200%, chế độ tương phản cao của Windows, người dùng thật.
 
-## 8. Chỗ lệch so với yêu cầu, và lý do
+## 7. Chỗ lệch so với yêu cầu, và lý do
 
 - **Màu chữ "Trống" `#9AA09C`** chỉ đạt 2,66:1 trên trắng, trái với quy tắc ≥ 4,5:1 trong cùng yêu cầu. Bản thử dùng `#6B726E` (chữ mờ, 4,93:1).
 - **Nút kính 0.6 → 0.8**, như ở mục 4.
 - **Bỏ blur ở thanh duyệt dính đáy và hộp thoại** để đúng quy tắc "chỉ thanh trên cùng và panel Trợ lý dùng backdrop-filter". Thanh trên cùng giờ là màu đặc nên không cần blur. Thanh tab điện thoại cũng bỏ blur; chỉ còn sheet trợ lý.
-- **Nút DEV** nằm trên thanh trên cùng: nền trắng đặc, chữ tối, ghi tên vai trò.
 
-## 9. Đề xuất cho `DESIGN.md` và `PRODUCT.md` (chưa sửa hai file)
+## 8. Đề xuất cho `DESIGN.md` và `PRODUCT.md` (chưa sửa hai file)
 
 - `PRODUCT.md` → Operating Context: thêm "trợ lý tự làm việc hoàn tác được; việc ràng buộc duyệt một lần cho cả gói; ngoại lệ tách cho tổ trưởng".
 - `PRODUCT.md` → Product Principles: thêm "Đề xuất hiện ngay trên thời khóa biểu, không trong một thẻ riêng".
 - `DESIGN.md`: thêm mục "lớp kính" (bốn lớp ở mục 4, quy tắc một phần tử blur, chữ mờ chỉ trên trắng) và trạng thái ô ma.
 - `PRODUCT.md` → Accessibility: cỡ chữ nội dung tối thiểu 14px mâu thuẫn với "nội dung 13–15px" của bản thử; cần chọn một.
 
-## 10. Câu hỏi còn mở
+## 9. Câu hỏi còn mở
 
-1. **Cơ sở phụ là giả lập.** Dữ liệu gốc không cho biết giáo viên nào ở cơ sở nào; bản thử tự gán để có ràng buộc "cùng cơ sở".
-2. **Khung giờ rảnh**: 7 khung trong file gốc, 2 khớp được theo tên, 2 suy ra từ thời khóa biểu (đánh dấu "suy ra"), 3 chưa gắn được với ai.
-3. **Tuần sau** giả định dùng lại thời khóa biểu tuần này.
-4. **Khác biệt Lần 3 và Lần 4** chỉ so trên tổng số tiết, vì thời khóa biểu chỉ có cho Lần 5.
-5. **Số liệu báo cáo tháng** (dạy thay, đổi tiết, ngày nghỉ) là dữ liệu mẫu, có ghi rõ trên màn hình.
-6. **Phong cách**: yêu cầu đầu tiên là kính nhiều màu rực; các yêu cầu sau đổi sang nền pastel, thanh tối đặc, dữ liệu trắng. Bản hiện tại theo yêu cầu sau cùng.
-7. Chưa có chế độ tối.
-8. Có cần lưu độ rộng khung chat theo từng người (trên server) không, hay chỉ trên máy như hiện nay?
-9. Yêu cầu dạy thay hiện tính vào định mức như tiết dạy thêm; cần quy chế của trường để biết có giới hạn số tiết dạy thay mỗi tuần không.
-10. ~~Giờ chuông thật của trường~~: đã có (02/12/2026), xem "Giờ chuông thật của trường" bên dưới; bản thử còn giờ giả định.
-11. Hai đơn cũ trong cover flow là dữ liệu mẫu (đơn 25/11/2026 trùng với mục đã có trong Hộp yêu cầu).
-
+1. Chưa có chế độ tối.
+2. Có cần lưu độ rộng khung chat theo từng người trên server không, hay chỉ trên máy như hiện nay?
+3. Tiết dạy thay đang tính vào định mức như tiết dạy thêm; cần quy chế của trường để biết có giới hạn số tiết dạy thay mỗi tuần không.
 
 ## Quy tắc sau review UX (02/12/2026)
 
@@ -165,16 +131,14 @@ Chi tiết: `prototype/ui-v2/screenshots/a11y-report.md` (sinh tự động).
 - **Trả lại:** phó hiệu trưởng trả gói cho **tổ trưởng**, không trả cho người xin nghỉ, và phải ghi lý do. Người xin nghỉ chỉ thấy "đang được bố trí lại".
 - **Duyệt một phần:** còn tiết ngoại lệ thì phó hiệu trưởng duyệt các tiết đã ổn, tiết ngoại lệ giữ lại chờ tổ trưởng chốt. Giáo viên chỉ nhận một thông báo cho mỗi tiết.
 - **Đơn của giáo viên:**
-  - Bản nháp sửa được loại nghỉ, ngày, buổi / từng tiết và lý do.
+  - Bản nháp sửa được loại nghỉ, ngày và lý do.
   - Chưa duyệt thì rút đơn được. Đã duyệt thì "xin hủy nghỉ", cần phó hiệu trưởng đồng ý.
-  - Nghỉ ốm có ô nộp giấy khám.
 - **Dạy bù:** chỉ đề xuất *sau* ngày nghỉ.
 - **Chuông:** chỉ đếm việc còn phải làm hoặc kết quả chưa xem. Bấm vào thì mở đúng trang.
 - **Tên trang:** trang của giáo viên là "Việc cần trả lời" (điện thoại: "Trả lời"), khác với "Đơn cần duyệt" của phó hiệu trưởng.
 - **Chat:** chip chỉ dẫn đường ("Xem yêu cầu dạy thay"), không nhận thay người dùng.
 - **Thời khóa biểu của giáo viên:** Tổng quan là tuần này của mình. Trang Thời khóa biểu xem được tuần sau và lịch từng lớp.
 - **Lịch sử:** chứa toàn bộ đơn cũ, có lọc theo tháng. "Đơn của tôi" chỉ giữ 2 đơn gần nhất.
-- **Ngày demo:** vạch "Bây giờ" ghi rõ "Bản thử: ngày cố định, giờ theo máy".
 
 ## Bổ sung so với bản cũ `frontend/` (02/12/2026)
 
@@ -206,7 +170,7 @@ Chi tiết: `prototype/ui-v2/screenshots/a11y-report.md` (sinh tự động).
   - Người duyệt trước thì khóa người kia, theo trạng thái "người khác đã xử lý".
   - Giáo viên thấy đơn "chờ Ban Giám hiệu duyệt". Lịch sử và Nhật ký ghi đúng tên người đã duyệt.
 - **Màn đăng nhập:**
-  - Màn lớn chia hai cột. Bên trái: tiêu đề, số liệu trường đã nạp, và ảnh chụp thật của bản thử theo 4 vai (dữ liệu ẩn danh, sinh bằng `scripts/login-assets.mjs`). Ảnh tự chuyển mỗi 6 giây, có thanh tiến độ; dừng khi rê chuột hoặc focus; tắt khi người dùng chọn giảm chuyển động. Bên phải là form: hiện/ẩn mật khẩu, giữ đăng nhập.
+  - Màn lớn chia hai cột. Bên trái: tiêu đề, số liệu trường đã nạp, và ảnh chụp thật của giao diện theo 4 vai (trường mẫu, sinh bằng `scripts/login-assets.mjs`). Ảnh tự chuyển mỗi 6 giây, có thanh tiến độ; dừng khi rê chuột hoặc focus; tắt khi người dùng chọn giảm chuyển động. Bên phải là form: hiện/ẩn mật khẩu, giữ đăng nhập.
   - Ảnh co theo chiều cao màn, nên vừa một màn từ 1024×768 tới 2560×1440, không phải cuộn.
   - Điện thoại chỉ hiện form, kèm một câu giới thiệu.
 - **Phân công dạy thay (sửa 02/12/2026):**

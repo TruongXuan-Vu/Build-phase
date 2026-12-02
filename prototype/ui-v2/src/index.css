@@ -60,8 +60,6 @@
   .cell-proposed { outline: 2px dashed var(--color-proposed); outline-offset: -2px; background-image: repeating-linear-gradient(135deg, rgba(75, 47, 168, 0.1) 0 6px, transparent 6px 12px); }
   .cell-committed { outline: 3px solid var(--color-committed); outline-offset: -3px; }
 
-  .cf-stage { perspective: 1100px; perspective-origin: 50% 40%; }
-  .cf-card { transition: transform 0.45s var(--ease-out), opacity 0.35s, filter 0.35s; transform-style: preserve-3d; backface-visibility: hidden; }
 
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -77,6 +75,4 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
   .skeleton { animation: none; }
-  .cf-stage { perspective: none; }
-  .cf-card { transform: none !important; }
 }

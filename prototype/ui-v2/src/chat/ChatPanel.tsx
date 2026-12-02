@@ -21,10 +21,11 @@ const CHIPS: Record<string, string[]> = {
 }
 
 const inline = (s: string): ReactNode[] => s.split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : <Fragment key={i}>{x}</Fragment>))
+const CITE_CODE = /\s*\[[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+\]/g
 function Text({ text }: { text: string }) {
   return (
     <div className="space-y-1 break-words">
-      {text.split('\n').filter((l) => l.trim()).map((l, i) => {
+      {text.replace(CITE_CODE, '').split('\n').filter((l) => l.trim()).map((l, i) => {
         const li = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(l)
         return li ? <p key={i} className="flex gap-2 pl-1"><span aria-hidden="true">•</span><span>{inline(li[1])}</span></p> : <p key={i}>{inline(l.replace(/^#+\s*/, ''))}</p>
       })}

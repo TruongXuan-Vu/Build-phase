@@ -1,58 +1,40 @@
-# Bản thử giao diện v2: Trợ lý dạy thay (AI-first)
+# Giao diện v2: Trợ lý dạy thay
 
-Bản thử bấm được, có kịch bản sẵn: không gọi LLM, không có backend. Mọi "suy nghĩ" của trợ lý là kịch bản cố định chạy trên dữ liệu đã ẩn danh trong `src/data/school.json`.
+Màn hình cho API v2 ở `src/`. Server giữ toàn bộ trạng thái: giao diện chỉ hiện thẻ, thời khóa biểu và những nút mà server cho phép. Trợ lý trả lời bằng LLM thật, cấu hình trong `.env` ở gốc repo.
+
+Bản thử cũ chạy bằng kịch bản dựng sẵn, không cần backend, còn ở nhánh `feat/ui-v2-prototype`.
 
 ## Chạy
 
 ```bash
-npm install && npm run dev
+make dev    # ở gốc repo: Postgres, dữ liệu mẫu, API :8000, giao diện :5273
 ```
 
-Mở http://127.0.0.1:5273/ (cổng cố định). Ở góc phải thanh trên cùng có nút **DEV** để đổi vai trò (giáo viên, tổ trưởng, phó hiệu trưởng, hiệu trưởng, quản trị), trạng thái màn hình (đang tải, trống, trợ lý lỗi, người khác đã xử lý) và kiểu xem phương án (cover flow 3D hoặc phẳng). Nút này chỉ dành cho người làm thử, không thuộc sản phẩm.
+Mở http://localhost:5273. Tài khoản mẫu in ra ở cuối lệnh, mật khẩu chung `dev-only-password`. Vite chuyển `/api` và `/health` về `127.0.0.1:$API_PORT` (mặc định 8000), nên trình duyệt chỉ thấy một địa chỉ.
 
-Mỗi trạng thái đều mở thẳng được bằng địa chỉ, ví dụ:
+## Cấu trúc
 
-- `?role=vice&flow=leave&step=submitted`: phó hiệu trưởng duyệt gói nghỉ
-- `?role=teacher&cover=pending|accepted|declined|asking`: giáo viên được tổ trưởng phân công dạy thay (xác nhận, hoặc từ chối kèm lý do; không trả lời thì coi như nhận). Đây là việc của mọi giáo viên, không phải vai riêng
-- `?role=teacher&flow=leave&step=draft&detail=current`: bản nháp sửa được (loại nghỉ, ngày, buổi / từng tiết, lý do); thêm `&day=1` đổi ngày, `&half=am` nghỉ buổi sáng, `&cert=1` đã nộp giấy khám
-- `&step=submitted&detail=current`: giáo viên rút đơn; `&step=committed&cancel=1`: xin hủy nghỉ chờ phó hiệu trưởng; `&withdrawn=1`: đơn đã rút
-- `?role=vice&flow=leave&step=submitted`: còn tiết ngoại lệ thì nút là "Duyệt 3 tiết, chờ tổ trưởng 1 tiết"; "Trả lại cho tổ trưởng" bắt buộc ghi lý do
-- `?role=head&flow=leave&step=submitted&ret=1`: gói bị trả lại; `&step=committed&held=1`: tiết phó hiệu trưởng giữ lại chờ tổ trưởng chốt
-- `?role=head&view=leave&cover=declined&ask=1`: tiết ngày mai đã phân công, chờ xác nhận (tiết hôm nay thì "Phân công (gấp)", không chờ xác nhận)
-- `?role=teacher&view=timetable&peek=6D`: giáo viên xem lịch một lớp
-- `?login=1`: màn đăng nhập (email tổ trưởng có 2 vai trò nên được hỏi chọn vai; đổi vai và đăng xuất ở menu tài khoản)
-- `?role=teacher&flow=leave&step=committed&detail=current&mk=open&handover=draft`: dạy bù chưa có giờ, ghi chú bàn giao do trợ lý tách từ giáo án
-- `?role=teacher&view=approve&cover=exempt`: đã nhận dạy thay rồi xin miễn; `?role=head&view=leave&noshow=1`: người thay vắng, tiết quay lại cần người
-- `?role=principal&flow=leave&step=submitted`: Hiệu trưởng duyệt đơn như Phó hiệu trưởng (không có ủy quyền duyệt)
-- `?role=vice&view=audit`: Nhật ký (lọc, xuất CSV); `?role=teacher&view=audit`: trang không có quyền
-- `?role=admin&flow=import&step=applied&change=proposed`: sửa dữ liệu qua trợ lý sau khi đã nạp
-- `&confirm=submit`: trợ lý hỏi xác nhận trước khi gửi đơn; `&mem=0`: trợ lý chưa nhớ gì
-- `?role=admin&flow=import&step=review`: quản trị nhập file
-- `?state=conflict`, `?plans=flat`, `?instant=1` (tắt chuyển động), `?dev=0` (ẩn nút DEV)
+| Thư mục | Việc |
+|---|---|
+| `src/api` | gọi API, tự làm mới phiên khi gặp 401, đọc luồng SSE; `schema.ts` sinh từ OpenAPI của server |
+| `src/cards` | vẽ thẻ và nút từ dữ liệu server trả về, gửi đúng `path`, `method`, `body_template` của nút |
+| `src/chat` | khung Trợ lý: `/chat/stream`, câu hỏi chờ xác nhận, trí nhớ |
+| `src/web`, `src/mobile` | các trang và khung của máy tính, điện thoại |
+| `src/tokens.css` | màu, bán kính, độ mờ; mô tả ở `../../docs/ui-v2.md` |
+
+API đổi thì chạy `npm run gen:api`; `npm run build` báo chỗ giao diện lệch với API.
 
 ## Kiểm tra
 
-| Lệnh | Việc làm | Kết quả |
-|---|---|---|
-| `npm run build` | kiểm kiểu TypeScript và đóng gói | `dist/` |
-| `npm run shots` | chụp mọi luồng ở 1440px và 390px, dò tràn chữ và vùng chạm nhỏ | `screenshots/*.png`, `screenshots/manifest.json` |
-| `npm run a11y` | tính tương phản (theo lớp chồng thật), bàn phím, focus, dialog, giảm chuyển động/trong suốt, vùng chạm | `screenshots/a11y-report.md` |
-| `npm run test:resize` | kéo, phím mũi tên, Home/End, bấm đúp trên thanh chia khung chat | in ra độ rộng sau mỗi bước |
+| Lệnh | Việc làm |
+|---|---|
+| `npm run build` | kiểm kiểu và đóng gói |
+| `npm test` | test các hàm gọi API, đọc SSE, điền nút |
+| `npm run e2e` | trình duyệt thật và LLM thật: xin nghỉ bằng một câu, tổ trưởng chọn người, Ban Giám hiệu duyệt, người dạy thay xác nhận trên điện thoại, nhật ký, đăng xuất |
+| `npm run screens` | mở mọi trang của năm vai ở 1440px và 390px, dò tràn ngang, nút không tên, vùng chạm dưới 44px, lỗi console; lưu ảnh |
+| `npm run a11y` | tính tương phản, kiểm bàn phím, tiêu điểm, hộp thoại, giảm trong suốt |
+| `npm run test:resize` | thanh đổi độ rộng khung chat |
 
-`shots`, `a11y` và `test:resize` cần `npm run dev` đang chạy và Chrome ở `/usr/bin/google-chrome-stable`.
+Trừ `build` và `test`, các lệnh cần `make dev` đang chạy và Chrome. Đổi cổng bằng `UI_PORT`, đổi trình duyệt bằng `CHROME`, đổi chỗ lưu ảnh bằng `SHOTS`. `npm run e2e` **tạo đơn thật** trong database đang chạy.
 
-## Giao diện
-
-Mọi màu, bán kính, độ mờ nằm trong **`src/tokens.css`**. Đổi theme chỉ cần sửa file đó. Mô tả đầy đủ ở `../../docs/ui-v2.md`.
-
-## Dữ liệu
-
-`src/data/school.json` sinh từ file thật của trường bằng script cục bộ `data/ui_v2_gen/gen.py` (thư mục `data/` không nằm trong git). Mọi tên người là tên **bịa**, tên trường là tên giả, ghi chú cá nhân đã bỏ. Muốn sinh lại (cần file gốc trên máy):
-
-```bash
-cd ../.. && .venv/bin/python -I data/ui_v2_gen/gen.py && .venv/bin/python -I data/ui_v2_gen/leak.py
-```
-
-`leak.py` phải báo 0 trước khi dùng dữ liệu mới.
-
-Ảnh giới thiệu ở màn đăng nhập (`public/login/*.jpg`) chụp từ chính bản thử: `node scripts/login-assets.mjs` (cần `npm run dev`). Chụp lại khi giao diện đổi.
+Ảnh ở màn đăng nhập (`public/login/*.jpg`) chụp từ trường mẫu bằng `node scripts/login-assets.mjs`.
