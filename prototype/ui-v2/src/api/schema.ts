@@ -30,7 +30,8 @@ export interface paths {
          * Switch Role
          * @description Đổi vai trò đang dùng mà không nhập lại mật khẩu (token hiện tại phải còn hiệu lực).
          *
-         *     Cookie làm mới cũng đổi sang vai trò mới (tải lại trang vẫn ở vai trò vừa chọn); hạn tổng của phiên giữ nguyên.
+         *     Cookie làm mới cũng đổi sang vai trò mới (tải lại trang vẫn ở vai trò vừa chọn). Vẫn là phiên đăng nhập cũ: hạn
+         *     tổng giữ nguyên, đăng xuất kết thúc cả token của vai trò mới.
          */
         post: operations["switch_role_api_v1_auth_switch_role_post"];
         delete?: never;
@@ -52,8 +53,8 @@ export interface paths {
          * Refresh
          * @description Cấp access token mới từ cookie làm mới (tải lại trang, hoặc access token hết hạn giữa chừng).
          *
-         *     Không có cookie, cookie hết hạn, tài khoản không còn, hoặc vai trò trong cookie không còn là vai trò của người này:
-         *     401 như chưa đăng nhập. Mỗi lần thành công thay cookie bằng token mới (gia hạn trong hạn tổng của phiên).
+         *     Không có cookie, cookie hết hạn, phiên đã đăng xuất, tài khoản không còn, hoặc vai trò trong cookie không còn là
+         *     vai trò của người này: 401 như chưa đăng nhập. Mỗi lần thành công thay cookie bằng token mới (gia hạn trong hạn tổng của phiên).
          */
         post: operations["refresh_api_v1_auth_refresh_post"];
         delete?: never;
@@ -73,7 +74,9 @@ export interface paths {
         put?: never;
         /**
          * Logout
-         * @description Xóa cookie làm mới. Không cần token: đăng xuất khi access token đã hết hạn vẫn phải xóa được cookie.
+         * @description Kết thúc phiên đăng nhập của cookie: mọi token làm mới và access token của phiên đó nhận 401 từ đây.
+         *
+         *     Phiên khác của cùng người vẫn dùng được. Không cần access token; cookie đã hết hạn vẫn kết thúc được phiên của nó.
          */
         post: operations["logout_api_v1_auth_logout_post"];
         delete?: never;
@@ -2759,9 +2762,7 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: {
-                p069_refresh?: string | null;
-            };
+            cookie?: never;
         };
         requestBody: {
             content: {
@@ -2829,7 +2830,9 @@ export interface operations {
                 "x-requested-with"?: string | null;
             };
             path?: never;
-            cookie?: never;
+            cookie?: {
+                p069_refresh?: string | null;
+            };
         };
         requestBody?: never;
         responses: {

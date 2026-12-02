@@ -34,6 +34,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (next) localStorage.setItem(SIGNED_IN, '1')
       else localStorage.removeItem(SIGNED_IN)
       if (identity(current) !== identity(next)) queryClient.clear()
+      if (current && current.id !== next?.id) sessionStorage.clear()
       current = next
       setUser(next)
       setStatus('ready')
