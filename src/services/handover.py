@@ -32,7 +32,7 @@ from src.core.errors import Forbidden, InvalidTransition, NotFound, ValidationFa
 from src.core.labels import fmt_date
 from src.db.models import Case, CasePeriod, LessonHandover, SubstituteProposal, User
 from src.services import cases as case_svc
-from src.services import delegations, periods
+from src.services import periods
 from src.services.audit import record_audit
 from src.services.timetable_import import fold
 
@@ -143,13 +143,10 @@ def _require_author(session: Session, user: CurrentUser, case_id: str, cfg: Appr
 
 
 def is_observer(session: Session, user: CurrentUser, case: Case, cfg: ApprovalConfig) -> bool:
-    """Người duyệt/điều phối CỦA CA NÀY (cùng phạm vi với `cards.is_observer`): hiệu trưởng, quản trị, vai trò ủy quyền
-    khi có ủy quyền hiệu lực cho cơ sở của ca, tổ trưởng cùng tổ với người xin nghỉ."""
-    if user.role == cfg.approver_role or user.role in case_svc.EXTRA_VIEW_ALL_ROLES:
+    """Người duyệt/điều phối CỦA CA NÀY (cùng phạm vi với `cards.is_observer`): Ban Giám hiệu, quản trị, tổ trưởng cùng
+    tổ với người xin nghỉ."""
+    if user.role in cfg.deciding_roles or user.role in case_svc.EXTRA_VIEW_ALL_ROLES:
         return True
-    if cfg.allow_delegation and user.role == cfg.delegate_role:
-        campuses = delegations.delegated_campuses(session, user.id, user.tenant_id)
-        return bool(case.campus_id) and case.campus_id in campuses
     if cfg.coordinator_scope(user.role) == "department" and user.department is not None:
         requester = session.get(User, case.requester_id)
         return requester is not None and requester.department == user.department

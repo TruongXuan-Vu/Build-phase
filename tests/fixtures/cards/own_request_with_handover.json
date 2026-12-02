@@ -181,7 +181,7 @@
             "consequence": "Đơn chuyển sang Đã hủy và không mở lại được.",
             "irreversible": true
           },
-          "disabled_reason": "Hủy ca đã duyệt cần cả người tạo và người duyệt (PRD §5), chưa hỗ trợ"
+          "disabled_reason": "Đơn đã duyệt không rút được; hãy gửi yêu cầu xin hủy nghỉ để Ban Giám hiệu đồng ý"
         }
       ],
       "stamp": {

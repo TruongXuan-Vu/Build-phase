@@ -1,5 +1,4 @@
 import importlib.util
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -7,7 +6,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from src.db.base import Base
-from src.db.models import Campus, Delegation, TimetableSlot, User
+from src.db.models import Campus, TimetableSlot, User
 from src.services.auth import authenticate
 
 _SPEC = importlib.util.spec_from_file_location(
@@ -37,8 +36,7 @@ def test_seed_is_idempotent(session):
     seed.seed_dev_users(session)
     assert seed.seed_dev_users(session) == []
     assert session.query(User).count() == 10
-    assert session.query(Delegation).count() == 1
-    assert session.query(Campus).count() == 2
+    assert session.query(Campus).count() == 1
 
 
 def test_seeded_account_can_log_in_and_password_is_hashed(session):
@@ -69,23 +67,13 @@ def test_seed_has_two_departments_for_scoping_tests(session):
     assert not any(dept for (dept, role) in by_dept if role in ("principal", "bgh", "admin") and dept)
 
 
-def test_seed_has_two_campuses_one_delegated_bgh_and_teachers_in_both(session):
-    seed.seed_dev_users(session, today=date(2026, 11, 20))
+def test_seed_has_one_campus_and_two_vice_principals_without_delegation(session):
+    seed.seed_dev_users(session)
     users = {u.id: u for u in session.scalars(select(User))}
+    assert session.query(Campus).count() == 1  # một cơ sở
     assert users["u-principal"].campus_id is None  # hiệu trưởng cấp trường
-    assert users["u-bgh"].campus_id == seed.CAMPUS_A and users["u-bgh-b"].campus_id == seed.CAMPUS_B
-    assert users["u-dept-head"].department == "Toán" and users["u-dept-head"].campus_id == seed.CAMPUS_A
-    assert {users[i].campus_id for i in ("u-teacher", "u-teacher-b")} == {seed.CAMPUS_A, seed.CAMPUS_B}
-    [d] = session.scalars(select(Delegation)).all()
-    assert (d.principal_id, d.delegate_id, d.campus_id) == ("u-principal", "u-bgh", seed.CAMPUS_A)
-    assert (d.valid_from, d.valid_to) == (date(2026, 11, 20), date(2027, 11, 20))
-    assert d.revoked_at is None  # bgh_b chưa được ủy quyền
-
-
-def test_seed_does_not_duplicate_delegation_or_campuses(session):
-    seed.seed_dev_users(session)
-    seed.seed_dev_users(session)
-    assert session.query(Delegation).count() == 1 and session.query(Campus).count() == 2
+    assert {users[i].role for i in ("u-bgh", "u-bgh-b")} == {"bgh"}  # hai phó hiệu trưởng cùng quyền duyệt
+    assert {u.campus_id for u in users.values() if u.campus_id} == {seed.CAMPUS_A}
 
 
 def test_seed_creates_a_sample_timetable_idempotently_with_a_deliberate_clash(session):

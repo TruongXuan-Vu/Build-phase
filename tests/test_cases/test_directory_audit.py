@@ -150,26 +150,19 @@ async def test_date_filter_uses_vietnam_days(flow, client, auth):
     assert (await client.get(f"{API}/audit", params={"from": "2000-01-01", "to": "2000-01-02"}, headers=h)).json()["items"] == []
 
 
-async def test_delegated_bgh_sees_only_their_campus_and_their_own_actions(flow, client, auth, grant):
-    grant("u-bgh-a", "campus-a")
-    a = await flow.to_awaiting_substitute()  # u-teacher ở cơ sở A
-    b = await flow.to_awaiting_substitute(owner="u-teacher-b")  # cơ sở B
-    seen = {i["case_id"] for i in (await client.get(f"{API}/audit", headers=auth("u-bgh-a"))).json()["items"]}
-    assert seen == {a["id"]}
-    assert b["id"] not in seen
-    # BGH cơ sở B chưa được ủy quyền: không thấy gì của ai (chỉ dòng do chính mình làm, ở đây không có)
-    assert (await client.get(f"{API}/audit", headers=auth("u-bgh-b"))).json()["items"] == []
+async def test_every_vice_principal_reads_the_whole_school_log(flow, client, auth):
+    a = await flow.to_awaiting_substitute()
+    b = await flow.to_awaiting_substitute(owner="u-teacher-b")  # campus_id cũ khác: một cơ sở, vẫn thấy
+    for viewer in ("u-bgh-a", "u-bgh-b"):
+        seen = {i["case_id"] for i in (await client.get(f"{API}/audit", headers=auth(viewer))).json()["items"]}
+        assert {a["id"], b["id"]} <= seen, viewer
 
 
-async def test_delegation_events_without_a_case_are_visible_to_the_principal(client, auth):
-    r = await client.post(
-        f"{API}/delegations",
-        json={"delegate_id": "u-bgh-a", "campus_id": "campus-a", "valid_from": "2026-12-01", "valid_to": "2026-12-31"},
-        headers=auth("u-principal"),
-    )
-    assert r.status_code in (200, 201), r.text
-    items = (await client.get(f"{API}/audit", headers=auth("u-principal"))).json()["items"]
-    assert items[0]["action"] == "delegation.create" and items[0]["case_id"] is None and items[0]["action_label"] == "Ủy quyền duyệt"
+async def test_old_delegation_rows_keep_their_label(client, auth):
+    from src.core.labels import audit_action_label
+
+    assert audit_action_label("delegation.create") == "Ủy quyền duyệt"  # dòng nhật ký cũ trước khi bỏ ủy quyền
+    assert audit_action_label("case.return") == "Trả lại cho tổ trưởng"
 
 
 @pytest.mark.parametrize("who", ["u-teacher", "u-head"])

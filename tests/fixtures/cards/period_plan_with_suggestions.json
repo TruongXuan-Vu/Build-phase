@@ -249,7 +249,7 @@
               "default": null,
               "options": null,
               "min": null,
-              "campus_id": "campus-a",
+              "campus_id": null,
               "substitute_roles": [
                 "teacher",
                 "dept_head"

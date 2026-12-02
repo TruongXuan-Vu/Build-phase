@@ -20,8 +20,7 @@ T = "/api/v1/threads"
 
 
 @pytest.fixture
-def world(flow, grant, timetable):
-    grant("u-bgh-a", "campus-a")
+def world(flow, timetable):
     timetable(sc.SLOTS)
     return flow
 
@@ -176,11 +175,10 @@ async def test_a_substitute_from_another_department_only_gets_their_own_card(wor
     assert "Lý do riêng của người khác" in (await client.get(f"{C}/{case['id']}/cards", headers=auth("u-head"))).text
 
 
-async def test_a_bgh_delegated_for_another_campus_gets_no_cards_for_this_case(world, client, auth, grant):
-    grant("u-bgh-b", "campus-b")
-    case = await sc.awaiting_approval(world)  # đơn của cơ sở A
-    assert (await client.get(f"{C}/{case['id']}/cards", headers=auth("u-bgh-b"))).status_code == 404
-    assert [t for t in (await client.get(T, headers=auth("u-bgh-b"))).json() if t["case_id"] == case["id"]] == []
+async def test_any_vice_principal_gets_the_approval_card_single_campus(world, client, auth):
+    case = await sc.awaiting_approval(world)
+    r = await client.get(f"{C}/{case['id']}/cards", headers=auth("u-bgh-b"))
+    assert r.status_code == 200 and [c["type"] for c in r.json()] == ["pending_approval"]
 
 
 # ---------- 3 và 8. /chat/stream ----------
@@ -214,19 +212,3 @@ async def test_cards_are_emitted_before_an_interrupt(world, client, auth, use_ag
 
 
 # ---------- 5. ủy quyền ----------
-
-
-async def test_delegation_buttons_on_revoked_and_expired_ones(world, client, auth, grant):
-    revoked = grant("u-bgh-a2", "campus-a", start=-5, end=30, revoked=True)
-    expired = grant("u-bgh-b", "campus-b", start=-20, end=-2)
-    soon = grant("u-bgh-a", "campus-b", start=-5, end=2)
-    card = lambda r: r.json()["cards"][0]  # noqa: E731
-    gone = card(await client.get(f"{T}/delegation:{revoked}", headers=auth("u-principal")))
-    renew = next(a for a in gone["actions"] if a["id"] == "renew")
-    assert renew["kind"] == "secondary" and renew["label"] == "Cấp lại ủy quyền" and "MỚI" in renew["confirm"]["consequence"]
-    assert next(a for a in gone["actions"] if a["id"] == "revoke")["disabled_reason"]  # đã thu hồi: khóa
-    old = card(await client.get(f"{T}/delegation:{expired}", headers=auth("u-principal")))
-    assert [a["id"] for a in old["actions"]] == ["renew"]  # hết hạn: không còn gì để thu hồi
-    assert next(a for a in old["actions"])["kind"] == "primary"
-    near = card(await client.get(f"{T}/delegation:{soon}", headers=auth("u-principal")))
-    assert next(a for a in near["actions"] if a["id"] == "renew")["kind"] == "primary"

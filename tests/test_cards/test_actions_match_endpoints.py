@@ -60,8 +60,7 @@ def fill(action: dict) -> tuple[dict | None, dict]:
 
 
 @pytest.fixture
-def world(flow, grant, timetable):
-    grant("u-bgh-a", "campus-a")
+def world(flow, timetable):
     timetable(sc.SLOTS)
     return flow
 

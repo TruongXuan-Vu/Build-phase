@@ -56,95 +56,52 @@ async def test_dept_head_and_bgh_submit_like_teachers_and_principal_approves(flo
         assert case["state"] == "awaiting_substitute", owner
 
 
-# ---------- ủy quyền ----------
+# ---------- Ban Giám hiệu: hiệu trưởng và phó hiệu trưởng cùng quyền duyệt, không ủy quyền ----------
 
 
-async def test_delegated_bgh_approves_and_audit_records_acting_for(flow, new_case, grant):
-    grant("u-bgh-a", "campus-a")
+async def test_vice_principal_approves_without_any_delegation_and_is_recorded_as_approver(flow, new_case):
     case = await flow.submit(await new_case())
-    case = await flow.decide(case, "u-bgh-a", note="Duyệt thay")
+    case = await flow.decide(case, "u-bgh-a", note="Đồng ý")
     assert case["state"] == "awaiting_substitute"
+    assert case["approver_id"] == "u-bgh-a"  # ghi đúng người đã duyệt vào ca
     trail = await flow.audit(case)
     approve = next(a for a in trail if a["action"] == "case.approve")
     assert approve["actor_id"] == "u-bgh-a"
-    assert approve["tool_result"]["acting_for"] == "u-principal"  # hiệu trưởng đã ủy quyền
+    assert "acting_for" not in approve["tool_result"]  # không còn duyệt "theo ủy quyền"
     detail = await flow.get(case)
     assert detail["approval_steps"][0]["approver_id"] == "u-bgh-a"
 
 
-async def test_principal_direct_approval_has_no_acting_for(flow, new_case):
+async def test_principal_approval_is_recorded_as_approver(flow, new_case):
     case = await flow.submit(await new_case())
-    await flow.decide(case, "u-principal")
-    approve = next(a for a in await flow.audit(case) if a["action"] == "case.approve")
-    assert "acting_for" not in approve["tool_result"]
+    case = await flow.decide(case, "u-principal")
+    assert case["approver_id"] == "u-principal"
 
 
-async def test_delegated_bgh_can_reject_and_request_changes_too(flow, new_case, grant):
-    grant("u-bgh-a", "campus-a")
+async def test_vice_principal_can_reject_and_request_changes_too(flow, new_case):
     a = await flow.submit(await new_case())
     assert (await flow.decide(a, "u-bgh-a", "reject", note="Trùng kỳ thi"))["state"] == "rejected"
     b = await flow.submit(await new_case())
     assert (await flow.decide(b, "u-bgh-a", "request_changes", note="Bổ sung"))["state"] == "changes_requested"
 
 
-async def test_bgh_with_expired_or_revoked_or_not_yet_valid_delegation_gets_403(flow, new_case, grant):
-    cases = {}
-    for name, kw in {
-        "expired": dict(start=-30, end=-1),
-        "revoked": dict(start=-5, end=30, revoked=True),
-        "future": dict(start=3, end=30),
-    }.items():
-        cases[name] = await flow.submit(await new_case())
-        grant("u-bgh-a", "campus-a", **kw)
-        await flow.decide(cases[name], "u-bgh-a", expect=403)
-        assert (await flow.get(cases[name]))["state"] == "awaiting_approval"  # không ủy quyền nào hiệu lực
-
-
-async def test_expired_delegation_message_is_clear(client, auth, flow, new_case, grant):
-    grant("u-bgh-a", "campus-a", start=-30, end=-1)
-    case = await flow.submit(await new_case())
-    r = await client.post(
-        f"{API}/{case['id']}/decision", json={"action": "approve", "version": 2}, headers=auth("u-bgh-a")
-    )
-    assert r.status_code == 403 and "hết hạn hoặc bị thu hồi" in r.json()["error"]["message"]
-
-
-async def test_bgh_from_another_campus_or_without_delegation_cannot_touch_the_case(flow, new_case, grant):
-    grant("u-bgh-b", "campus-b")  # có ủy quyền, nhưng cho cơ sở khác
-    case = await flow.submit(await new_case())  # đơn ở campus-a
-    await flow.decide(case, "u-bgh-b", expect=404)  # không thấy ca của cơ sở khác
-    await flow.decide(case, "u-bgh-a2", expect=404)  # bgh cùng cơ sở nhưng chưa được ủy quyền
-    assert (await flow.get(case))["state"] == "awaiting_approval"
-
-
-async def test_delegation_is_per_campus_bgh_b_approves_campus_b_only(flow, new_case, grant):
-    grant("u-bgh-b", "campus-b")
+async def test_single_campus_any_vice_principal_sees_and_approves_any_case(flow, new_case):
     case_b = await flow.submit(await new_case(owner="u-teacher-b"), "u-teacher-b")
     case_a = await flow.submit(await new_case())
-    assert (await flow.decide(case_b, "u-bgh-b"))["state"] == "awaiting_substitute"
-    await flow.decide(case_a, "u-bgh-b", expect=404)
+    assert (await flow.decide(case_b, "u-bgh-a"))["state"] == "awaiting_substitute"  # không lọc theo cơ sở
+    assert (await flow.decide(case_a, "u-bgh-b"))["state"] == "awaiting_substitute"
 
 
-async def test_bgh_requests_are_only_approved_by_principal_even_with_delegation(flow, new_case, grant):
-    grant("u-bgh-a2", "campus-a")
+async def test_vice_principal_requests_are_only_approved_by_principal(flow, new_case):
     case = await flow.submit(await new_case(owner="u-bgh-a"), "u-bgh-a")
-    await flow.decide(case, "u-bgh-a2", expect=403)  # không duyệt chéo giữa các bgh
+    await flow.decide(case, "u-bgh-a2", expect=403)  # không duyệt chéo giữa các phó hiệu trưởng
     await flow.decide(case, "u-bgh-a", expect=403)  # càng không tự duyệt
     assert (await flow.decide(case, "u-principal"))["state"] == "awaiting_substitute"
 
 
-async def test_revoking_through_the_api_takes_effect_immediately(client, auth, flow, new_case):
-    r = await client.post(
-        "/api/v1/delegations",
-        json={"delegate_id": "u-bgh-a", "campus_id": "campus-a", "valid_from": "2020-01-01", "valid_to": "2999-12-31"},
-        headers=auth("u-principal"),
-    )
-    d = r.json()
-    one = await flow.submit(await new_case())
-    assert (await flow.decide(one, "u-bgh-a"))["state"] == "awaiting_substitute"
-    await client.delete(f"/api/v1/delegations/{d['id']}", headers=auth("u-principal"))
-    two = await flow.submit(await new_case())
-    await flow.decide(two, "u-bgh-a", expect=403)
+async def test_delegation_api_is_gone(client, auth):
+    r = await client.get("/api/v1/delegations", headers=auth("u-principal"))
+    assert r.status_code == 404
 
 
 # ---------- ai không được duyệt ----------
@@ -173,16 +130,16 @@ async def test_principal_cannot_create_a_case(client, auth):
 # ---------- hai người duyệt cùng lúc ----------
 
 
-async def test_two_approvers_only_one_wins_the_second_gets_409(flow, new_case, grant):
-    grant("u-bgh-a", "campus-a")
+async def test_two_approvers_only_one_wins_the_second_gets_409(flow, new_case):
     case = await flow.submit(await new_case())
     first = await flow.decide(case, "u-principal", version=case["version"])
     assert first["state"] == "awaiting_substitute"
-    # người thứ hai còn giữ version cũ: version_conflict; có version mới: ca không còn chờ duyệt
+    # người thứ hai (version cũ hay mới) đều bị khóa: 409 nêu tên người đã duyệt
     stale = await flow.decide(case, "u-bgh-a", expect=409, version=case["version"])
-    assert stale["error"]["code"] == "version_conflict"
     fresh = await flow.decide(case, "u-bgh-a", expect=409, version=first["version"])
-    assert fresh["error"]["code"] == "invalid_transition"
+    for err in (stale["error"], fresh["error"]):
+        assert err["code"] == "invalid_transition"
+        assert "u-principal đã duyệt" in err["message"]  # tên người duyệt (fixture dùng id làm tên)
     steps = (await flow.get(case))["approval_steps"]
     assert [s["approver_id"] for s in steps] == ["u-principal"]  # đúng một quyết định được ghi
     assert len([a for a in await flow.audit(case) if a["action"] == "case.approve"]) == 1
@@ -268,15 +225,14 @@ async def test_exemption_replace_with_another_teacher(flow):
     assert (await flow.done(case, "u-teacher-van"))["state"] == "completed"
 
 
-async def test_exemption_resolved_by_scheduling_a_makeup(flow, grant):
-    grant("u-bgh-a", "campus-a")
+async def test_exemption_resolved_by_scheduling_a_makeup(flow):
     case = await flow.to_substitute_assigned(owner="u-head", coordinator="u-principal")  # tổ trưởng nghỉ: lãnh đạo điều phối
     case = await flow.exempt(case, "u-teacher2")
-    case = await flow.resolve(case, "u-bgh-a", "makeup")  # BGH được ủy quyền xử lý (dự phòng)
+    case = await flow.resolve(case, "u-bgh-a", "makeup")  # phó hiệu trưởng xử lý (dự phòng), không cần ủy quyền
     assert case["state"] == "makeup_pending"
     assert [s["status"] for s in case["substitutes"]] == ["released"]
     resolve = next(a for a in await flow.audit(case) if a["action"] == "case.resolve_exemption")
-    assert resolve["tool_result"]["option"] == "makeup" and resolve["tool_result"]["acting_for"] == "u-principal"
+    assert resolve["tool_result"]["option"] == "makeup" and "acting_for" not in resolve["tool_result"]
 
 
 async def test_no_substitute_found_goes_to_makeup_pending_then_completed(flow):

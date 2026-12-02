@@ -1,11 +1,12 @@
-"""Card builder: dựng THẺ và LUỒNG từ trạng thái ca/tiết + vai trò người xem + ủy quyền hiệu lực (docs/card-schema.md).
+"""Card builder: dựng THẺ và LUỒNG từ trạng thái ca/tiết + vai trò người xem (docs/card-schema.md).
 
 Thẻ không lưu trong DB. Nút của thẻ (`actions`) SINH TỪ DỮ LIỆU, không do LLM viết, nên vẫn bấm được khi LLM lỗi, và không
 có luật mới ở đây: mỗi nút hỏi lại ĐÚNG engine mà endpoint dùng (src/core/fsm.py, src/core/period_fsm.py) và luật vai trò
 của route (src/core/role_rules.py). Engine trả lỗi thì nút khóa kèm `disabled_reason` là chính thông điệp đó; engine cho
 qua thì nút bấm được và endpoint thật phải chấp nhận (có test đối chiếu từng nút với endpoint).
 
-Phần thuần (không đụng DB): `build_case_cards`, `build_delegation_cards`, `summarize_case_thread`, `summarize_delegation`.
+Phần thuần (không đụng DB): `build_case_cards`, `summarize_case_thread`. Đã bỏ ủy quyền duyệt (02/12/2026): không còn
+luồng/thẻ ủy quyền; trường `delegation_id` của thẻ/luồng giữ cho đúng hợp đồng, luôn null.
 Phần nạp dữ liệu: `load_case_input`, `cards_for_case`, `list_threads`, `get_thread`.
 """
 
@@ -26,7 +27,7 @@ from src.core import clock
 from src.core import period_fsm as pf
 from src.core import role_rules as rules
 from src.core.approval_config import ApprovalConfig
-from src.core.auth import CurrentUser, tenant_select
+from src.core.auth import CurrentUser
 from src.core.errors import Forbidden, InvalidTransition, NotFound
 from src.core.fsm import (
     AWAITING_APPROVAL,
@@ -56,7 +57,6 @@ from src.db.models import (
     Campus,
     Case,
     CasePeriod,
-    Delegation,
     LessonHandover,
     SubstituteProposal,
     User,
@@ -87,7 +87,7 @@ from src.models.cards import (
     TimelineBlock,
     TimelineEvent,
 )
-from src.services import calendar, delegations, periods, substitutes, suggestions
+from src.services import calendar, periods, substitutes, suggestions
 from src.services import cases as case_svc
 from src.services import handover as handover_svc
 from src.services.audit import list_audit
@@ -97,8 +97,6 @@ from src.services.handover import DraftNote
 API = "/api/v1"
 POST_APPROVAL_STATES = pf.POST_APPROVAL_STATES | {COMPLETED}
 DONE_THREAD_DAYS = 14  # luồng đã đóng chỉ hiện ở sidebar trong ngần ấy ngày sau lần thay đổi cuối
-DELEGATION_EXPIRING_DAYS = 3  # ủy quyền còn ngần ấy ngày hoặc ít hơn thì mở luồng đề xuất gia hạn
-DELEGATION_DONE_DAYS = 7
 MAX_THREADS = 200  # số luồng tối đa trả về
 MAX_LOADED_CASES = 2000  # số ca tối đa nạp để dựng luồng (mới nhất trước)
 
@@ -137,7 +135,6 @@ class CaseCardInput:
     audit: list[AuditLog]
     people: Mapping[str, Person]
     viewer: CurrentUser
-    delegated: Mapping[str, str]  # {campus_id: principal_id} ủy quyền đang hiệu lực của người xem
     cfg: ApprovalConfig
     today: date
     exemptions_left: int | None  # số lần xin miễn còn lại của người xem trong ca (None = không giới hạn)
@@ -161,16 +158,6 @@ def _picker_campus(inp: CaseCardInput) -> str | None:
     return inp.case.campus_id or (requester.campus_id if requester else None)
 
 
-@dataclass(frozen=True)
-class DelegationCardInput:
-    delegation: Delegation
-    people: Mapping[str, Person]
-    viewer: CurrentUser
-    cfg: ApprovalConfig
-    today: date
-    campus_names: Mapping[str, str] = field(default_factory=dict)
-
-
 # ---------- tiện ích chung ----------
 
 
@@ -178,11 +165,7 @@ def case_thread_id(case_id: str) -> str:
     return f"case:{case_id}"
 
 
-def delegation_thread_id(delegation_id: str) -> str:
-    return f"delegation:{delegation_id}"
-
-
-def _name(inp: CaseCardInput | DelegationCardInput, user_id: str | None) -> str:
+def _name(inp: CaseCardInput, user_id: str | None) -> str:
     person = inp.people.get(user_id or "")
     return person.name if person else "một người dùng"
 
@@ -215,15 +198,16 @@ def _case_facts(inp: CaseCardInput) -> CaseFacts:
         requester_id=inp.case.requester_id,
         requester_role=requester.role if requester else "",
         requester_department=requester.department if requester else None,
-        campus_id=inp.case.campus_id,
         department_head_available=inp.department_head_available,
         requester_roles=requester.roles if requester else (),
+        cancel_requested=inp.case.cancel_requested_at is not None,
+        any_period_done=any(p.status == pf.DONE for p, _ in inp.periods),
     )
 
 
 def _actor(inp: CaseCardInput) -> Actor:
     v = inp.viewer
-    return Actor(v.id, v.role, v.department, dict(inp.delegated))
+    return Actor(v.id, v.role, v.department)
 
 
 def _holder(prop: SubstituteProposal | None) -> str | None:
@@ -346,7 +330,17 @@ def _audit_phrase(entry: AuditLog) -> str:
         case "case.request_changes":
             return "yêu cầu sửa đơn"
         case "case.cancel":
-            return "hủy đơn"
+            return "rút đơn"
+        case "case.return":
+            return "trả gói cho tổ trưởng bố trí lại"
+        case "case.resubmit":
+            return "gửi lại gói chờ duyệt"
+        case "case.request_cancel":
+            return "xin hủy nghỉ"
+        case "case.approve_cancel":
+            return "đồng ý hủy nghỉ"
+        case "case.deny_cancel":
+            return "không đồng ý hủy nghỉ"
         case "case.assign":
             m = sum(1 for e in entries if e.get("to") == "assigned") or n
             return f"bố trí người dạy thay {m} tiết"
@@ -375,11 +369,7 @@ def _who(inp: CaseCardInput, actor_id: str | None) -> str:
 
 
 def _sentence(inp: CaseCardInput, entry: AuditLog) -> str:
-    text = f"{_who(inp, entry.actor_id)} đã {_audit_phrase(entry)}"
-    acting_for = (entry.tool_result or {}).get("acting_for")
-    if acting_for and entry.action in {"case.approve", "case.reject", "case.request_changes"}:
-        text += f" theo ủy quyền của {_name(inp, acting_for)}"
-    return text
+    return f"{_who(inp, entry.actor_id)} đã {_audit_phrase(entry)}"
 
 
 def _stamp(
@@ -782,13 +772,6 @@ def _pending_approval(inp: CaseCardInput) -> Card:
         ]
 
     blocks: list[Block] = [_case_facts_block(inp, with_requester=True)]
-    if c.state == AWAITING_APPROVAL and _delegated_principal(inp):
-        blocks.append(
-            FactsBlock(
-                title="Quyền duyệt",
-                rows=[Fact(label="Bạn duyệt", value=f"Theo ủy quyền của {_name(inp, _delegated_principal(inp))}")],
-            )
-        )
     blocks.extend(_extras_blocks(inp, checks=True))
     stamp = _stamp(
         inp,
@@ -811,12 +794,6 @@ def _pending_approval(inp: CaseCardInput) -> Card:
         actions=actions,
         stamp=stamp,
     )
-
-
-def _delegated_principal(inp: CaseCardInput) -> str | None:
-    if inp.viewer.role != inp.cfg.delegate_role or not inp.cfg.allow_delegation:
-        return None
-    return inp.delegated.get(inp.case.campus_id or "")
 
 
 # ---------- thẻ 3: period_plan ----------
@@ -1237,14 +1214,12 @@ def was_submitted(audit: list[AuditLog]) -> bool:
 def is_observer(inp: CaseCardInput) -> bool:
     """Người xem có phải người duyệt/điều phối (hoặc quản trị chỉ xem) CỦA CA NÀY không: theo phạm vi, không chỉ theo vai trò.
 
-    Giống phạm vi xem của vai trò trong `cases._scoped_cases`: người duyệt và quản trị (cả trường); vai trò ủy quyền khi
-    có ủy quyền hiệu lực cho cơ sở của ca; tổ trưởng khi cùng tổ với người xin nghỉ. Người chỉ là người thay của ca (kể
+    Giống phạm vi xem của vai trò trong `cases._scoped_cases`: Ban Giám hiệu và quản trị (cả trường); tổ trưởng khi cùng
+    tổ với người xin nghỉ. Người chỉ là người thay của ca (kể
     cả là tổ trưởng của tổ khác) KHÔNG phải: họ chỉ nhận thẻ `assigned_to_me`, không thấy lý do xin miễn của người khác."""
     v, cfg, c = inp.viewer, inp.cfg, inp.case
-    if v.role == cfg.approver_role or v.role in case_svc.EXTRA_VIEW_ALL_ROLES:
+    if v.role in cfg.deciding_roles or v.role in case_svc.EXTRA_VIEW_ALL_ROLES:
         return True
-    if cfg.allow_delegation and v.role == cfg.delegate_role:
-        return bool(c.campus_id) and c.campus_id in inp.delegated
     if cfg.coordinator_scope(v.role) == "department":
         requester = inp.people.get(c.requester_id)
         return v.department is not None and requester is not None and v.department == requester.department
@@ -1331,157 +1306,6 @@ def summarize_case_thread(inp: CaseCardInput, cards: list[Card]) -> ThreadSummar
     )
 
 
-# ---------- ủy quyền: delegation_draft ----------
-
-
-def _delegation_status(d: Delegation, today: date) -> tuple[str, Badge]:
-    if d.revoked_at is not None:
-        return "revoked", Badge(label="Đã thu hồi", tone="neutral")
-    if today > d.valid_to:
-        return "expired", Badge(label="Đã hết hạn", tone="neutral")
-    if today < d.valid_from:
-        return "future", Badge(label="Chưa tới hạn hiệu lực", tone="info")
-    left = (d.valid_to - today).days
-    if left <= DELEGATION_EXPIRING_DAYS:
-        return "expiring", Badge(label=f"Sắp hết hạn (còn {left} ngày)" if left else "Hết hạn hôm nay", tone="warning")
-    return "active", Badge(label="Đang hiệu lực", tone="success")
-
-
-def build_delegation_cards(inp: DelegationCardInput) -> list[Card]:
-    d, cfg, v = inp.delegation, inp.cfg, inp.viewer
-    status, badge = _delegation_status(d, inp.today)
-    is_principal = v.role == cfg.approver_role and cfg.allow_delegation
-    campus = inp.campus_names.get(d.campus_id, "một cơ sở")
-    delegate = _name(inp, d.delegate_id)
-    new_from = (
-        max(inp.today, d.valid_to + timedelta(days=1)) if status in ("active", "expiring", "future") else inp.today
-    )
-    length = max((d.valid_to - d.valid_from).days, 6)
-    new_to = new_from + timedelta(days=length)
-    rows = [
-        Fact(label="Người được ủy quyền", value=delegate),
-        Fact(label="Cơ sở", value=campus),
-        Fact(label="Hiệu lực hiện tại", value=f"{fmt_date(d.valid_from)} – {fmt_date(d.valid_to)}"),
-    ]
-    if is_principal and status != "revoked":
-        rows.append(Fact(label="Gia hạn đề xuất", value=f"{fmt_date(d.valid_to)} → {fmt_date(new_to)}"))
-    actions: list[CardAction] = []
-    if is_principal:
-        actions = [
-            CardAction(
-                id="renew",
-                label="Xác nhận gia hạn" if status != "revoked" else "Cấp lại ủy quyền",
-                # Chỉ là nút chính khi sắp hết hạn; trên bản đã thu hồi (hoặc còn dài) chỉ là lựa chọn phụ
-                kind="primary" if status in ("expiring", "expired") else "secondary",
-                method="POST",
-                path=f"{API}/delegations",
-                body_template={
-                    "delegate_id": d.delegate_id,
-                    "campus_id": d.campus_id,
-                    "valid_from": new_from.isoformat(),
-                    "valid_to": "{{valid_to}}",
-                },
-                inputs=[
-                    ActionInput(
-                        name="valid_to",
-                        kind="date",
-                        label="Hiệu lực đến ngày",
-                        required=True,
-                        default=new_to,
-                        min=new_from,
-                    )
-                ],
-                confirm=ActionConfirm(
-                    title="Gia hạn ủy quyền?" if status != "revoked" else "Cấp lại ủy quyền đã thu hồi?",
-                    consequence=(
-                        f"{delegate} được duyệt đơn của {campus} thêm đến ngày bạn chọn. Bạn thu hồi được bất cứ lúc nào."
-                        if status != "revoked"
-                        else f"Bạn đã thu hồi ủy quyền này. Bấm sẽ tạo một ủy quyền MỚI để {delegate} duyệt lại đơn của {campus}."
-                    ),
-                    irreversible=False,
-                ),
-                disabled_reason=None,
-            ),
-            *(
-                []
-                if status == "expired"  # đã hết hạn: không còn gì để thu hồi, ẩn nút
-                else [
-                    CardAction(
-                        id="revoke",
-                        label="Thu hồi ủy quyền",
-                        kind="danger",
-                        method="DELETE",
-                        path=f"{API}/delegations/{d.id}",
-                        confirm=ActionConfirm(
-                            title="Thu hồi ủy quyền?",
-                            consequence=f"{delegate} không còn duyệt được đơn của {campus}. Không hoàn tác được.",
-                            irreversible=True,
-                        ),
-                        disabled_reason="Ủy quyền này đã được thu hồi" if d.revoked_at is not None else None,
-                    )
-                ]
-            ),
-        ]
-    stamp = None
-    if d.revoked_at is not None:
-        at = _aware(d.revoked_at)
-        who = "Bạn" if v.id == d.principal_id else _name(inp, d.principal_id)
-        stamp = Stamp(text=f"{who} đã thu hồi ủy quyền lúc {fmt_time(at)}", at=at, actor_id=d.principal_id)
-    title = f"Ủy quyền duyệt đơn cho {delegate}" if is_principal else f"Bạn được ủy quyền duyệt đơn của {campus}"
-    return [
-        Card(
-            id=f"{delegation_thread_id(d.id)}/delegation_draft",
-            type="delegation_draft",
-            thread_id=delegation_thread_id(d.id),
-            delegation_id=d.id,
-            version=None,
-            title=title,
-            subtitle=f"{campus} · đến {fmt_date(d.valid_to)}",
-            badge=badge,
-            blocks=[FactsBlock(rows=rows)],
-            actions=actions,
-            stamp=stamp,
-        )
-    ]
-
-
-def delegation_thread_listed(d: Delegation, today: date) -> bool:
-    """Luồng ủy quyền (chỉ của người duyệt): mở khi sắp hết hạn để đề xuất gia hạn; đóng sau khi hết hạn hoặc bị thu hồi."""
-    status, _ = _delegation_status(d, today)
-    if status == "expiring":
-        return True
-    if status in ("revoked", "expired"):
-        ended = _aware(d.revoked_at).date() if d.revoked_at is not None else d.valid_to
-        return (today - ended).days <= DELEGATION_DONE_DAYS
-    return False
-
-
-def summarize_delegation(inp: DelegationCardInput, cards: list[Card]) -> ThreadSummary:
-    d = inp.delegation
-    status, badge = _delegation_status(d, inp.today)
-    group = (
-        "need_action"
-        if status == "expiring" and _enabled_primary(cards)
-        else "done"
-        if status in ("revoked", "expired")
-        else "waiting_others"
-    )
-    updated = (
-        _aware(d.revoked_at)
-        if d.revoked_at is not None
-        else datetime.combine(d.valid_from, datetime.min.time(), tzinfo=clock.VN_TZ).astimezone(UTC)
-    )
-    return ThreadSummary(
-        id=delegation_thread_id(d.id),
-        delegation_id=d.id,
-        title=cards[0].title,
-        subtitle=f"{badge.label} · Cần gia hạn" if group == "need_action" else badge.label,
-        group=group,  # type: ignore[arg-type]
-        unread=group == "need_action",
-        updated_at=updated,
-    )
-
-
 # ---------- nạp dữ liệu từ DB ----------
 
 
@@ -1494,7 +1318,6 @@ class _Loader:
         self.today = clock.today()
         self._people: dict[str, Person] = {}
         self._campuses: dict[str, str] | None = None
-        self._delegated: dict[str, str] | None = None
         self._bundles: dict[str, tuple[list, list, list]] = {}
 
     def people(self, ids: set[str]) -> dict[str, Person]:
@@ -1510,15 +1333,6 @@ class _Loader:
             rows = self.session.scalars(select(Campus).where(Campus.tenant_id == self.user.tenant_id))
             self._campuses = {c.id: c.name for c in rows}
         return self._campuses
-
-    def delegated(self) -> dict[str, str]:
-        if self._delegated is None:
-            self._delegated = (
-                delegations.delegated_campuses(self.session, self.user.id, self.user.tenant_id)
-                if self.cfg.allow_delegation and self.user.role == self.cfg.delegate_role
-                else {}
-            )
-        return self._delegated
 
     def preload(self, cases: list[Case]) -> None:
         """Nạp tiết, bản ghi bố trí, bước duyệt và audit của nhiều ca bằng vài truy vấn theo lô (mỗi lô tối đa 500 ca)."""
@@ -1582,8 +1396,6 @@ class _Loader:
         ids |= {prop.teacher_id for _, prop in views if prop is not None}
         ids |= {a.actor_id for a in audit if a.actor_id}
         ids |= {s.approver_id for s in steps}
-        ids |= {str(a.tool_result["acting_for"]) for a in audit if a.tool_result and a.tool_result.get("acting_for")}
-        ids |= set(self.delegated().values())
         return CaseCardInput(
             case=case,
             periods=views,
@@ -1591,7 +1403,6 @@ class _Loader:
             audit=audit,
             people=self.people(ids),
             viewer=self.user,
-            delegated=self.delegated(),
             cfg=self.cfg,
             today=self.today,
             exemptions_left=self._exemptions_left(case, audit),
@@ -1606,8 +1417,8 @@ class _Loader:
         )
 
     def _dept_head(self, case: Case) -> bool:
-        """Chỉ tra khi người xem là hiệu trưởng/BGH (phạm vi trường hoặc ủy quyền) và pack bật điều phối dự phòng."""
-        if not self.cfg.leadership_backup_only or self.cfg.coordinator_scope(self.user.role) not in ("tenant", "delegation"):
+        """Chỉ tra khi người xem là Ban Giám hiệu (phạm vi trường) và pack bật điều phối dự phòng."""
+        if not self.cfg.leadership_backup_only or self.cfg.coordinator_scope(self.user.role) != "tenant":
             return False
         requester = self.session.get(User, case.requester_id)
         key = (requester.department if requester else None, case.requester_id)
@@ -1651,7 +1462,7 @@ class _Loader:
         c = inp.case
         if c.state != AWAITING_APPROVAL or self.user.id == c.requester_id:
             return inp
-        if self.user.role not in {self.cfg.approver_role, self.cfg.delegate_role}:
+        if self.user.role not in self.cfg.deciding_roles:
             return inp
         from src.packs import get_pack
         from src.services import leave_balance, policy
@@ -1718,17 +1529,6 @@ class _Loader:
         """Dữ liệu phụ khi mở một ca: gợi ý người thay (người điều phối), bằng chứng (người duyệt), ghi chú bàn giao."""
         return self.with_handovers(self.with_evidence(self.with_suggestions(inp)))
 
-    def delegation_input(self, d: Delegation) -> DelegationCardInput:
-        return DelegationCardInput(
-            delegation=d,
-            people=self.people({d.principal_id, d.delegate_id, self.user.id}),
-            viewer=self.user,
-            cfg=self.cfg,
-            today=self.today,
-            campus_names=self.campuses(),
-        )
-
-
 def leave_type_names() -> dict[str, str]:
     """{mã loại nghỉ: tên tiếng Việt} từ pack đang dùng."""
     from src.packs import get_pack
@@ -1768,27 +1568,10 @@ def _case_thread(loader: _Loader, case: Case, *, with_suggestions: bool = False)
     return ThreadDetail(thread=summarize_case_thread(inp, cards), cards=cards)
 
 
-def _delegation_thread(loader: _Loader, d: Delegation) -> ThreadDetail:
-    inp = loader.delegation_input(d)
-    cards = build_delegation_cards(inp)
-    return ThreadDetail(thread=summarize_delegation(inp, cards), cards=cards)
-
-
-def _visible_delegations(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> list[Delegation]:
-    """Người duyệt thấy mọi ủy quyền của trường; vai trò được ủy quyền thấy ủy quyền của mình; còn lại không có."""
-    if user.role == cfg.approver_role and cfg.allow_delegation:
-        q = tenant_select(Delegation, user)
-    elif cfg.allow_delegation and user.role == cfg.delegate_role:
-        q = tenant_select(Delegation, user).where(Delegation.delegate_id == user.id)
-    else:
-        return []
-    return list(session.scalars(q.order_by(Delegation.valid_from.desc(), Delegation.id)))
-
-
 def list_threads(
     session: Session, user: CurrentUser, cfg: ApprovalConfig, *, group: str | None = None, limit: int = MAX_THREADS
 ) -> list[ThreadSummary]:
-    """Luồng ở sidebar của người xem: mỗi ca liên quan là một luồng, cộng luồng ủy quyền cho người duyệt.
+    """Luồng ở sidebar của người xem: mỗi ca liên quan là một luồng.
 
     Xếp theo nhóm (cần làm, chờ người khác, đã xong) rồi theo lần thay đổi gần nhất. Luồng đã xong chỉ hiện trong
     DONE_THREAD_DAYS ngày kể từ lần thay đổi cuối. Lọc theo nhóm, lọc luồng đã xong cũ và xếp thứ tự đều làm TRƯỚC khi
@@ -1802,12 +1585,6 @@ def list_threads(
         thread = _case_thread(loader, case)
         if thread is not None:
             out.append(thread.thread)
-    if (
-        user.role == cfg.approver_role
-    ):  # luồng ủy quyền chỉ của người duyệt (người được ủy quyền thấy qua thẻ đơn chờ duyệt)
-        for d in _visible_delegations(session, user, cfg):
-            if delegation_thread_listed(d, loader.today):
-                out.append(_delegation_thread(loader, d).thread)
     cutoff = clock.now() - timedelta(days=DONE_THREAD_DAYS)
     out = [t for t in out if t.group != "done" or t.updated_at >= cutoff]
     if group:
@@ -1831,10 +1608,6 @@ def get_thread(session: Session, user: CurrentUser, thread_id: str, cfg: Approva
         thread = _case_thread(loader, case_svc.get_case(session, user, ident, cfg), with_suggestions=True)
         if thread is not None:
             return thread
-    elif kind == "delegation" and ident:
-        for d in _visible_delegations(session, user, cfg):
-            if d.id == ident:
-                return _delegation_thread(loader, d)
     raise NotFound("Không tìm thấy luồng")
 
 

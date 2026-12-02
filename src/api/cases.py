@@ -1,7 +1,7 @@
 """Endpoint ca nghỉ theo docs/api-contract.md (Quy trình v2).
 
 Vai trò đọc từ pack (ApprovalConfig) bằng `require_config_roles(...)` ngay trên từng route; engine (src/core/fsm.py) kiểm tra thêm quyền
-chi tiết theo trạng thái (đúng người duyệt, ủy quyền còn hiệu lực cho cơ sở, cùng tổ, đúng người thay).
+chi tiết theo trạng thái (đúng người duyệt trong Ban Giám hiệu, cùng tổ, đúng người thay).
 `tenant_id` luôn lấy từ token, client không gửi. Mỗi thao tác ghi commit MỘT lần ở cuối;
 lỗi giữa chừng thì rollback cả ca lẫn audit.
 """
@@ -33,9 +33,9 @@ router = APIRouter(prefix="/cases", tags=["cases"])
 # src/core/role_rules.py để card builder (src/services/cards.py) dùng chung: nút trên thẻ không lệch với route.
 # Ai tạo/gửi/sửa/hủy đơn: requester_roles. Người duyệt (approver_role) xin nghỉ NGOÀI hệ thống.
 REQUESTER = require_config_roles(rules.requester_roles, denied=rules.requester_denied)
-# Ai bố trí người thay, xử lý xin miễn, xếp dạy bù: coordinator_roles (engine kiểm tra thêm: cùng tổ / ủy quyền cho cơ sở)
+# Ai bố trí người thay, xử lý xin miễn, xếp dạy bù, gửi lại gói bị trả: coordinator_roles (engine kiểm tra thêm cùng tổ)
 COORDINATOR = require_config_roles(rules.coordinator_roles)
-# Ai duyệt: approver_role, và delegate_role khi cho phép ủy quyền (engine kiểm tra thêm ủy quyền hiệu lực cho cơ sở)
+# Ai duyệt: Ban Giám hiệu (approver_role và co_approver_role), cùng quyền, không ủy quyền
 DECIDER = require_config_roles(rules.deciding_roles, denied=rules.decider_denied)
 
 
@@ -60,10 +60,33 @@ class VersionBody(BaseModel):
     version: int = Field(ge=1)
 
 
+class HoldItem(BaseModel):
+    """Một tiết ngoại lệ giữ lại khi duyệt một phần (ngày và số tiết trong thời khóa biểu của người nghỉ)."""
+
+    date: date
+    period: int = Field(ge=1)
+
+
 class DecisionBody(BaseModel):
-    action: str  # approve | reject | request_changes (kiểm tra ở service để trả validation_failed có `fields`)
-    note: str | None = Field(default=None, max_length=2000)
+    # approve | reject | request_changes | return (kiểm tra ở service để trả validation_failed có `fields`)
+    action: str
+    note: str | None = Field(default=None, max_length=2000)  # bắt buộc với request_changes và return
     version: int = Field(ge=1)
+    # Duyệt một phần: các tiết ngoại lệ giữ lại chờ tổ trưởng chốt (chỉ dùng với approve)
+    hold: list[HoldItem] = Field(default_factory=list, max_length=200)
+
+
+class NoteBody(VersionBody):
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class CancelRequestBody(VersionBody):
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class CancelDecisionBody(VersionBody):
+    action: str  # approve (đồng ý hủy nghỉ) | reject (không đồng ý)
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class AssignmentItem(BaseModel):
@@ -137,6 +160,7 @@ class PeriodOut(BaseModel):
     subject: str | None
     period: int | None
     status: str  # open | assigned | exemption_requested | makeup | done
+    held: bool = False  # tiết ngoại lệ BGH giữ lại khi duyệt một phần, chờ tổ trưởng chốt
     makeup_date: date | None
     teacher_id: str | None
     proposal_id: str | None
@@ -168,6 +192,9 @@ class CaseOut(BaseModel):
     state: str
     version: int
     created_at: datetime
+    approver_id: str | None = None  # người trong Ban Giám hiệu đã duyệt
+    cancel_requested_at: datetime | None = None  # có yêu cầu xin hủy nghỉ đang chờ BGH
+    cancel_reason: str | None = None
 
 
 class CaseDetail(CaseOut):
@@ -203,11 +230,16 @@ def _out(case: Case) -> CaseOut:
         state=case.state,
         version=case.version,
         created_at=case.created_at,
+        approver_id=case.approver_id,
+        cancel_requested_at=case.cancel_requested_at,
+        cancel_reason=case.cancel_reason,
     )
 
 
-def _step(s: ApprovalStep) -> StepOut:
-    return StepOut(level=s.level, approver_id=s.approver_id, decision=s.decision, note=s.note, decided_at=s.decided_at)
+def _step(s: ApprovalStep, hide_return_note: bool = False) -> StepOut:
+    """`hide_return_note`: người xin nghỉ không thấy lý do BGH trả gói cho tổ trưởng (chỉ thấy "đang bố trí lại")."""
+    note = None if hide_return_note and s.decision == "return" else s.note
+    return StepOut(level=s.level, approver_id=s.approver_id, decision=s.decision, note=note, decided_at=s.decided_at)
 
 
 def _substitute(p: SubstituteProposal, hide_reason: bool = False) -> SubstituteOut:
@@ -239,6 +271,7 @@ def _period(
         subject=p.subject,
         period=p.period,
         status=p.status,
+        held=bool(p.held),
         makeup_date=p.makeup_date,
         teacher_id=prop.teacher_id if prop else None,
         proposal_id=prop.id if prop else None,
@@ -263,7 +296,7 @@ def _detail(session: Session, case: Case, user: CurrentUser, config: ApprovalCon
     hide = user.id == case.requester_id
     return CaseDetail(
         **_out(case).model_dump(),
-        approval_steps=[_step(s) for s in svc.list_steps(session, case)],
+        approval_steps=[_step(s, hide) for s in svc.list_steps(session, case)],
         substitutes=[_substitute(p, hide) for p in substitutes.list_proposals(session, case)],
         periods=_periods_for(session, case, user, config),
     )
@@ -273,6 +306,8 @@ def _audit(a: AuditLog, hide_reason: bool = False) -> AuditOut:
     result = a.tool_result
     if hide_reason and result and "reason" in result and a.action == "case.request_exemption":
         result = {k: v for k, v in result.items() if k != "reason"}  # lý do xin miễn không lộ qua audit
+    if hide_reason and result and "note" in result and a.action == "case.return":
+        result = {k: v for k, v in result.items() if k != "note"}  # lý do trả lại chỉ dành cho tổ trưởng
     return AuditOut(
         id=a.id, action=a.action, actor_id=a.actor_id, tool_result=result, pack_version=a.pack_version, at=a.at
     )
@@ -335,8 +370,8 @@ def case_cards(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[Card]:
-    """Thẻ của ca như người gọi được thấy (docs/card-schema.md). Nút sinh từ trạng thái ca/tiết + vai trò + ủy quyền hiệu
-    lực; không có việc gì với ca (hoặc không xem được ca) thì 404."""
+    """Thẻ của ca như người gọi được thấy (docs/card-schema.md). Nút sinh từ trạng thái ca/tiết + vai trò;
+    không có việc gì với ca (hoặc không xem được ca) thì 404."""
     return card_svc.cards_for_case(session, user, case_id, config)
 
 
@@ -391,7 +426,7 @@ def submit_case(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
-    """Gửi duyệt: ca vào awaiting_approval, chờ hiệu trưởng hoặc BGH được ủy quyền cho cơ sở của đơn."""
+    """Gửi duyệt: ca vào awaiting_approval, chờ Ban Giám hiệu (hiệu trưởng hoặc phó hiệu trưởng)."""
     case = svc.submit(session, user, case_id, body.version, config)
     session.commit()
     return _out(case)
@@ -405,7 +440,38 @@ def cancel_case(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
+    """Rút đơn khi chưa duyệt. Đơn đã duyệt thì dùng POST /cases/{id}/cancel-request (xin hủy nghỉ)."""
     case = svc.cancel(session, user, case_id, parse_if_match(if_match), config)
+    session.commit()
+    return _out(case)
+
+
+@router.post("/{case_id}/cancel-request", response_model=CaseOut)
+def request_cancel(
+    case_id: str,
+    body: CancelRequestBody,
+    user: CurrentUser = Depends(REQUESTER),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> CaseOut:
+    """Xin hủy nghỉ khi đơn đã duyệt (kèm lý do); chờ Ban Giám hiệu đồng ý."""
+    case = svc.request_cancel(session, user, case_id, body.version, body.reason, config)
+    session.commit()
+    return _out(case)
+
+
+@router.post("/{case_id}/cancel-request/decision", response_model=CaseOut)
+def decide_cancel(
+    case_id: str,
+    body: CancelDecisionBody,
+    user: CurrentUser = Depends(DECIDER),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> CaseOut:
+    """Ban Giám hiệu đồng ý (ca -> cancelled) hoặc không đồng ý xin hủy nghỉ; người đến sau nhận 409 kèm tên."""
+    case = svc.decide_cancel(
+        session, user, case_id, action=body.action, version=body.version, note=body.note, config=config
+    )
     session.commit()
     return _out(case)
 
@@ -421,8 +487,26 @@ def decide_case(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseOut:
-    """Hiệu trưởng, hoặc BGH có ủy quyền hiệu lực cho cơ sở của đơn. Một người duyệt là đủ; người đến sau nhận 409."""
-    case = svc.decide(session, user, case_id, action=body.action, version=body.version, note=body.note, config=config)
+    """Ban Giám hiệu (hiệu trưởng hoặc phó hiệu trưởng). Một người quyết định là đủ; người đến sau nhận 409 kèm tên
+    người đã quyết định. `hold` = duyệt một phần (tiết ngoại lệ chờ tổ trưởng chốt); `return` trả gói cho tổ trưởng."""
+    hold = [svc.HoldRef(h.date, h.period) for h in body.hold]
+    case = svc.decide(
+        session, user, case_id, action=body.action, version=body.version, note=body.note, hold=hold, config=config
+    )
+    session.commit()
+    return _out(case)
+
+
+@router.post("/{case_id}/resubmit", response_model=CaseOut)
+def resubmit_case(
+    case_id: str,
+    body: NoteBody,
+    user: CurrentUser = Depends(COORDINATOR),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> CaseOut:
+    """Tổ trưởng gửi lại gói đã bị Ban Giám hiệu trả lại; ca về chờ duyệt."""
+    case = svc.resubmit(session, user, case_id, body.version, body.note, config)
     session.commit()
     return _out(case)
 
@@ -438,7 +522,7 @@ def assign_substitute(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Bố trí theo từng tiết: tổ trưởng cùng tổ, hiệu trưởng, hoặc BGH được ủy quyền cho cơ sở.
+    """Bố trí theo từng tiết: tổ trưởng cùng tổ, hoặc Ban Giám hiệu (dự phòng).
 
     `assignments` bố trí (hoặc xếp dạy bù) từng tiết đang open, bố trí một phần được. Dạng cũ `teacher_id` áp cho mọi
     tiết đang open. Trạng thái ca được tổng hợp từ các tiết."""

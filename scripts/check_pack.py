@@ -35,7 +35,7 @@ def check(path: str) -> tuple[bool, list[str]]:
     a = pack.approval
     lines.append(
         f"  duyệt: {a.approver_role}"
-        + (f", ủy quyền cho {a.delegate_role}" if a.allow_delegation else "")
+        + (f", cùng duyệt: {a.co_approver_role}" if a.co_approver_role else "")
         + f"; người tạo đơn: {', '.join(a.requester_roles)}"
     )
     if pack.substitute is None:

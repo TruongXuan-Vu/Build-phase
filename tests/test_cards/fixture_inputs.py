@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from src.core.approval_config import get_approval_config
 from src.core.auth import CurrentUser
-from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, Delegation, LessonHandover, SubstituteProposal
+from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, LessonHandover, SubstituteProposal
 from src.models.cards import (
     Alternative,
     CheckItem,
@@ -118,7 +118,6 @@ def make(
     audit_log: list[AuditLog] | None = None,
     steps: list[ApprovalStep] | None = None,
     *,
-    delegated: dict[str, str] | None = None,
     today: date = date(2026, 11, 23),
     exemptions_left: int | None = 1,
     extras: svc.Extras | None = None,
@@ -130,7 +129,6 @@ def make(
         audit=audit_log or [audit(1, "case.create", "u-teacher"), audit(2, "case.submit", "u-teacher", minutes=1)],
         people=PEOPLE,
         viewer=user(viewer),
-        delegated=delegated or ({"campus-a": "u-principal"} if viewer == "u-bgh" else {}),
         cfg=get_approval_config(),
         today=today,
         exemptions_left=exemptions_left,
@@ -216,33 +214,9 @@ EXTRAS_APPROVAL = svc.Extras(
 )
 
 
-def _delegation(valid_from: date, valid_to: date, revoked: bool = False) -> Delegation:
-    return Delegation(
-        id="del-1",
-        tenant_id="t1",
-        principal_id="u-principal",
-        delegate_id="u-bgh",
-        campus_id="campus-a",
-        valid_from=valid_from,
-        valid_to=valid_to,
-        revoked_at=T0 + timedelta(days=1) if revoked else None,
-    )
-
-
-def _del_input(viewer: str, d: Delegation, today: date) -> svc.DelegationCardInput:
-    return svc.DelegationCardInput(
-        delegation=d, people=PEOPLE, viewer=user(viewer), cfg=get_approval_config(), today=today, campus_names=CAMPUSES
-    )
-
-
 def _case_thread(inp: svc.CaseCardInput) -> ThreadDetail:
     cards = svc.build_case_cards(inp)
     return ThreadDetail(thread=svc.summarize_case_thread(inp, cards), cards=cards)
-
-
-def _delegation_thread(inp: svc.DelegationCardInput) -> ThreadDetail:
-    cards = svc.build_delegation_cards(inp)
-    return ThreadDetail(thread=svc.summarize_delegation(inp, cards), cards=cards)
 
 
 def _draft_thread(viewer: str, draft: dict) -> ThreadDetail:
@@ -395,15 +369,6 @@ SCENARIOS: dict[str, Callable[[], ThreadDetail]] = {
     ),
     "makeup_pending_admin_locked": lambda: _case_thread(
         make("makeup_pending", "u-admin", [(period(1, "makeup", slot=1, makeup=date(2026, 11, 30)), None)], _approved_log())
-    ),
-    "delegation_draft_principal_expiring": lambda: _delegation_thread(
-        _del_input("u-principal", _delegation(date(2026, 11, 1), date(2026, 11, 20)), date(2026, 11, 18))
-    ),
-    "delegation_draft_principal_revoked": lambda: _delegation_thread(
-        _del_input("u-principal", _delegation(date(2026, 11, 1), date(2026, 11, 30), revoked=True), date(2026, 11, 19))
-    ),
-    "delegation_draft_delegate_readonly": lambda: _delegation_thread(
-        _del_input("u-bgh", _delegation(date(2026, 11, 1), date(2026, 11, 30)), date(2026, 11, 18))
     ),
     "leave_draft_ready": lambda: _draft_thread("u-teacher", DRAFT_READY),
     "leave_draft_missing_fields": lambda: _draft_thread("u-teacher", DRAFT_MISSING),

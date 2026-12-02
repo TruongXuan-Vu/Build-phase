@@ -40,24 +40,12 @@ async def test_principal_and_admin_see_the_whole_tenant_but_not_other_tenants(cl
     assert ids(await client.get(API, headers=auth("u-principal-t2"))) == {t2["id"]}
 
 
-async def test_bgh_sees_only_campuses_with_an_effective_delegation(client, auth, new_case, grant):
-    a = await new_case(owner="u-teacher")  # campus-a
-    b = await new_case(owner="u-teacher-b")  # campus-b
-    own = await new_case(owner="u-bgh-a")
-    assert ids(await client.get(API, headers=auth("u-bgh-a"))) == {own["id"]}  # chưa có ủy quyền: chỉ đơn của mình
-    grant("u-bgh-a", "campus-a")
-    assert ids(await client.get(API, headers=auth("u-bgh-a"))) == {a["id"], own["id"]}
-    assert (await client.get(f"{API}/{b['id']}", headers=auth("u-bgh-a"))).status_code == 404
-    grant("u-bgh-b", "campus-b")
-    assert ids(await client.get(API, headers=auth("u-bgh-b"))) == {b["id"]}
-
-
-async def test_bgh_loses_view_when_delegation_is_revoked_or_expired(client, auth, new_case, grant):
+async def test_every_vice_principal_sees_all_cases_of_the_school_single_campus(client, auth, new_case):
     a = await new_case(owner="u-teacher")
-    grant("u-bgh-a", "campus-a", start=-30, end=-1)
-    grant("u-bgh-a2", "campus-a", revoked=True)
-    assert ids(await client.get(API, headers=auth("u-bgh-a"))) == set()
-    assert (await client.get(f"{API}/{a['id']}", headers=auth("u-bgh-a2"))).status_code == 404
+    b = await new_case(owner="u-teacher-b")  # người ở cơ sở khác trong dữ liệu cũ: vẫn một trường, không lọc
+    own = await new_case(owner="u-bgh-a")
+    for viewer in ("u-bgh-a", "u-bgh-a2", "u-bgh-b"):
+        assert ids(await client.get(API, headers=auth(viewer))) == {a["id"], b["id"], own["id"]}, viewer
 
 
 async def test_assigned_substitute_sees_the_case_others_do_not(client, auth, flow):

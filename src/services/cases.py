@@ -1,12 +1,13 @@
-"""Nghiệp vụ ca nghỉ (Quy trình v2): tạo, sửa, gửi duyệt, duyệt, hủy; sau duyệt: bố trí người thay, xin miễn, dạy bù
-THEO TỪNG TIẾT.
+"""Nghiệp vụ ca nghỉ (Quy trình v2): tạo, sửa, gửi duyệt, duyệt (cả gói hoặc một phần), trả lại cho tổ trưởng, rút
+đơn, xin hủy nghỉ sau duyệt; sau duyệt: bố trí người thay, xin miễn, dạy bù THEO TỪNG TIẾT.
 
 Mỗi hàm ghi: tìm ca trong phạm vi được xem (lọc tenant) -> kiểm tra `version` -> gọi engine (src/core/fsm.py cho
 duyệt, src/core/period_fsm.py cho từng tiết) -> cập nhật có điều kiện theo version -> ghi ApprovalStep/SubstituteProposal
 (nếu có) và AuditLog. Khi duyệt, ca sinh các tiết cần dạy thay từ thời khóa biểu của người nghỉ (src/services/periods.py);
 sau duyệt, trạng thái của ca được tổng hợp từ trạng thái các tiết.
 Tất cả trong MỘT giao dịch do tầng gọi commit (hàm ở đây chỉ flush), nên lỗi giữa chừng
-rollback cả ca lẫn audit. Khi một hành động được thực hiện theo ủy quyền, audit ghi `acting_for` (hiệu trưởng).
+rollback cả ca lẫn audit. Duyệt bởi Ban Giám hiệu (hiệu trưởng hoặc phó hiệu trưởng), không ủy quyền, một cơ sở: ai
+quyết định trước thì người kia nhận 409 nêu tên người đã quyết định.
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ from src.core.errors import Forbidden, InvalidTransition, NotFound, ValidationFa
 from src.core.fsm import (
     ALL_STATES,
     APPROVAL_LEVEL,
+    AWAITING_APPROVAL,
+    CANCEL_DECISION_ACTIONS,
     CANCELLED,
     DECISION_ACTIONS,
     DRAFT,
@@ -42,7 +45,7 @@ from src.core.fsm import (
 from src.core.labels import fmt_date
 from src.core.versioning import check_version
 from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, SubstituteProposal, User
-from src.services import delegations, periods, substitutes
+from src.services import periods, substitutes
 from src.services.audit import list_audit, record_audit
 from src.services.calendar import leave_working_days
 
@@ -68,14 +71,13 @@ def case_working_days(case: Case) -> int:
 def _scoped_cases(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> Select:
     """Truy vấn ca mà người dùng được xem: luôn lọc tenant, rồi theo vai trò.
 
-    - hiệu trưởng (approver_role) và admin: cả trường.
+    - Ban Giám hiệu (hiệu trưởng, phó hiệu trưởng) và admin: cả trường (một cơ sở).
     - mọi người: đơn của mình, và ca có mình ĐANG là người thay của ít nhất một tiết (bản ghi assigned,
       exemption_requested hoặc done); người đã bị released (được miễn hoặc bị thay) không còn thấy ca.
-    - bgh (vai trò ủy quyền): thêm ca của các cơ sở đang được ủy quyền hiệu lực.
     - tổ trưởng (vai trò điều phối còn lại): thêm ca của người tạo cùng tổ (department).
     """
     q = tenant_select(Case, user)
-    if user.role == cfg.approver_role or user.role in EXTRA_VIEW_ALL_ROLES:
+    if user.role in cfg.deciding_roles or user.role in EXTRA_VIEW_ALL_ROLES:
         return q
     assigned_to_me = select(SubstituteProposal.case_id).where(
         SubstituteProposal.teacher_id == user.id,
@@ -83,13 +85,7 @@ def _scoped_cases(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> S
         SubstituteProposal.status.in_(substitutes.VISIBLE_STATUSES),
     )
     conds = [Case.requester_id == user.id, Case.id.in_(assigned_to_me)]
-    if cfg.allow_delegation and user.role == cfg.delegate_role:
-        # Vai trò ủy quyền thấy ca của cơ sở được ủy quyền để duyệt, kể cả khi pack không có luồng bố trí người thay
-        # (không có coordinator_roles, vd packs/bo07.yaml)
-        campuses = list(delegations.delegated_campuses(session, user.id, user.tenant_id))
-        if campuses:
-            conds.append(Case.campus_id.in_(campuses))
-    elif cfg.coordinator_scope(user.role) == "department" and user.department is not None:
+    if cfg.coordinator_scope(user.role) == "department" and user.department is not None:
         same_department = select(User.id).where(User.tenant_id == user.tenant_id, User.department == user.department)
         conds.append(Case.requester_id.in_(same_department))
     return q.where(or_(*conds))
@@ -104,18 +100,8 @@ def get_case(session: Session, user: CurrentUser, case_id: str, config: Approval
 
 
 def get_case_for_action(session: Session, user: CurrentUser, case_id: str, cfg: ApprovalConfig) -> Case:
-    """Như get_case, nhưng thành viên BGH từng được ủy quyền cho cơ sở của ca (nay hết hạn hoặc bị thu hồi)
-    nhận 403 nêu rõ lý do thay vì 404."""
-    try:
-        return get_case(session, user, case_id, cfg)
-    except NotFound:
-        if cfg.allow_delegation and user.role == cfg.delegate_role:
-            campus_id = session.scalars(
-                tenant_select(Case, user).where(Case.id == case_id).with_only_columns(Case.campus_id)
-            ).first()
-            if campus_id and delegations.has_any_delegation(session, user.id, user.tenant_id, campus_id):
-                raise Forbidden("Ủy quyền cho cơ sở của đơn này đã hết hạn hoặc bị thu hồi") from None
-        raise
+    """Ca để ghi: như get_case (giữ tên để các nơi gọi không đổi)."""
+    return get_case(session, user, case_id, cfg)
 
 
 def list_cases(
@@ -213,10 +199,7 @@ def _require_owner(user: CurrentUser, case: Case, what: str) -> None:
 
 
 def _actor(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> Actor:
-    delegated: dict[str, str] = {}
-    if cfg.allow_delegation and user.role == cfg.delegate_role:
-        delegated = delegations.delegated_campuses(session, user.id, user.tenant_id)
-    return Actor(user.id, user.role, user.department, delegated)
+    return Actor(user.id, user.role, user.department)
 
 
 def _facts(session: Session, case: Case, cfg: ApprovalConfig | None = None) -> CaseFacts:
@@ -226,9 +209,10 @@ def _facts(session: Session, case: Case, cfg: ApprovalConfig | None = None) -> C
         requester_id=case.requester_id,
         requester_role=requester.role if requester else "",
         requester_department=requester.department if requester else None,
-        campus_id=case.campus_id,
         department_head_available=department_head_available(session, case, requester, cfg),
         requester_roles=tuple(requester.all_roles) if requester else (),
+        cancel_requested=case.cancel_requested_at is not None,
+        any_period_done=any(p.status == pf.DONE for p in periods.list_periods(session, case)),
     )
 
 
@@ -273,7 +257,7 @@ def create_draft(
         id=uuid.uuid4().hex,
         tenant_id=user.tenant_id,
         requester_id=user.id,
-        campus_id=user.campus_id,  # định tuyến duyệt theo cơ sở của người tạo
+        campus_id=user.campus_id,  # chỉ để hiển thị (một cơ sở)
         leave_type=leave_type,
         date_from=date_from,
         date_to=date_to,
@@ -341,31 +325,58 @@ def _transition(
     config: ApprovalConfig | None,
     *,
     note: str | None = None,
+    hold: list[HoldRef] | None = None,
 ) -> Case:
-    """Chuyển trạng thái DUYỆT của ca (gửi, duyệt, từ chối, yêu cầu sửa, hủy). Hành động sau duyệt: `_period_action`."""
+    """Chuyển trạng thái DUYỆT của ca (gửi, duyệt, từ chối, yêu cầu sửa, trả lại, gửi lại, rút đơn, xin hủy nghỉ và
+    quyết định xin hủy). Hành động sau duyệt: `_period_action`."""
     cfg = _cfg(config)
     case = get_case_for_action(session, user, case_id, cfg)
+    if action in DECISION_ACTIONS or action in CANCEL_DECISION_ACTIONS:
+        _raise_if_decided_by_other(session, case, action)
     check_version(case.version, version)
     if action is Action.SUBMIT:
         _require_requester_role(user, cfg)
     t: Transition = apply_action(_facts(session, case, cfg), action, _actor(session, user, cfg), cfg)
 
-    _cas_update(session, case, version, state=t.to_state)
+    values: dict[str, Any] = {"state": t.to_state}
+    if action is Action.APPROVE:
+        values["approver_id"] = user.id
+    if action is Action.REQUEST_CANCEL:
+        values.update(cancel_requested_at=clock.now(), cancel_reason=note)
+    if action in CANCEL_DECISION_ACTIONS:
+        values.update(cancel_requested_at=None)
+    try:
+        _cas_update(session, case, version, **values)
+    except VersionConflict:
+        if action in DECISION_ACTIONS or action in CANCEL_DECISION_ACTIONS:  # người kia vừa quyết định xong trước
+            session.refresh(case)
+            _raise_if_decided_by_other(session, case, action)
+        raise
     detail: dict[str, Any] = {"from": t.from_state, "to": t.to_state, "version": case.version}
     if t.via:
         detail["via"] = list(t.via)
-    if t.acting_for:
-        detail["acting_for"] = t.acting_for
     if note:
         detail["note"] = note
+    if action in CANCEL_DECISION_ACTIONS and case.cancel_reason:
+        detail["cancel_reason"] = case.cancel_reason
 
-    if action in DECISION_ACTIONS:
+    if action in DECISION_ACTIONS or action in CANCEL_DECISION_ACTIONS:
         session.add(
             ApprovalStep(case_id=case.id, level=APPROVAL_LEVEL, approver_id=user.id, decision=action.value, note=note)
         )
     if action is Action.APPROVE:  # cùng giao dịch: sinh các tiết cần dạy thay từ thời khóa biểu của người nghỉ
         created = periods.generate_for_case(session, case)
-        detail["periods"] = [{"period_id": p.id, "from": None, "to": p.status} for p in created]
+        held = _apply_hold(session, created, hold or [])
+        detail["periods"] = [
+            {"period_id": p.id, "from": None, "to": p.status, **({"held": True} if p.id in held else {})}
+            for p in created
+        ]
+        if held:
+            detail["partial"] = True
+    if action is Action.APPROVE_CANCEL:  # ca thành cancelled: giải phóng người thay đang được bố trí
+        released = substitutes.release_active(session, case)
+        if released:
+            detail["released"] = released
 
     record_audit(
         session,
@@ -386,7 +397,126 @@ def submit(
     return _transition(session, user, case_id, version, Action.SUBMIT, config)
 
 
+@dataclass(frozen=True)
+class HoldRef:
+    """Một tiết ngoại lệ được giữ lại khi duyệt một phần, nhận diện theo ngày và số tiết (tiết sinh ra lúc duyệt)."""
+
+    date: date
+    period: int
+
+
+_DECIDED_LABELS = {
+    "approve": "duyệt",
+    "reject": "từ chối",
+    "request_changes": "yêu cầu sửa",
+    "return": "trả lại cho tổ trưởng",
+    "approve_cancel": "đồng ý hủy nghỉ",
+    "deny_cancel": "không đồng ý hủy nghỉ",
+}
+
+
+def _raise_if_decided_by_other(session: Session, case: Case, action: Action) -> None:
+    """Ban Giám hiệu: ai quyết định trước thì người kia bị khóa. Ca không còn chờ quyết định (chờ duyệt, hoặc có yêu
+    cầu xin hủy đang chờ) mà đã có quyết định trước đó thì trả 409 nêu tên người đã quyết định."""
+    pending = case.state == AWAITING_APPROVAL if action in DECISION_ACTIONS else case.cancel_requested_at is not None
+    if pending:
+        return
+    kinds = (
+        {a.value for a in DECISION_ACTIONS} if action in DECISION_ACTIONS else {a.value for a in CANCEL_DECISION_ACTIONS}
+    )
+    last = session.scalars(
+        select(ApprovalStep)
+        .where(ApprovalStep.case_id == case.id, ApprovalStep.decision.in_(kinds))
+        .order_by(ApprovalStep.id.desc())
+    ).first()
+    if last is None:
+        return
+    who = session.get(User, last.approver_id)
+    name = who.name if who else last.approver_id
+    raise InvalidTransition(
+        f"{name} đã {_DECIDED_LABELS.get(last.decision, last.decision)} đơn này lúc "
+        f"{fmt_date(last.decided_at.date())}; bạn không cần xử lý nữa"
+    )
+
+
+def _apply_hold(session: Session, created: list[CasePeriod], hold: list[HoldRef]) -> set[str]:
+    """Đánh dấu các tiết ngoại lệ được giữ lại chờ tổ trưởng chốt. Tiết không thuộc ca hoặc bị lặp thì 400."""
+    if not hold:
+        return set()
+    keys = [(h.date, h.period) for h in hold]
+    by_key = {(p.date, p.period): p for p in created if p.period is not None}
+    if len(set(keys)) != len(keys) or not set(keys) <= set(by_key):
+        raise ValidationFailed("Có tiết giữ lại không thuộc đơn này hoặc bị lặp", fields=["hold"])
+    for k in keys:
+        by_key[k].held = True
+    session.flush()
+    return {by_key[k].id for k in keys}
+
+
 def decide(
+    session: Session,
+    user: CurrentUser,
+    case_id: str,
+    *,
+    action: str,
+    version: int,
+    note: str | None = None,
+    hold: list[HoldRef] | None = None,
+    config: ApprovalConfig | None = None,
+) -> Case:
+    """Duyệt (một bước, Ban Giám hiệu): approve (cả gói, hoặc một phần khi có `hold`), reject, request_changes, hoặc
+    return (trả gói cho tổ trưởng, bắt buộc lý do). Người đến sau người đã quyết định nhận 409 kèm tên người đó."""
+    try:
+        act = Action(action)
+    except ValueError:
+        act = None
+    if act not in DECISION_ACTIONS:
+        raise ValidationFailed("action phải là approve, reject, request_changes hoặc return", fields=["action"])
+    note = (note or "").strip() or None
+    if act is Action.REQUEST_CHANGES and not note:
+        raise ValidationFailed("Yêu cầu sửa phải kèm ghi chú cho giáo viên", fields=["note"])
+    if act is Action.RETURN and not note:
+        raise ValidationFailed("Trả lại phải kèm lý do cho tổ trưởng", fields=["note"])
+    if hold and act is not Action.APPROVE:
+        raise ValidationFailed("Chỉ giữ lại tiết khi duyệt (duyệt một phần)", fields=["hold"])
+    return _transition(session, user, case_id, version, act, config, note=note, hold=hold)
+
+
+def resubmit(
+    session: Session,
+    user: CurrentUser,
+    case_id: str,
+    version: int,
+    note: str | None = None,
+    config: ApprovalConfig | None = None,
+) -> Case:
+    """Tổ trưởng gửi lại gói đã bị Ban Giám hiệu trả lại; ca về chờ duyệt."""
+    return _transition(session, user, case_id, version, Action.RESUBMIT, config, note=(note or "").strip() or None)
+
+
+def cancel(
+    session: Session, user: CurrentUser, case_id: str, version: int, config: ApprovalConfig | None = None
+) -> Case:
+    """Rút đơn (chưa duyệt): người tạo, khi đơn còn nháp, chờ duyệt, bị yêu cầu sửa hoặc đang bị trả lại."""
+    return _transition(session, user, case_id, version, Action.CANCEL, config)
+
+
+def request_cancel(
+    session: Session,
+    user: CurrentUser,
+    case_id: str,
+    version: int,
+    reason: str,
+    config: ApprovalConfig | None = None,
+) -> Case:
+    """Xin hủy nghỉ khi đơn đã duyệt (bắt buộc lý do); chờ Ban Giám hiệu đồng ý."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValidationFailed("Xin hủy nghỉ phải kèm lý do", fields=["reason"])
+    return _transition(session, user, case_id, version, Action.REQUEST_CANCEL, config, note=reason)
+
+
+def decide_cancel(
     session: Session,
     user: CurrentUser,
     case_id: str,
@@ -396,23 +526,11 @@ def decide(
     note: str | None = None,
     config: ApprovalConfig | None = None,
 ) -> Case:
-    """Duyệt (một bước): approve, reject hoặc request_changes bởi hiệu trưởng hoặc BGH được ủy quyền."""
-    try:
-        act = Action(action)
-    except ValueError:
-        act = None
-    if act not in DECISION_ACTIONS:
-        raise ValidationFailed("action phải là approve, reject hoặc request_changes", fields=["action"])
-    note = (note or "").strip() or None
-    if act is Action.REQUEST_CHANGES and not note:
-        raise ValidationFailed("Yêu cầu sửa phải kèm ghi chú cho giáo viên", fields=["note"])
-    return _transition(session, user, case_id, version, act, config, note=note)
-
-
-def cancel(
-    session: Session, user: CurrentUser, case_id: str, version: int, config: ApprovalConfig | None = None
-) -> Case:
-    return _transition(session, user, case_id, version, Action.CANCEL, config)
+    """Ban Giám hiệu đồng ý (`approve`: ca -> cancelled, giải phóng người thay) hoặc không đồng ý (`reject`) xin hủy."""
+    act = {"approve": Action.APPROVE_CANCEL, "reject": Action.DENY_CANCEL}.get(action)
+    if act is None:
+        raise ValidationFailed("action phải là approve hoặc reject", fields=["action"])
+    return _transition(session, user, case_id, version, act, config, note=(note or "").strip() or None)
 
 
 # ---------- sau duyệt: bố trí, xin miễn, dạy bù THEO TỪNG TIẾT ----------
@@ -725,13 +843,13 @@ def _period_action(
             proposal, released = substitutes.create_proposal(session, case, p, teacher_id=st.teacher_id, reason=st.note)
             proposals.append(proposal)
             released_all += released
-            periods.set_status(session, p, t.from_status, t.to_status)
+            periods.set_status(session, p, t.from_status, t.to_status, held=False)  # tổ trưởng chốt tiết ngoại lệ
             teacher = st.teacher_id
         elif t.to_status == pf.MAKEUP:  # xếp dạy bù: tiết open, hoặc xin miễn được xử lý bằng dạy bù
             active = substitutes.active_proposal(session, p) if t.from_status == pf.EXEMPTION_REQUESTED_PERIOD else None
             if active is not None:
                 active.status = substitutes.RELEASED
-            periods.set_status(session, p, t.from_status, t.to_status, makeup_date=st.makeup_date)
+            periods.set_status(session, p, t.from_status, t.to_status, makeup_date=st.makeup_date, held=False)
             teacher = None
         elif t.action is Action.REQUEST_EXEMPTION:
             active = substitutes.active_proposal(session, p)
@@ -766,9 +884,6 @@ def _period_action(
         entries.append(entry)
 
     detail: dict[str, Any] = {"from": from_state, "to": case.state, "version": case.version, "periods": entries}
-    acting_for = next((st.transition.acting_for for st in steps if st.transition.acting_for), None)
-    if acting_for:
-        detail["acting_for"] = acting_for
     if note:
         detail["note"] = note
     if option:

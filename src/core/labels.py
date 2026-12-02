@@ -15,6 +15,7 @@ CASE_STATE_LABELS: dict[str, str] = {
     "submitted": "Đã gửi",
     "changes_requested": "Cần sửa",
     "awaiting_approval": "Chờ duyệt",
+    "returned": "Đang được bố trí lại",
     "awaiting_substitute": "Chờ bố trí",
     "substitute_assigned": "Đã bố trí",
     "exemption_requested": "Có xin miễn chờ xử lý",
@@ -30,6 +31,7 @@ CASE_STATE_TONES: dict[str, str] = {
     "submitted": "info",
     "changes_requested": "warning",
     "awaiting_approval": "info",
+    "returned": "warning",
     "awaiting_substitute": "info",
     "substitute_assigned": "success",
     "exemption_requested": "warning",
@@ -55,12 +57,18 @@ AUDIT_ACTION_LABELS: dict[str, str] = {
     "case.approve": "Duyệt đơn",
     "case.reject": "Từ chối đơn",
     "case.request_changes": "Yêu cầu sửa đơn",
-    "case.cancel": "Hủy đơn",
+    "case.return": "Trả lại cho tổ trưởng",
+    "case.resubmit": "Gửi lại gói",
+    "case.cancel": "Rút đơn",
+    "case.request_cancel": "Xin hủy nghỉ",
+    "case.approve_cancel": "Đồng ý hủy nghỉ",
+    "case.deny_cancel": "Không đồng ý hủy nghỉ",
     "case.assign": "Bố trí người thay",
     "case.report_done": "Báo đã dạy xong",
     "case.request_exemption": "Xin miễn dạy thay",
     "case.resolve_exemption": "Xử lý xin miễn",
     "case.schedule_makeup": "Xếp dạy bù",
+    # Dòng nhật ký cũ (trước khi bỏ ủy quyền duyệt 02/12/2026) vẫn hiện đúng nhãn
     "delegation.create": "Ủy quyền duyệt",
     "delegation.revoke": "Thu hồi ủy quyền",
 }
@@ -70,7 +78,14 @@ def audit_action_label(action: str) -> str:
     return AUDIT_ACTION_LABELS.get(action, "Thao tác khác")
 
 
-DECISION_LABELS: dict[str, str] = {"approve": "duyệt", "reject": "từ chối", "request_changes": "yêu cầu sửa"}
+DECISION_LABELS: dict[str, str] = {
+    "approve": "duyệt",
+    "reject": "từ chối",
+    "request_changes": "yêu cầu sửa",
+    "return": "trả lại cho tổ trưởng",
+    "approve_cancel": "đồng ý hủy nghỉ",
+    "deny_cancel": "không đồng ý hủy nghỉ",
+}
 
 _WEEKDAYS = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"]
 

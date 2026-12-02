@@ -25,8 +25,7 @@ CFG = ApprovalConfig()
 HEAD = Actor("u-head", "dept_head", "Toán")
 HEAD_VAN = Actor("u-head-van", "dept_head", "Văn")
 PRINCIPAL = Actor("u-principal", "principal")
-BGH_A = Actor("u-bgh-a", "bgh", delegated={"campus-a": "u-principal"})
-BGH_NO_DELEGATION = Actor("u-bgh-b", "bgh")
+BGH_A = Actor("u-bgh-a", "bgh")  # phó hiệu trưởng: không cần ủy quyền
 SUB = Actor("u-sub", "teacher", "Toán")
 OTHER = Actor("u-other", "teacher", "Toán")
 REQUESTER = Actor("u-teacher", "teacher", "Toán")
@@ -39,7 +38,6 @@ def case(state=AWAITING_SUBSTITUTE):
         requester_id="u-teacher",
         requester_role="teacher",
         requester_department="Toán",
-        campus_id="campus-a",
     )
 
 
@@ -145,13 +143,12 @@ def test_every_post_approval_case_state_is_accepted(state):
 # ---------- quyền điều phối (dùng lại của fsm) ----------
 
 
-def test_coordinators_can_assign_and_delegated_bgh_acts_for_the_principal():
-    assert apply(pf.OPEN, Action.ASSIGN, HEAD).acting_for is None
-    assert apply(pf.OPEN, Action.ASSIGN, PRINCIPAL).acting_for is None
-    assert apply(pf.OPEN, Action.ASSIGN, BGH_A).acting_for == "u-principal"
+def test_coordinators_can_assign_including_vice_principal_without_delegation():
+    for actor in (HEAD, PRINCIPAL, BGH_A):
+        assert apply(pf.OPEN, Action.ASSIGN, actor).to_status == pf.ASSIGNED
 
 
-@pytest.mark.parametrize("actor", [HEAD_VAN, BGH_NO_DELEGATION, OTHER, SUB, ADMIN])
+@pytest.mark.parametrize("actor", [HEAD_VAN, OTHER, SUB, ADMIN])
 def test_non_coordinators_or_out_of_scope_coordinators_are_forbidden(actor):
     for action in (Action.ASSIGN, Action.SCHEDULE_MAKEUP):
         with pytest.raises(Forbidden):

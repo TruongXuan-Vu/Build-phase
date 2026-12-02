@@ -22,10 +22,9 @@ def _clear_case_campus(engine, case_id):
         s.commit()
 
 
-async def test_delegated_bgh_cannot_approve_a_request_whose_secondary_role_is_bgh(flow, grant, engine):
+async def test_delegated_bgh_cannot_approve_a_request_whose_secondary_role_is_bgh(flow, engine):
     # Người xin nghỉ có vai trò chính giáo viên, vai trò phụ BGH: đơn của BGH chỉ hiệu trưởng duyệt
     _set(engine, "u-teacher", extra_roles=["bgh"])
-    grant("u-bgh-a", "campus-a")
     case = await flow.submit(await flow._create("u-teacher"), "u-teacher")
     r = await flow.decide(case, "u-bgh-a", expect=403)
     assert "chỉ do" in r["error"]["message"]
@@ -52,18 +51,10 @@ async def test_suggestion_pool_counts_secondary_roles(flow, engine):
         needs = list(s.scalars(select(CasePeriod).where(CasePeriod.case_id == row.id)))
         world = suggestions.build_world(s, row, needs, get_approval_config(), exclude={})
     ids = {t.id for t in world.teachers}
-    assert "u-bgh-a2" in ids and "u-bgh-a" not in ids and "u-teacher-b" not in ids
+    assert "u-bgh-a2" in ids and "u-bgh-a" not in ids and "u-teacher-b" in ids  # một cơ sở: không lọc cơ sở
 
 
-async def test_case_without_campus_falls_back_to_the_requester_campus(flow, engine):
-    case = await flow.to_awaiting_substitute()  # đơn của u-teacher (cơ sở A)
-    _clear_case_campus(engine, case["id"])
-    r = await flow.assign(case, "u-teacher-b", expect=400)  # cơ sở B
-    assert "cùng cơ sở" in r["error"]["message"]
-    assert (await flow.assign(case, "u-teacher3"))["state"] == "substitute_assigned"
-
-
-async def test_no_campus_anywhere_is_not_filtered_but_warned(flow, engine):
+async def test_no_campus_anywhere_is_not_filtered_and_not_warned_single_campus(flow, engine):
     case = await flow.to_awaiting_substitute()
     _clear_case_campus(engine, case["id"])
     _set(engine, "u-teacher", campus_id=None)
@@ -76,5 +67,5 @@ async def test_no_campus_anywhere_is_not_filtered_but_warned(flow, engine):
 
         plan = suggestions.suggest_for_periods(s, row, needs, cfg, get_pack())
     assert "u-teacher-b" in {t.id for t in world.teachers}
-    assert plan.impact and plan.impact[0].text == suggestions.CAMPUS_UNKNOWN
+    assert suggestions.CAMPUS_UNKNOWN not in [n.text for n in plan.impact]  # một cơ sở: không cảnh báo cơ sở
     assert (await flow.assign(case, "u-teacher-b"))["state"] == "substitute_assigned"

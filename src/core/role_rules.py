@@ -2,7 +2,7 @@
 
 MỘT nơi duy nhất cho cả hai phía: route (`require_config_roles(...)` ở src/api) và card builder (src/services/cards.py)
 dùng cùng các hàm này, nên nút trên thẻ không thể lệch với điều route thật cho phép. Engine (src/core/fsm.py,
-period_fsm.py) còn kiểm thêm quyền chi tiết theo trạng thái (đúng người duyệt, ủy quyền hiệu lực, cùng tổ...).
+period_fsm.py) còn kiểm thêm quyền chi tiết theo trạng thái (đúng người duyệt, cùng tổ...).
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def coordinator_roles(cfg: ApprovalConfig) -> tuple[str, ...]:
 
 
 def deciding_roles(cfg: ApprovalConfig) -> tuple[str, ...]:
-    """Ai gọi được /decision: người duyệt, và vai trò được ủy quyền khi cho phép ủy quyền."""
+    """Ai gọi được /decision: Ban Giám hiệu (hiệu trưởng và phó hiệu trưởng, cùng quyền)."""
     return cfg.deciding_roles
 
 
@@ -45,11 +45,6 @@ def decider_denied(cfg: ApprovalConfig) -> dict[str, str]:
         for r in cfg.coordinator_roles
         if r not in cfg.deciding_roles
     }
-
-
-def approver_roles(cfg: ApprovalConfig) -> tuple[str, ...]:
-    """Ai tạo và thu hồi ủy quyền."""
-    return (cfg.approver_role,)
 
 
 def role_denial(role: str, allowed: Iterable[str], denied: Mapping[str, str] | None = None) -> str | None:

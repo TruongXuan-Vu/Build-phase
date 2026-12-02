@@ -2,7 +2,7 @@
 # Chứng minh XD-01: đổi PACK_PATH=packs/bo07.yaml là đổi vai trò, loại nghỉ và người duyệt mà không sửa code lõi.
 #
 # Khác pack Trường (docs/pack-schema.md "Pack doanh nghiệp"): bỏ khối `substitute` và các khóa bố trí người thay;
-# chỉ giữ leave_types, approval (approver_role, delegate_role, route_by), holidays, policy_corpus.
+# chỉ giữ leave_types, approval (approver_role, co_approver_role), holidays, policy_corpus.
 # Duyệt MỘT bước theo Quy trình v2 (quản lý duyệt); không còn "quản lý duyệt 2 cấp" của BO-07 gốc.
 pack_id: bo07
 version: 1
@@ -26,10 +26,8 @@ leave_types:
     needs_attachment: true
 
 approval:
-  approver_role: manager     # duyệt đơn của mọi chi nhánh (route_by chỉ hỗ trợ campus, hiểu là chi nhánh/cơ sở)
-  allow_delegation: true
-  delegate_role: deputy      # được quản lý ủy quyền duyệt theo chi nhánh
-  route_by: campus
+  approver_role: manager     # quản lý duyệt
+  co_approver_role: deputy   # phó phòng cùng quyền duyệt (không ủy quyền); ai duyệt trước thì người kia bị khóa
   requester_roles: [employee, deputy]   # quản lý xin nghỉ ngoài hệ thống
 
 holidays:

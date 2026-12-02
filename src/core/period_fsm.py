@@ -9,7 +9,7 @@ Sau khi ca được duyệt, mỗi tiết cần dạy thay (`CasePeriod`) có tr
       |                                   |  --resolve makeup---------> makeup
       +--schedule_makeup--> makeup --report_done (người điều phối xác nhận đã dạy bù)--> done
 
-Quyền dùng lại `fsm.coordinator_authority`: hiệu trưởng, BGH được ủy quyền cho cơ sở của đơn, hoặc tổ trưởng cùng tổ;
+Quyền dùng lại `fsm.coordinator_authority`: Ban Giám hiệu (hiệu trưởng, phó hiệu trưởng) hoặc tổ trưởng cùng tổ;
 người xin nghỉ không tự xử lý đơn của mình. Người thay chỉ thao tác trên tiết được bố trí cho chính mình. Bất biến HITL:
 mọi chuyển trạng thái cần một `Actor` (người). Trạng thái của CA không do engine này đặt trực tiếp mà được tổng hợp từ
 các tiết bằng `derive_case_state`.
@@ -82,7 +82,6 @@ class PeriodTransition:
     from_status: str
     to_status: str
     actor_id: str
-    acting_for: str | None = None  # hiệu trưởng đã ủy quyền, khi người thực hiện hành động theo ủy quyền
     option: str | None = None  # cách xử lý xin miễn (resolve_exemption)
 
 
@@ -141,8 +140,8 @@ def _coordinate(
     what: str,
 ) -> PeriodTransition:
     _need(period, need, what)
-    acting_for = coordinator_authority(case, actor, config)
-    return PeriodTransition(act, period.status, to_status, actor.id, acting_for=acting_for)
+    coordinator_authority(case, actor, config)
+    return PeriodTransition(act, period.status, to_status, actor.id)
 
 
 def _require_substitute(period: PeriodFacts, actor: Actor) -> None:
@@ -162,12 +161,12 @@ def _resolve_exemption(
     case: CaseFacts, period: PeriodFacts, actor: Actor, config: ApprovalConfig, option: str | None
 ) -> PeriodTransition:
     _need(period, EXEMPTION_REQUESTED_PERIOD, "xử lý xin miễn")
-    acting_for = coordinator_authority(case, actor, config)
+    coordinator_authority(case, actor, config)
     if option not in EXEMPTION_OPTIONS:
         raise InvalidTransition(f"Cách xử lý xin miễn phải là một trong {list(EXEMPTION_OPTIONS)}, nhận {option!r}")
     to_status = MAKEUP if option == "makeup" else ASSIGNED  # giữ phân công hoặc đổi người
     return PeriodTransition(
-        Action.RESOLVE_EXEMPTION, period.status, to_status, actor.id, acting_for=acting_for, option=option
+        Action.RESOLVE_EXEMPTION, period.status, to_status, actor.id, option=option
     )
 
 
@@ -185,8 +184,8 @@ def _report_done(
             )
         return PeriodTransition(Action.REPORT_DONE, period.status, DONE, actor.id)
     if period.status == MAKEUP:
-        acting_for = coordinator_authority(case, actor, config)
-        return PeriodTransition(Action.REPORT_DONE, period.status, DONE, actor.id, acting_for=acting_for)
+        coordinator_authority(case, actor, config)
+        return PeriodTransition(Action.REPORT_DONE, period.status, DONE, actor.id)
     raise InvalidTransition(
         f"Chỉ báo hoàn thành khi tiết ở '{ASSIGNED}' hoặc '{MAKEUP}', tiết đang ở '{period.status}'"
     )

@@ -4,8 +4,8 @@ Pack là dữ liệu cấu hình, không có logic nghiệp vụ: code lõi đ�
 `strict` (sai kiểu bị từ chối, không tự ép "12" thành 12) và `extra="forbid"` (gõ sai tên khóa thì báo,
 không bị bỏ qua âm thầm), nên lỗi cấu hình hiện ngay lúc nạp, kèm đường dẫn khóa.
 
-Quy trình v2 (ý kiến thành viên nhóm, đã xác nhận, CHƯA kiểm chứng với trường): MỘT bước duyệt theo cơ sở,
-hiệu trưởng ủy quyền cho BGH, tổ trưởng không duyệt, người thay không từ chối tùy ý. Các tham số còn phụ thuộc
+Quy trình v2 (ý kiến thành viên nhóm, đã xác nhận, CHƯA kiểm chứng với trường): MỘT bước duyệt bởi Ban Giám hiệu
+(hiệu trưởng hoặc phó hiệu trưởng, không ủy quyền, một cơ sở), tổ trưởng không duyệt, người thay không từ chối tùy ý. Các tham số còn phụ thuộc
 kết quả phỏng vấn được đánh dấu "chờ phỏng vấn" ngay tại trường tương ứng (Known Ambiguities #9, #10 trong
 docs/prd.md) và đều có giá trị mặc định.
 """
@@ -26,6 +26,9 @@ LEGACY_APPROVAL_KEYS = {
     "levels": "Quy trình v2 chỉ có MỘT bước duyệt (approver_role), không còn approval.levels",
     "assigner_role": "thay bằng approval.coordinator_roles",
     "substitute_role": "thay bằng approval.substitute_roles",
+    "allow_delegation": "đã bỏ ủy quyền duyệt; approver_role và co_approver_role cùng duyệt trực tiếp",
+    "delegate_role": "thay bằng approval.co_approver_role (cùng quyền duyệt, không cần ủy quyền)",
+    "route_by": "chỉ một cơ sở, không còn định tuyến theo cơ sở",
 }
 
 
@@ -72,19 +75,17 @@ class UrgentRule(_Strict):
 
 
 class ApprovalRule(_Strict):
-    """Khối `approval`: một bước duyệt, định tuyến theo cơ sở của người tạo đơn."""
+    """Khối `approval`: một bước duyệt bởi Ban Giám hiệu (một cơ sở, không ủy quyền)."""
 
-    approver_role: Slug  # duyệt đơn của mọi cơ sở; cũng là vai trò xem cả trường
-    allow_delegation: bool = True
-    delegate_role: Slug | None = None  # được ủy quyền duyệt theo cơ sở; bắt buộc khi allow_delegation
-    route_by: Literal["campus"] = "campus"  # chỉ hỗ trợ campus; KHÔNG định tuyến theo số ngày hay loại nghỉ
+    approver_role: Slug  # hiệu trưởng: duyệt đơn; cũng là vai trò xem cả trường
+    co_approver_role: Slug | None = None  # phó hiệu trưởng: cùng quyền duyệt, ai duyệt trước thì người kia bị khóa
     # Chờ phỏng vấn (Known Ambiguities #9): hiệu trưởng cấp trường hay theo cơ sở. Hiện chỉ hỗ trợ "tenant"
     # (một hiệu trưởng duyệt mọi cơ sở); thêm "campus" khi chốt và khi code lõi hỗ trợ.
     principal_scope: Literal["tenant"] = "tenant"
     requester_roles: Annotated[list[Slug], Field(min_length=1)]  # ai tạo/gửi đơn; approver_role xin nghỉ ngoài hệ thống
     coordinator_roles: list[Slug] = []  # bố trí người thay, xử lý xin miễn, xếp dạy bù (cần khối `substitute`)
     substitute_roles: list[Slug] = []  # ai được bố trí dạy thay (cần khối `substitute`)
-    # true: approver/delegate chỉ điều phối khi tổ của người xin nghỉ không có tổ trưởng khác (xác nhận 18/11)
+    # true: approver/co_approver chỉ điều phối khi tổ của người xin nghỉ không có tổ trưởng khác (xác nhận 18/11)
     leadership_backup_only: bool = False
     urgent: UrgentRule = UrgentRule()
 
@@ -106,11 +107,8 @@ class ApprovalRule(_Strict):
 
     @model_validator(mode="after")
     def _check_roles(self) -> ApprovalRule:
-        if self.allow_delegation:
-            if self.delegate_role is None:
-                raise ValueError("delegate_role là bắt buộc khi allow_delegation là true")
-            if self.delegate_role == self.approver_role:
-                raise ValueError("delegate_role phải khác approver_role")
+        if self.co_approver_role is not None and self.co_approver_role == self.approver_role:
+            raise ValueError("co_approver_role phải khác approver_role")
         if self.approver_role in self.requester_roles:
             raise ValueError(
                 f"requester_roles không được chứa approver_role '{self.approver_role}' (người duyệt xin nghỉ ngoài hệ thống)"
@@ -255,7 +253,7 @@ class Pack(_Strict):
         a = self.approval
         used = {
             "approval.approver_role": [a.approver_role],
-            "approval.delegate_role": [a.delegate_role] if a.allow_delegation and a.delegate_role else [],
+            "approval.co_approver_role": [a.co_approver_role] if a.co_approver_role else [],
             "approval.requester_roles": a.requester_roles,
             "approval.coordinator_roles": a.coordinator_roles,
             "approval.substitute_roles": a.substitute_roles,
@@ -286,17 +284,15 @@ class Pack(_Strict):
         return role in self.approval.requester_roles
 
     def approvers_for(self, requester_role: str) -> list[str]:
-        """Các vai trò có thể duyệt đơn của `requester_role`: hiệu trưởng, và BGH được ủy quyền (trừ đơn của chính BGH).
-
-        Còn phải kiểm ủy quyền hiệu lực theo cơ sở ở tầng dữ liệu; hàm này chỉ trả vai trò theo cấu hình.
-        Trả danh sách rỗng nếu vai trò không tạo đơn được.
+        """Các vai trò có thể duyệt đơn của `requester_role`: hiệu trưởng, và phó hiệu trưởng (trừ đơn của chính vai trò
+        phó hiệu trưởng). Trả danh sách rỗng nếu vai trò không tạo đơn được.
         """
         if not self.can_request(requester_role):
             return []
         a = self.approval
         roles = [a.approver_role]
-        if a.allow_delegation and a.delegate_role and requester_role != a.delegate_role:
-            roles.append(a.delegate_role)
+        if a.co_approver_role and requester_role != a.co_approver_role:
+            roles.append(a.co_approver_role)
         return roles
 
     def leave_type(self, code: str) -> LeaveType | None:

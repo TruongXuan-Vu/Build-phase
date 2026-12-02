@@ -1,6 +1,6 @@
 """Service ca nghỉ (Quy trình v2): giao dịch, version, audit, quyền theo ủy quyền."""
 
-from datetime import date, timedelta
+from datetime import date
 
 import pytest
 from sqlalchemy import create_engine, func, select, text
@@ -12,7 +12,7 @@ from src.core.auth import CurrentUser
 from src.core.errors import Forbidden, InvalidTransition, NotFound, ValidationFailed, VersionConflict
 from src.core.workdays import working_days
 from src.db.base import Base
-from src.db.models import ApprovalStep, AuditLog, Campus, Case, Delegation, TimetableSlot, User
+from src.db.models import ApprovalStep, AuditLog, Campus, Case, TimetableSlot, User
 from src.services import cases as svc
 from src.services import periods, substitutes
 from src.services.cases import _cas_update
@@ -82,23 +82,6 @@ def session():
         )
         s.commit()
         yield s
-
-
-def grant(session, delegate="u-bgh-a", campus="campus-a", start=-1, end=30, revoked=False):
-    today = clock.today()
-    session.add(
-        Delegation(
-            id=f"d-{delegate}-{campus}-{start}-{end}-{int(revoked)}",
-            tenant_id="t1",
-            principal_id="u-principal",
-            delegate_id=delegate,
-            campus_id=campus,
-            valid_from=today + timedelta(days=start),
-            valid_to=today + timedelta(days=end),
-            revoked_at=clock.now() if revoked else None,
-        )
-    )
-    session.commit()
 
 
 def draft(session, *, date_to=TUE, urgent=False, owner=TEACHER):
@@ -203,13 +186,13 @@ def test_full_flow_one_audit_row_per_version_and_approval_step(session):
     assert (step.level, step.approver_id, step.decision, step.note) == (1, "u-principal", "approve", "OK")
 
 
-def test_delegated_approval_records_acting_for_in_audit(session):
-    grant(session)
+def test_vice_principal_approval_is_direct_and_recorded_on_the_case(session):
     c = draft(session)
     svc.submit(session, TEACHER, c.id, 1)
     svc.decide(session, BGH_A, c.id, action="approve", version=2)
     approve = svc.audit_trail(session, PRINCIPAL, c.id)[-1]
-    assert (approve.actor_id, approve.tool_result["acting_for"]) == ("u-bgh-a", "u-principal")
+    assert approve.actor_id == "u-bgh-a" and "acting_for" not in approve.tool_result
+    assert c.approver_id == "u-bgh-a"
 
 
 def test_stale_version_conflicts_and_leaves_no_trace(session):
@@ -235,8 +218,6 @@ def test_refused_transitions_write_nothing(session):
     before = counts(session, c)
     with pytest.raises(Forbidden):  # tổ trưởng không duyệt
         svc.decide(session, HEAD, c.id, action="approve", version=2)
-    with pytest.raises(NotFound):  # bgh chưa có ủy quyền cho cơ sở: không thấy ca
-        svc.decide(session, BGH_A, c.id, action="approve", version=2)
     with pytest.raises(InvalidTransition):
         svc.submit(session, TEACHER, c.id, 2)
     assert counts(session, c) == before and (c.state, c.version) == ("awaiting_approval", 2)
@@ -252,11 +233,11 @@ def test_compare_and_swap_catches_a_concurrent_writer(session):
 def test_two_concurrent_approvals_with_the_same_version_second_gets_409_and_writes_nothing(session, monkeypatch):
     """Hai người cùng duyệt với version 2: cả hai qua bước kiểm version, nhưng chỉ người ghi trước thắng.
 
-    Dựng đúng thời điểm tranh chấp: ngay trước khi người thứ hai (BGH được ủy quyền) gọi engine, người thứ nhất
+    Dựng đúng thời điểm tranh chấp: ngay trước khi người thứ hai (phó hiệu trưởng) gọi engine, người thứ nhất
     (hiệu trưởng, phiên khác) đã duyệt xong và commit. Người thứ hai thua ở `_cas_update` (UPDATE ... WHERE version = 2
-    không khớp dòng nào) nên ném VersionConflict TRƯỚC khi ghi ApprovalStep và audit; không có dòng nào của người thua.
+    không khớp dòng nào), nhận 409 nêu tên người đã duyệt TRƯỚC khi ghi ApprovalStep và audit; không có dòng nào của
+    người thua.
     """
-    grant(session)
     c = draft(session)
     svc.submit(session, TEACHER, c.id, 1)
     session.commit()
@@ -272,7 +253,7 @@ def test_two_concurrent_approvals_with_the_same_version_second_gets_409_and_writ
         return real_apply(*args, **kwargs)
 
     monkeypatch.setattr(svc, "apply_action", apply_after_rival_commits)
-    with pytest.raises(VersionConflict):
+    with pytest.raises(InvalidTransition, match="u-principal đã duyệt"):
         svc.decide(session, BGH_A, c.id, action="approve", version=2, note="người thua")
     session.rollback()  # tầng gọi (route) không commit khi có lỗi
     assert raced  # đã thật sự dựng được tranh chấp
@@ -285,7 +266,7 @@ def test_two_concurrent_approvals_with_the_same_version_second_gets_409_and_writ
     assert [(r.actor_id, r.tool_result["version"]) for r in approvals] == [
         ("u-principal", 3)
     ]  # không có audit của người thua
-    with pytest.raises(VersionConflict):  # người thua thử lại với version cũ vẫn bị từ chối
+    with pytest.raises(InvalidTransition, match="u-principal đã duyệt"):  # thử lại: vẫn bị khóa, biết ai đã duyệt
         svc.decide(session, BGH_A, c.id, action="approve", version=2)
 
 
@@ -310,33 +291,17 @@ def test_decide_input_validation(session):
         assert e.value.fields == ["action"]
 
 
-# ---------- ủy quyền: hiệu lực và thông báo lỗi ----------
+# ---------- Ban Giám hiệu: một cơ sở, không ủy quyền ----------
 
 
-@pytest.mark.parametrize(
-    "kwargs", [dict(start=-30, end=-1), dict(start=-5, end=30, revoked=True), dict(start=2, end=30)]
-)
-def test_expired_revoked_or_future_delegation_gets_forbidden_not_notfound(session, kwargs):
-    grant(session, **kwargs)
+def test_any_vice_principal_sees_and_approves_cases_of_every_campus(session):
     c = draft(session)
     svc.submit(session, TEACHER, c.id, 1)
-    with pytest.raises(Forbidden, match="hết hạn hoặc bị thu hồi"):
-        svc.decide(session, BGH_A, c.id, action="approve", version=2)
-    assert c.state == "awaiting_approval"
+    svc.decide(session, BGH_B, c.id, action="approve", version=2)  # phó hiệu trưởng ở cơ sở khác vẫn duyệt được
+    assert (c.state, c.approver_id) == ("awaiting_substitute", "u-bgh-b")
 
 
-def test_bgh_without_any_delegation_or_for_another_campus_gets_notfound(session):
-    c = draft(session)
-    svc.submit(session, TEACHER, c.id, 1)
-    with pytest.raises(NotFound):
-        svc.decide(session, BGH_A, c.id, action="approve", version=2)
-    grant(session, "u-bgh-b", "campus-b")
-    with pytest.raises(NotFound):
-        svc.decide(session, BGH_B, c.id, action="approve", version=2)
-
-
-def test_delegated_bgh_cannot_approve_a_bgh_request(session):
-    grant(session, "u-bgh-b", "campus-b")
+def test_vice_principal_cannot_approve_another_vice_principals_request(session):
     own = user("u-bgh-b2", "bgh", department=None, campus="campus-b")
     session.add(
         User(
@@ -378,9 +343,8 @@ def test_visibility_by_role(session):
     assert {c.id for c in svc.list_cases(session, HEAD)} == {toan.id}
     assert {c.id for c in svc.list_cases(session, HEAD_VAN)} == {van.id}
     assert {c.id for c in svc.list_cases(session, PRINCIPAL)} == {toan.id, van.id}
-    assert svc.list_cases(session, BGH_A) == []
-    grant(session)
-    assert {c.id for c in svc.list_cases(session, BGH_A)} == {toan.id, van.id}  # cả hai đơn đều thuộc campus-a
+    assert {c.id for c in svc.list_cases(session, BGH_A)} == {toan.id, van.id}  # Ban Giám hiệu: cả trường
+    assert {c.id for c in svc.list_cases(session, BGH_B)} == {toan.id, van.id}  # không lọc theo cơ sở
 
 
 def test_list_filters_by_state_and_dates(session):

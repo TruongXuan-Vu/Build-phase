@@ -70,8 +70,9 @@ async def test_get_detail_shape_and_hidden_from_others(client, auth, new_case):
     assert r.status_code == 200
     d = r.json()
     assert (d["approval_steps"], d["substitutes"], d["impact"], d["citations"]) == ([], [], None, [])
-    assert (await client.get(f"{API}/{c['id']}", headers=auth("u-principal"))).status_code == 200
-    for uid in ("u-teacher2", "u-teacher-van", "u-head-van", "u-bgh-a", "u-teacher-t2", "u-principal-t2"):
+    for board in ("u-principal", "u-bgh-a"):  # Ban Giám hiệu xem cả trường (một cơ sở, không ủy quyền)
+        assert (await client.get(f"{API}/{c['id']}", headers=auth(board))).status_code == 200
+    for uid in ("u-teacher2", "u-teacher-van", "u-head-van", "u-teacher-t2", "u-principal-t2"):
         r = await client.get(f"{API}/{c['id']}", headers=auth(uid))
         assert (r.status_code, code(r)) == (404, "not_found"), uid
     assert (await client.get(f"{API}/khong-co", headers=auth("u-principal"))).status_code == 404
@@ -231,7 +232,9 @@ async def test_routes_in_openapi_v2_no_substitute_response(client):
         "/api/v1/cases/{case_id}/makeup",
         "/api/v1/cases/{case_id}/substitutes",
         "/api/v1/cases/{case_id}/audit",
-        "/api/v1/delegations",
-        "/api/v1/delegations/{delegation_id}",
+        "/api/v1/cases/{case_id}/resubmit",
+        "/api/v1/cases/{case_id}/cancel-request",
+        "/api/v1/cases/{case_id}/cancel-request/decision",
     } <= set(paths)
+    assert not [p for p in paths if p.startswith("/api/v1/delegations")]  # đã bỏ ủy quyền duyệt
     assert "/api/v1/cases/{case_id}/substitute-response" not in paths  # người thay không từ chối tùy ý

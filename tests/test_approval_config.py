@@ -40,13 +40,14 @@ def test_every_pack_file_builds_an_approval_config(path, monkeypatch):
     cfg = get_approval_config()
     assert cfg.approver_role and cfg.requester_roles
     assert cfg.approver_role not in cfg.requester_roles
-    assert cfg.allow_delegation and cfg.delegate_role and cfg.delegate_role != cfg.approver_role
+    assert cfg.co_approver_role and cfg.co_approver_role != cfg.approver_role  # cùng duyệt, không ủy quyền
     assert cfg.role_label(cfg.approver_role) != cfg.approver_role  # tên hiển thị lấy từ khối roles của pack
 
 
 def test_default_pack_is_the_school_pack():
     cfg = get_approval_config()
-    assert (cfg.approver_role, cfg.delegate_role) == ("principal", "bgh")
+    assert (cfg.approver_role, cfg.co_approver_role) == ("principal", "bgh")
+    assert cfg.substitute_same_campus is False  # một cơ sở
     assert cfg.requester_roles == ("teacher", "dept_head", "bgh")
     assert cfg.coordinator_roles == ("dept_head", "principal", "bgh")
     assert cfg.substitute_roles == ("teacher", "dept_head")
@@ -64,7 +65,7 @@ def test_pack_without_substitute_block_has_no_coordinators(monkeypatch):
     get_settings.cache_clear()
     reload_pack()
     cfg = get_approval_config()
-    assert (cfg.approver_role, cfg.delegate_role, cfg.requester_roles) == ("manager", "deputy", ("employee", "deputy"))
+    assert (cfg.approver_role, cfg.co_approver_role, cfg.requester_roles) == ("manager", "deputy", ("employee", "deputy"))
     assert cfg.coordinator_roles == () and cfg.substitute_roles == ()
 
 
@@ -93,18 +94,18 @@ def test_approver_role_is_required():
         from_pack(data)
 
 
-def test_delegate_role_is_required_when_delegation_is_allowed():
-    data = pack_dict()
-    del data["approval"]["delegate_role"]
-    with pytest.raises(ValueError, match=r"approval\.delegate_role"):
+@pytest.mark.parametrize("key", ["allow_delegation", "delegate_role", "route_by"])
+def test_delegation_and_campus_routing_keys_are_rejected(key):
+    data = pack_dict(**{key: "bgh" if key == "delegate_role" else True})
+    with pytest.raises(ValueError, match=key):
         from_pack(data)
 
 
-def test_delegate_role_is_not_needed_without_delegation():
-    data = pack_dict(allow_delegation=False)
-    del data["approval"]["delegate_role"]
+def test_co_approver_is_optional():
+    data = pack_dict()
+    del data["approval"]["co_approver_role"]
     cfg = from_pack(data)
-    assert cfg.allow_delegation is False and cfg.delegate_role == ""
+    assert cfg.co_approver_role == ""
     assert cfg.deciding_roles == (cfg.approver_role,)
 
 

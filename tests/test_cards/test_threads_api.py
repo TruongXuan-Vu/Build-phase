@@ -9,8 +9,7 @@ C = "/api/v1/cases"
 
 
 @pytest.fixture
-def world(flow, grant, timetable):
-    grant("u-bgh-a", "campus-a")
+def world(flow, timetable):
     timetable(sc.SLOTS)
     return flow
 
@@ -49,7 +48,7 @@ async def test_groups_follow_who_must_act(world, client, auth):
     assert head["group"] == "waiting_others"  # tổ trưởng thấy đơn nhưng không duyệt được
     bgh = await threads(client, auth, "u-bgh-a")
     assert bgh and bgh[0]["group"] == "need_action"
-    assert await threads(client, auth, "u-bgh-a2") == []  # chưa được ủy quyền: không thấy
+    assert (await threads(client, auth, "u-bgh-a2"))[0]["group"] == "need_action"  # phó hiệu trưởng nào cũng duyệt được
     assert await threads(client, auth, "u-teacher-van") == []
 
     await world.decide(case, "u-principal")
@@ -129,50 +128,20 @@ async def test_cards_carry_the_current_version_so_a_stale_click_is_a_409(world, 
     assert approve["body_template"]["version"] == case["version"] and cards[0]["version"] == case["version"]
     await world.decide(case, "u-principal")  # người khác (hoặc chính bạn ở tab khác) đã duyệt
     r = await client.post(approve["path"], json=approve["body_template"], headers=auth("u-principal"))
-    assert (r.status_code, r.json()["error"]["code"]) == (409, "version_conflict")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "invalid_transition")  # bị khóa, nêu ai đã duyệt
+    assert "u-principal đã duyệt" in r.json()["error"]["message"]
     fresh = (await client.get(f"{C}/{case['id']}/cards", headers=auth("u-principal"))).json()
     assert next(c for c in fresh if c["type"] == "pending_approval")["actions"] == []  # đã duyệt: hết nút
     assert "đã duyệt đơn" in next(c for c in fresh if c["type"] == "pending_approval")["stamp"]["text"]
 
 
-async def test_pending_card_for_a_delegate_says_who_delegated(world, client, auth):
+async def test_pending_card_for_a_vice_principal_has_no_delegation_wording(world, client, auth):
     case = await sc.awaiting_approval(world)
     cards = (await client.get(f"{C}/{case['id']}/cards", headers=auth("u-bgh-a"))).json()
-    facts = [b for b in cards[0]["blocks"] if b["type"] == "facts"]
-    assert any(r["label"] == "Bạn duyệt" and "u-principal" in r["value"] for b in facts for r in b["rows"])
+    assert "ủy quyền" not in str(cards)
 
 
-async def test_delegation_threads_for_the_principal(world, client, auth, grant):
-    soon = grant("u-bgh-a2", "campus-a", start=-5, end=2)  # còn 2 ngày: đề xuất gia hạn
-    grant("u-bgh-b", "campus-b", start=-5, end=30)  # còn dài: không mở luồng
-    old = grant("u-bgh-a", "campus-b", start=-30, end=-20)  # hết hạn lâu rồi: không hiện
-    listed = {t["id"]: t for t in await threads(client, auth, "u-principal")}
-    assert set(listed) == {f"delegation:{soon}"}
-    t = listed[f"delegation:{soon}"]
-    assert (t["group"], t["delegation_id"], t["case_id"]) == ("need_action", soon, None)
-    assert "gia hạn" in t["subtitle"].lower()
-    detail = (await client.get(f"{T}/delegation:{soon}", headers=auth("u-principal"))).json()
-    assert [c["type"] for c in detail["cards"]] == ["delegation_draft"]
-    assert [a["id"] for a in detail["cards"][0]["actions"]] == ["renew", "revoke"]
-    # đọc được cả luồng không nằm trong sidebar, nhưng người khác không mở được
-    assert (await client.get(f"{T}/delegation:{old}", headers=auth("u-principal"))).status_code == 200
-    assert (await client.get(f"{T}/delegation:{soon}", headers=auth("u-teacher"))).status_code == 404
-    assert (await client.get(f"{T}/delegation:{soon}", headers=auth("u-principal-t2"))).status_code == 404
-    # người được ủy quyền xem được ủy quyền của mình, chỉ đọc
-    mine = await client.get(f"{T}/delegation:{soon}", headers=auth("u-bgh-a2"))
-    assert mine.status_code == 200 and mine.json()["cards"][0]["actions"] == []
-
-
-async def test_renewing_a_delegation_through_its_card_creates_a_working_one(world, client, auth, grant):
-    soon = grant("u-bgh-a2", "campus-a", start=-5, end=2)
-    card = (await client.get(f"{T}/delegation:{soon}", headers=auth("u-principal"))).json()["cards"][0]
-    renew = next(a for a in card["actions"] if a["id"] == "renew")
-    body = {**renew["body_template"], "valid_to": renew["inputs"][0]["default"]}
-    r = await client.post(renew["path"], json=body, headers=auth("u-principal"))
-    assert r.status_code == 201, r.text
-    assert r.json()["valid_from"] > body["valid_from"] or r.json()["valid_from"] == body["valid_from"]
-    revoke = next(a for a in card["actions"] if a["id"] == "revoke")
-    assert (await client.delete(revoke["path"], headers=auth("u-principal"))).status_code == 200
-    after = (await client.get(f"{T}/delegation:{soon}", headers=auth("u-principal"))).json()
-    assert next(a for a in after["cards"][0]["actions"] if a["id"] == "revoke")["disabled_reason"]
-    assert after["thread"]["group"] == "done"
+async def test_no_delegation_threads_any_more(world, client, auth):
+    listed = await threads(client, auth, "u-principal")
+    assert not [t for t in listed if t["id"].startswith("delegation:")]
+    assert (await client.get(f"{T}/delegation:x", headers=auth("u-principal"))).status_code == 404

@@ -4,15 +4,14 @@ CẢNH BÁO: mật khẩu bên dưới là dữ liệu dev công khai trong repo
 Script từ chối chạy khi APP_ENV=production. Chạy lặp lại an toàn (bỏ qua dòng đã có).
 Cần đã chạy `alembic upgrade head`.
 
-Quy trình v2: 2 cơ sở (A, B); 1 hiệu trưởng (cấp trường); 2 thành viên BGH (bgh ở cơ sở A có ủy quyền duyệt
-cho cơ sở A một năm; bgh_b ở cơ sở B CHƯA có ủy quyền); tổ trưởng; giáo viên ở hai tổ Toán/Văn và hai cơ sở.
-Không còn tài khoản giáo vụ (registrar).
+Quy trình v2 (chốt 02/12/2026): MỘT cơ sở; 1 hiệu trưởng; 2 phó hiệu trưởng (vai trò bgh, cùng quyền duyệt với hiệu
+trưởng, không ủy quyền); tổ trưởng; giáo viên ở hai tổ Toán/Văn. Không còn tài khoản giáo vụ (registrar).
 """
 
 from __future__ import annotations
 
 import sys
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -21,35 +20,32 @@ from sqlalchemy import select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from src.config import get_settings  # noqa: E402
-from src.core import clock  # noqa: E402
 from src.core.security import hash_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
-from src.db.models import Campus, Delegation, ExamSlot, TimetableSlot, User  # noqa: E402
+from src.db.models import Campus, ExamSlot, TimetableSlot, User  # noqa: E402
 
 DEV_TENANT_ID = "demo-school"
 DEV_PASSWORD = "dev-only-password"  # dữ liệu dev, ai cũng đọc được trong repo
 
-CAMPUS_A, CAMPUS_B = "campus-a", "campus-b"
-DEV_CAMPUSES = [(CAMPUS_A, "Cơ sở A"), (CAMPUS_B, "Cơ sở B")]
+CAMPUS_A = "campus-a"
+DEV_CAMPUSES = [(CAMPUS_A, "Cơ sở chính")]  # một cơ sở
 
 # (id, email, name, role, teacher_id, department, campus_id). Vai trò theo docs/ontology.md §3 — chỉ là giá trị mẫu.
 DEV_USERS = [
     ("u-principal", "principal@demo.vn", "Hiệu trưởng Mẫu", "principal", None, None, None),
-    ("u-bgh", "bgh@demo.vn", "BGH Cơ sở A", "bgh", None, None, CAMPUS_A),
-    ("u-bgh-b", "bgh_b@demo.vn", "BGH Cơ sở B (chưa ủy quyền)", "bgh", None, None, CAMPUS_B),
+    ("u-bgh", "bgh@demo.vn", "Phó hiệu trưởng Mẫu", "bgh", None, None, CAMPUS_A),
+    ("u-bgh-b", "bgh_b@demo.vn", "Phó hiệu trưởng Mẫu 2", "bgh", None, None, CAMPUS_A),
     ("u-dept-head", "dept_head@demo.vn", "Tổ trưởng Toán", "dept_head", "t-010", "Toán", CAMPUS_A),
     ("u-dept-head-van", "dept_head_van@demo.vn", "Tổ trưởng Văn", "dept_head", "t-011", "Văn", CAMPUS_A),
     ("u-teacher", "teacher@demo.vn", "Giáo viên Mẫu (Toán, A)", "teacher", "t-001", "Toán", CAMPUS_A),
     ("u-teacher2", "teacher2@demo.vn", "Giáo viên Toán 2 (A)", "teacher", "t-002", "Toán", CAMPUS_A),
     ("u-teacher-van", "teacher_van@demo.vn", "Giáo viên Văn (A)", "teacher", "t-003", "Văn", CAMPUS_A),
-    ("u-teacher-b", "teacher_b@demo.vn", "Giáo viên Toán (B)", "teacher", "t-004", "Toán", CAMPUS_B),
+    ("u-teacher-b", "teacher_b@demo.vn", "Giáo viên Toán 3", "teacher", "t-004", "Toán", CAMPUS_A),
     ("u-admin", "admin@demo.vn", "Điều phối viên Mẫu", "admin", None, None, None),
 ]
 
-# Vai trò phụ (màn S0 chọn vai trò): thành viên BGH cơ sở A vẫn đứng lớp, nên có thêm vai trò giáo viên.
+# Vai trò phụ (màn S0 chọn vai trò): một phó hiệu trưởng vẫn đứng lớp, nên có thêm vai trò giáo viên.
 DEV_EXTRA_ROLES = {"u-bgh": ["teacher"]}
-
-DEV_DELEGATION_ID = "dlg-dev-bgh-a"
 
 # Thời khóa biểu MẪU cho dev (bảng timetable_slots): (user_id, class_id, subject, weekday 1=T2..6=T7, period, room).
 # Dữ liệu thật do T-025 nạp sau. Thiết kế để thử bố trí theo tiết: u-teacher (Toán, nghỉ) dạy T2 tiết 1 và 3, T4 tiết 2,
@@ -69,7 +65,7 @@ DEV_TIMETABLE = [
 
 
 def seed_dev_users(session: Session, today: date | None = None) -> list[str]:
-    """Thêm cơ sở, tài khoản và ủy quyền mẫu chưa có; trả về email vừa tạo. Không tự commit."""
+    """Thêm cơ sở và tài khoản mẫu chưa có; trả về email vừa tạo. Không tự commit."""
     for campus_id, name in DEV_CAMPUSES:
         if session.get(Campus, campus_id) is None:
             session.add(Campus(id=campus_id, tenant_id=DEV_TENANT_ID, name=name))
@@ -96,20 +92,6 @@ def seed_dev_users(session: Session, today: date | None = None) -> list[str]:
         created.append(email)
     session.flush()
 
-    if session.get(Delegation, DEV_DELEGATION_ID) is None:
-        start = today or clock.today()
-        session.add(
-            Delegation(
-                id=DEV_DELEGATION_ID,
-                tenant_id=DEV_TENANT_ID,
-                principal_id="u-principal",
-                delegate_id="u-bgh",
-                campus_id=CAMPUS_A,
-                valid_from=start,
-                valid_to=start + timedelta(days=365),
-            )
-        )
-        session.flush()
     seed_dev_timetable(session)
     seed_dev_exams(session)
     return created

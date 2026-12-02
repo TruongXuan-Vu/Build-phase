@@ -20,8 +20,7 @@ C = "/api/v1/cases"
 
 
 @pytest.fixture
-def world(flow, grant, timetable):
-    grant("u-bgh-a", "campus-a")
+def world(flow, timetable):
     timetable([*sc.SLOTS, *EXTRA_SLOTS])
     return flow
 
@@ -170,7 +169,8 @@ async def test_assignee_gets_criteria_exclusions_reason_and_audit_evidence(world
     assert "xoay vòng" in out.text and "Tiêu chí phù hợp với bạn" in out.text and "Tiết này đang trống" in out.text
     assert "đứng thứ" in out.text and "người đủ điều kiện" in out.text
     assert "gợi ý đứng đầu" in out.text and reason in out.text
-    assert "1 người đã có tiết khác cùng lúc" in out.text  # ai bị loại và vì sao (chỉ số đếm, ẩn danh)
+    # ai bị loại và vì sao (chỉ số đếm, ẩn danh); một cơ sở: u-teacher-b cũng trong nhóm xét và bận tiết 1
+    assert "2 người đã có tiết khác cùng lúc" in out.text
     assert "u-teacher3" not in out.text
     assert "gợi ý đứng đầu của hệ thống là một người khác trong tổ" in out.text  # giáo viên không thấy tên người đứng đầu
     assert f"là {top}" not in out.text

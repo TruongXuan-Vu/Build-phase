@@ -12,9 +12,8 @@ def code(r):
 # ---------- bố trí ----------
 
 
-async def test_who_can_assign_dept_head_same_department_principal_delegated_bgh(flow, grant):
+async def test_who_can_assign_dept_head_same_department_principal_delegated_bgh(flow):
     # Đã xác nhận với trường 18/11: tổ trưởng cùng tổ điều phối; hiệu trưởng/BGH chỉ dự phòng
-    grant("u-bgh-a", "campus-a")
     case = await flow.to_awaiting_substitute()
     for who in ("u-principal", "u-bgh-a"):
         await flow.assign(case, "u-teacher2", who, expect=403)  # tổ Toán còn tổ trưởng
@@ -24,13 +23,13 @@ async def test_who_can_assign_dept_head_same_department_principal_delegated_bgh(
         assert (await flow.assign(own, "u-teacher2", who))["state"] == "substitute_assigned", who
 
 
-async def test_assign_denied_for_other_department_no_department_no_delegation_and_non_coordinators(flow):
+async def test_assign_denied_for_other_department_no_department_and_non_coordinators(flow):
     case = await flow.to_awaiting_substitute()
     await flow.assign(case, who="u-head-van", expect=404)  # tổ trưởng khác tổ không thấy ca (engine vẫn chặn 403)
     await flow.assign(case, who="u-head-nodept", expect=404)
     await flow.assign(case, who="u-teacher2", expect=403)
     await flow.assign(case, who="u-admin", expect=403)
-    await flow.assign(case, who="u-bgh-a", expect=404)  # bgh chưa có ủy quyền: không thấy ca
+    await flow.assign(case, who="u-bgh-a", expect=403)  # tổ còn tổ trưởng: phó hiệu trưởng chỉ dự phòng
     await flow.assign(case, who="u-principal-t2", expect=404)
     assert (await flow.get(case))["state"] == "awaiting_substitute"
 
@@ -134,12 +133,11 @@ async def test_only_the_assigned_substitute_can_ask_for_exemption_and_only_once(
 # ---------- xử lý xin miễn ----------
 
 
-async def test_resolve_exemption_who_and_validation(client, auth, flow, grant):
+async def test_resolve_exemption_who_and_validation(client, auth, flow):
     case = await flow.exempt(await flow.to_substitute_assigned(), "u-teacher2")
     await flow.resolve(case, "u-head-van", "keep", expect=404)  # tổ trưởng khác tổ không thấy ca
     await flow.resolve(case, "u-teacher2", "keep", expect=403)
     await flow.resolve(case, "u-teacher", "keep", expect=403)
-    await flow.resolve(case, "u-bgh-a", "keep", expect=404)  # bgh chưa ủy quyền
     url = f"{API}/{case['id']}/exemption/resolve"
     v = case["version"]
     r = await client.post(url, json={"option": "decline", "version": v}, headers=auth("u-head"))
@@ -155,7 +153,6 @@ async def test_resolve_exemption_who_and_validation(client, auth, flow, grant):
     )
     assert r.status_code == 400
     assert (await flow.get(case))["state"] == "exemption_requested"
-    grant("u-bgh-a", "campus-a")
     await flow.resolve(case, "u-bgh-a", "keep", expect=403)  # tổ còn tổ trưởng: BGH chỉ dự phòng
     assert (await flow.resolve(case, "u-head", "keep"))["state"] == "substitute_assigned"
 
@@ -198,7 +195,7 @@ async def test_makeup_pending_can_be_cancelled_never_and_has_no_substitute(flow)
 # ---------- danh sách bố trí ----------
 
 
-async def test_substitutes_endpoint_roles_and_content(client, auth, flow, grant):
+async def test_substitutes_endpoint_roles_and_content(client, auth, flow):
     case = await flow.to_awaiting_substitute()
     url = f"{API}/{case['id']}/substitutes"
     assert (await client.get(url, headers=auth("u-head"))).json() == []

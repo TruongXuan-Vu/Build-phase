@@ -34,11 +34,11 @@ def test_missing_top_level_block(default_data):
 
 def test_wrong_types_are_rejected_not_coerced(default_data):
     default_data["version"] = "1"  # chuỗi, không tự ép thành số
-    default_data["approval"]["allow_delegation"] = "yes"
+    default_data["approval"]["leadership_backup_only"] = "yes"
     default_data["substitute"]["top_n"] = True  # bool không được coi là số nguyên
     errs = errors_of(default_data)
     assert has(errs, "version", "sai kiểu, cần số nguyên (nhận '1')")
-    assert has(errs, "approval.allow_delegation", "cần true hoặc false")
+    assert has(errs, "approval.leadership_backup_only", "cần true hoặc false")
     assert has(errs, "substitute.top_n", "cần số nguyên")
 
 
@@ -74,7 +74,7 @@ def test_period_limits_must_be_consistent(default_data):
 
 def test_hard_constraints_accept_list_and_mapping_forms(default_data):
     as_list = parse_pack(default_data).substitute.hard_constraints
-    default_data["substitute"]["hard_constraints"] = {"no_timetable_conflict": True, "same_campus": True}
+    default_data["substitute"]["hard_constraints"] = {"no_timetable_conflict": True, "same_campus": False}
     assert parse_pack(default_data).substitute.hard_constraints == as_list
     default_data["substitute"]["hard_constraints"] = [{"max_periods_per_day": 5}, {"max_periods_per_week": 18}]
     capped = parse_pack(default_data).substitute.hard_constraints
@@ -107,13 +107,14 @@ def test_old_urgent_keys_are_ignored_not_rejected(default_data):
     assert parse_pack(default_data).approval.urgent.notify_priority == "high"
 
 
-def test_delegation_rules(default_data):
-    default_data["approval"]["delegate_role"] = "principal"
-    assert has(errors_of(default_data), "approval", "delegate_role phải khác approver_role")
-    del default_data["approval"]["delegate_role"]
-    assert has(errors_of(default_data), "approval", "delegate_role là bắt buộc khi allow_delegation")
-    default_data["approval"]["allow_delegation"] = False  # tắt ủy quyền thì không cần delegate_role
-    assert parse_pack(default_data).approval.delegate_role is None
+def test_co_approver_rules_and_delegation_keys_are_gone(default_data):
+    default_data["approval"]["co_approver_role"] = "principal"
+    assert has(errors_of(default_data), "approval", "co_approver_role phải khác approver_role")
+    del default_data["approval"]["co_approver_role"]
+    assert parse_pack(default_data).approval.co_approver_role is None  # tùy chọn: chỉ hiệu trưởng duyệt
+    for key in ("allow_delegation", "delegate_role"):  # đã bỏ ủy quyền duyệt (02/12/2026)
+        data = {**default_data, "approval": {**default_data["approval"], key: "bgh"}}
+        assert has(errors_of(data), "approval", f"khóa '{key}' không còn dùng")
 
 
 def test_approver_cannot_be_a_requester(default_data):
@@ -159,12 +160,12 @@ def test_substitute_block_requires_assignment_roles(default_data):
 
 def test_bad_names_and_enums(default_data):
     default_data["pack_id"] = "Truong THCS"
-    default_data["approval"]["route_by"] = "days"
+    default_data["approval"]["route_by"] = "campus"
     default_data["notifications"]["channel"] = "email"
     default_data["locale"] = "vietnamese"
     errs = errors_of(default_data)
     assert has(errs, "pack_id", "sai định dạng")
-    assert has(errs, "approval.route_by", "phải là một trong")
+    assert has(errs, "approval", "khóa 'route_by' không còn dùng")
     assert has(errs, "notifications.channel", "phải là một trong")
     assert has(errs, "locale", "sai định dạng")
 

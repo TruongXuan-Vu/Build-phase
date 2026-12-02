@@ -57,7 +57,7 @@ def test_tenant_id_and_foreign_keys_are_indexed(engine):
     assert any(i["column_names"] == ["tenant_id"] for i in insp.get_indexes("cases"))
     assert any(i["column_names"] == ["case_id"] for i in insp.get_indexes("approval_steps"))
     fks = {(fk["constrained_columns"][0], fk["referred_table"]) for fk in insp.get_foreign_keys("cases")}
-    assert fks == {("requester_id", "users"), ("campus_id", "campuses")}
+    assert fks == {("requester_id", "users"), ("campus_id", "campuses"), ("approver_id", "users")}
 
 
 def test_substitute_proposal_defaults_and_indexes(engine):
@@ -82,36 +82,23 @@ def test_substitute_proposal_defaults_and_indexes(engine):
     assert {("tenant_id",), ("case_id",), ("teacher_id",)} <= cols
 
 
-def test_campus_delegation_and_campus_columns(engine):
-    from datetime import date
+def test_campus_columns_and_approval_columns_without_delegation_model(engine):
+    import src.db.models as models
 
-    from src.db.models import Campus, Delegation
-
+    assert not hasattr(models, "Delegation")  # đã bỏ ủy quyền duyệt; bảng cũ giữ trong DB nhưng không còn model
     with Session(engine) as s:
-        s.add(Campus(id="ca", tenant_id="t1", name="Cơ sở A"))
+        s.add(models.Campus(id="ca", tenant_id="t1", name="Cơ sở A"))
         s.flush()
-        s.add_all(
-            [
-                User(id="p", tenant_id="t1", email="p@x.vn", name="P", role="principal", password_hash="h"),
-                User(id="b", tenant_id="t1", email="b@x.vn", name="B", role="bgh", campus_id="ca", password_hash="h"),
-            ]
-        )
+        s.add(User(id="b", tenant_id="t1", email="b@x.vn", name="B", role="bgh", campus_id="ca", password_hash="h"))
         s.flush()
         s.add(_case(requester_id="b", campus_id="ca"))
-        s.add(
-            Delegation(
-                id="d1", tenant_id="t1", principal_id="p", delegate_id="b", campus_id="ca",
-                valid_from=date(2026, 11, 1), valid_to=date(2026, 12, 31),
-            )
-        )  # fmt: skip
         s.commit()
-        d = s.get(Delegation, "d1")
-        assert d.revoked_at is None and d.valid_to == date(2026, 12, 31)
-        assert s.get(Case, "c1").campus_id == "ca" and s.get(User, "b").campus_id == "ca"
+        c = s.get(Case, "c1")
+        assert c.campus_id == "ca" and (c.approver_id, c.cancel_requested_at, c.cancel_reason) == (None, None, None)
     insp = inspect(engine)
-    assert any(i["column_names"] == ["tenant_id"] for i in insp.get_indexes("delegations"))
     assert any(i["column_names"] == ["tenant_id"] for i in insp.get_indexes("campuses"))
     assert any(i["column_names"] == ["campus_id"] for i in insp.get_indexes("cases"))
+    assert "held" in {col["name"] for col in insp.get_columns("case_periods")}
 
 
 def test_timetable_slot_weekday_and_period_are_range_checked(engine):

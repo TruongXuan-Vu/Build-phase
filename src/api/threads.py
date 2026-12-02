@@ -1,6 +1,6 @@
 """Luồng (thread) của sidebar và thẻ (card): GET /api/v1/threads, GET /api/v1/threads/{id} (docs/card-schema.md).
 
-Chỉ đọc. Mỗi thao tác ghi đi qua nút trên thẻ gọi REST có `version` (src/api/cases.py, src/api/delegations.py); agent
+Chỉ đọc. Mỗi thao tác ghi đi qua nút trên thẻ gọi REST có `version` (src/api/cases.py); agent
 KHÔNG có tool ghi. Phạm vi xem giống `GET /cases/{id}`: tenant + vai trò, ca ngoài phạm vi là 404. Người xin nghỉ không
 thấy lý do xin miễn của người thay (thẻ của họ không có dòng đó).
 """
@@ -40,5 +40,5 @@ def get_thread(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> ThreadDetail:
-    """Một luồng cùng các thẻ của nó (`case:<id>` hoặc `delegation:<id>`); không xem được thì 404."""
+    """Một luồng cùng các thẻ của nó (`case:<id>`); không xem được thì 404."""
     return card_svc.get_thread(session, user, thread_id, config)

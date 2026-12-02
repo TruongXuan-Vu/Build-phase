@@ -1,4 +1,4 @@
-"""Model DB: Campus, User, Delegation, Case, ApprovalStep, SubstituteProposal, AuditLog (docs/ontology.md)."""
+"""Model DB: Campus, User, Case, ApprovalStep, SubstituteProposal, AuditLog (docs/ontology.md)."""
 
 from __future__ import annotations
 
@@ -73,23 +73,7 @@ class User(Base):
         return list(dict.fromkeys([self.role, *(r for r in (self.extra_roles or []) if isinstance(r, str) and r)]))
 
 
-class Delegation(Base):
-    """Ủy quyền duyệt đơn: hiệu trưởng ủy cho một thành viên BGH, theo cơ sở, trong một khoảng ngày.
-
-    Hiệu lực khi `revoked_at` trống và valid_from <= hôm nay <= valid_to (tính cả hai đầu).
-    Thu hồi bằng cách đặt `revoked_at` (không xóa dòng, để còn dấu vết).
-    """
-
-    __tablename__ = "delegations"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
-    principal_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
-    delegate_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), index=True)
-    campus_id: Mapped[str] = mapped_column(String(64), ForeignKey("campuses.id"), index=True)
-    valid_from: Mapped[date] = mapped_column(Date)
-    valid_to: Mapped[date] = mapped_column(Date)
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+# Bảng `delegations` (migration 0003) không còn dùng: đã bỏ ủy quyền duyệt (02/12/2026). Giữ bảng trong DB, bỏ model.
 
 
 class Case(Base):
@@ -103,7 +87,7 @@ class Case(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(64), index=True)
     requester_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"), index=True)
-    # Cơ sở của người tạo lúc tạo đơn; quyết định ai duyệt được (hiệu trưởng, hoặc BGH được ủy quyền cho cơ sở này)
+    # Cơ sở của người tạo lúc tạo đơn (một cơ sở: chỉ để hiển thị, không định tuyến duyệt)
     campus_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("campuses.id"), index=True)
     leave_type: Mapped[str] = mapped_column(String(32))
     date_from: Mapped[date] = mapped_column(Date)
@@ -113,6 +97,11 @@ class Case(Base):
     state: Mapped[str] = mapped_column(String(32), default="draft")
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Người trong Ban Giám hiệu đã duyệt (hiệu trưởng hoặc phó hiệu trưởng); migration approval_0001
+    approver_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("users.id"))
+    # Người tạo xin hủy nghỉ sau khi đã duyệt, chờ BGH; trống = không có yêu cầu đang chờ
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class ApprovalStep(Base):
@@ -124,7 +113,8 @@ class ApprovalStep(Base):
     case_id: Mapped[str] = mapped_column(String(64), ForeignKey("cases.id"), index=True)
     level: Mapped[int] = mapped_column(Integer)
     approver_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
-    decision: Mapped[str] = mapped_column(String(32))  # approve | reject | request_changes
+    # approve | reject | request_changes | return | approve_cancel | deny_cancel
+    decision: Mapped[str] = mapped_column(String(32))
     note: Mapped[str | None] = mapped_column(Text)
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
@@ -224,6 +214,9 @@ class CasePeriod(Base):
     status: Mapped[str] = mapped_column(String(24), default="open")
     makeup_date: Mapped[dt.date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Duyệt một phần: tiết ngoại lệ BGH giữ lại chờ tổ trưởng chốt (bỏ cờ khi tổ trưởng bố trí hoặc xếp dạy bù);
+    # migration approval_0001
+    held: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
 class LessonHandover(Base):

@@ -1,8 +1,7 @@
 """Nhật ký toàn trường (T-044): danh sách AuditLog có lọc, tìm và phạm vi xem.
 
 Phạm vi (cùng nguyên tắc với phạm vi xem ca ở src/services/cases.py):
-- người duyệt (approver_role, hiệu trưởng) và quản trị: mọi dòng của trường, kể cả dòng không gắn ca (ủy quyền).
-- vai trò được ủy quyền (BGH): dòng của các ca thuộc cơ sở đang được ủy quyền, và dòng do chính mình làm.
+- Ban Giám hiệu (hiệu trưởng, phó hiệu trưởng) và quản trị: mọi dòng của trường (một cơ sở), kể cả dòng không gắn ca.
 - vai trò khác: 403 (xem nhật ký của một ca ở GET /cases/{id}/audit).
 
 Phân trang bằng con trỏ `before_id` (id giảm dần, mới nhất trước): ổn định khi có dòng mới chen vào. Lý do xin miễn
@@ -24,7 +23,6 @@ from src.core.clock import VN_TZ
 from src.core.errors import Forbidden
 from src.core.labels import audit_action_label
 from src.db.models import AuditLog, Case, User
-from src.services import delegations
 from src.services.cases import EXTRA_VIEW_ALL_ROLES
 from src.services.directory import names_by_id
 from src.services.timetable_import import fold
@@ -52,13 +50,11 @@ class FeedPage:
 
 
 def scope(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> str:
-    """"tenant" | "delegation"; vai trò khác thì Forbidden."""
-    if user.role == cfg.approver_role or user.role in EXTRA_VIEW_ALL_ROLES:
+    """"tenant" cho Ban Giám hiệu (hiệu trưởng, phó hiệu trưởng) và quản trị; vai trò khác thì Forbidden."""
+    if user.role in cfg.deciding_roles or user.role in EXTRA_VIEW_ALL_ROLES:
         return "tenant"
-    if cfg.allow_delegation and user.role == cfg.delegate_role:
-        return "delegation"
-    who = cfg.role_label(cfg.approver_role)
-    raise Forbidden(f"Nhật ký toàn trường chỉ dành cho {who}, quản trị và người được ủy quyền duyệt")
+    who = " và ".join(cfg.role_label(r) for r in cfg.deciding_roles)
+    raise Forbidden(f"Nhật ký toàn trường chỉ dành cho {who} và quản trị")
 
 
 def _day_start(d: date) -> datetime:
@@ -79,12 +75,8 @@ def list_feed(
     before_id: int | None = None,
     limit: int = 50,
 ) -> FeedPage:
-    where = scope(session, user, cfg)
+    scope(session, user, cfg)
     stmt = tenant_select(AuditLog, user)
-    if where == "delegation":
-        campuses = list(delegations.delegated_campuses(session, user.id, user.tenant_id))
-        in_campus = select(Case.id).where(Case.tenant_id == user.tenant_id, Case.campus_id.in_(campuses))
-        stmt = stmt.where(or_(AuditLog.actor_id == user.id, AuditLog.case_id.in_(in_campus)))
     if case_id:
         stmt = stmt.where(AuditLog.case_id == case_id)
     if actor_id:

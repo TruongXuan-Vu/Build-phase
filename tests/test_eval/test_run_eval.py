@@ -152,7 +152,7 @@ def test_handover_suite_splits_synthetic_lesson_plans_by_period():
 
 
 async def test_role_suite_answers_by_role_offline(monkeypatch):
-    """Cùng câu hỏi, trả lời theo vai trò: tổ trưởng không duyệt nhưng thấy tiết cần bố trí; BGH chưa ủy quyền không duyệt."""
+    """Cùng câu hỏi, trả lời theo vai trò: tổ trưởng không duyệt nhưng thấy tiết cần bố trí; phó hiệu trưởng cùng quyền duyệt."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     rows = await run_eval.run_role_assistant("packs/truong-thcs.yaml", online=False)
     assert len(rows) == 30

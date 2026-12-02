@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('CardView + ActionBar (T-017)', () => {
   it('vẽ được mọi fixture thẻ mà không lỗi, có tiêu đề và badge', () => {
-    for (const type of ['own_request', 'pending_approval', 'period_plan', 'replan', 'assigned_to_me', 'makeup_pending', 'delegation_draft', 'leave_draft'] as CardType[]) {
+    for (const type of ['own_request', 'pending_approval', 'period_plan', 'replan', 'assigned_to_me', 'makeup_pending', 'leave_draft'] as CardType[]) {
       for (const name of fixturesOfType(type)) {
         const c = card(name, type)
         const { unmount } = render(<CardView card={c} onDone={() => {}} onReload={() => {}} />)

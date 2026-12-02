@@ -12,11 +12,12 @@ def test_default_pack_loads_and_matches_process_v2():
     pack = load_pack("packs/truong-thcs.yaml")
     a = pack.approval
     assert (pack.pack_id, pack.version, pack.locale) == ("truong_thcs", 1, "vi-VN")
-    assert (a.approver_role, a.allow_delegation, a.delegate_role, a.route_by) == ("principal", True, "bgh", "campus")
+    assert (a.approver_role, a.co_approver_role) == ("principal", "bgh")  # Ban Giám hiệu, không ủy quyền
+    assert pack.substitute.hard_constraints.same_campus is False  # một cơ sở
     assert a.requester_roles == ["teacher", "dept_head", "bgh"]  # hiệu trưởng xin nghỉ ngoài hệ thống
     assert a.coordinator_roles == ["dept_head", "principal", "bgh"]  # tổ trưởng bố trí, không duyệt
     assert a.substitute_roles == ["teacher", "dept_head"]
-    assert "dept_head" != a.approver_role and a.delegate_role != a.approver_role
+    assert "dept_head" != a.approver_role and a.co_approver_role != a.approver_role
     assert [t.code for t in pack.leave_types] == ["annual", "sick", "personal"]
     assert pack.leave_type("sick").needs_attachment is True and pack.leave_type("nope") is None
 
@@ -130,10 +131,10 @@ def test_two_packs_behave_differently_without_any_code_change():
 
 
 def test_a_new_pack_is_just_a_new_file(default_data, write_pack, monkeypatch):
-    """Đổi quy chế = sửa YAML: pack mới có hiệu trưởng khác tên, bỏ ủy quyền, nghiêm hơn về số tiết."""
+    """Đổi quy chế = sửa YAML: pack mới có hiệu trưởng khác tên, không có phó hiệu trưởng cùng duyệt, nghiêm hơn về số tiết."""
     default_data["pack_id"] = "truong_khac"
     default_data["roles"]["head"] = "Hiệu trưởng"
-    default_data["approval"].update(approver_role="head", allow_delegation=False)
+    default_data["approval"].update(approver_role="head", co_approver_role=None)
     default_data["approval"]["coordinator_roles"] = ["dept_head", "head"]
     default_data["substitute"]["hard_constraints"] = [{"max_periods_per_day": 3}, {"max_periods_per_week": 12}]
     default_data["substitute"]["max_exemption_requests"] = None  # không giới hạn
@@ -141,7 +142,7 @@ def test_a_new_pack_is_just_a_new_file(default_data, write_pack, monkeypatch):
     get_settings.cache_clear()
     reload_pack()
     pack = get_pack()
-    assert pack.approvers_for("teacher") == ["head"]  # không còn ủy quyền
+    assert pack.approvers_for("teacher") == ["head"]  # chỉ hiệu trưởng duyệt
     assert pack.substitute.hard_constraints.max_periods_per_day == 3
     assert pack.substitute.max_exemption_requests is None
 
@@ -149,6 +150,6 @@ def test_a_new_pack_is_just_a_new_file(default_data, write_pack, monkeypatch):
 def test_approvers_for_follows_v2_rules():
     pack = load_pack("packs/truong-thcs.yaml")
     assert pack.approvers_for("dept_head") == ["principal", "bgh"]
-    assert pack.approvers_for("bgh") == ["principal"]  # BGH được ủy quyền không duyệt đơn của chính BGH
+    assert pack.approvers_for("bgh") == ["principal"]  # phó hiệu trưởng không duyệt đơn của phó hiệu trưởng
     assert pack.approvers_for("principal") == []  # hiệu trưởng xin nghỉ ngoài hệ thống
     assert pack.approvers_for("admin") == [] and pack.approvers_for("khong_co") == []

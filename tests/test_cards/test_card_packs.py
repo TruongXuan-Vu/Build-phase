@@ -34,7 +34,10 @@ async def test_bo07_approval_buttons_are_locked_for_the_wrong_roles(client, bo07
     case = await create(client, bo07["b-emp"])
     await client.post(f"{CASES}/{case['id']}/submit", json={"version": case["version"]}, headers=bo07["b-emp"])
     deputy = (await client.get(f"{CASES}/{case['id']}/cards", headers=bo07["b-dep"]))
-    assert deputy.status_code == 404  # chưa có ủy quyền: không thấy đơn
+    assert deputy.status_code == 200  # phó phòng cùng quyền duyệt, không cần ủy quyền
+    assert next(a for a in deputy.json()[0]["actions"] if a["id"] == "approve")["disabled_reason"] is None
+    other = await client.get(f"{CASES}/{case['id']}/cards", headers=bo07["b-emp2"])
+    assert other.status_code == 404  # nhân viên khác không thấy đơn
 
 
 async def test_renamed_roles_drive_the_buttons(client, renamed):
