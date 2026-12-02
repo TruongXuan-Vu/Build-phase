@@ -20,7 +20,7 @@ from src.core.labels import (
     weekday_label,
 )
 from src.db.models import CasePeriod, SubstituteProposal, User
-from src.services import calendar, leave_balance, policy
+from src.services import calendar, leave_balance, periods, policy
 from src.services import cases as case_svc
 from src.services.calendar import leave_working_days as working_days
 from src.services.timetable_import import fold
@@ -395,6 +395,11 @@ def draft_leave_request(ctx: ToolContext, args: DraftArgs) -> ToolResult:
     ):
         draft["urgent"] = True
         warnings.append("Đơn bắt đầu từ hôm nay trở về trước nên được đánh dấu nghỉ đột xuất")
+    if args.date_from and date_to:
+        with ctx.read_only_session() as s:
+            duties = periods.duties_on(s, ctx.user.tenant_id, ctx.user.id, args.date_from, date_to)
+            if held := periods.duties_warning(duties):
+                warnings.append(held)
     if code and args.date_from and date_to and not problems:
         with ctx.read_only_session() as s:
             bal = leave_balance.balance_for(

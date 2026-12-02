@@ -72,6 +72,7 @@ AUDIT_ACTION_LABELS: dict[str, str] = {
     "cover.confirm": "Xác nhận phân công dạy thay",
     "cover.decline": "Từ chối phân công dạy thay",
     "cover.no_show": "Báo người dạy thay vắng",
+    "cover.on_leave": "Xếp lại tiết vì người dạy được duyệt nghỉ",
     "case.auto_done": "Tự ghi đã dạy",
     "case.makeup_slot": "Hẹn giờ dạy bù",
     "delegation.create": "Ủy quyền duyệt",

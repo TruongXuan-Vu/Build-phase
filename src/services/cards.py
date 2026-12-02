@@ -23,6 +23,7 @@ from src.core.fsm import (
     CANCELLED,
     CHANGES_REQUESTED,
     COMPLETED,
+    DRAFT,
     EDITABLE_STATES,
     REJECTED,
     RETURNED,
@@ -131,6 +132,7 @@ class CaseCardInput:
     leave_type_names: Mapping[str, str] = field(default_factory=dict)
     extras: Extras = field(default_factory=Extras)
     overlaps: tuple[str, ...] = ()
+    duties: str | None = None
     holidays: tuple[str, ...] = ()
     department_head_available: bool = False
     planned: Mapping[str, SubstituteProposal] = field(default_factory=dict)
@@ -335,6 +337,8 @@ def _audit_phrase(entry: AuditLog) -> str:
             return "từ chối dạy thay"
         case "cover.no_show":
             return "báo người dạy thay vắng"
+        case "cover.on_leave":
+            return f"duyệt cho người dạy nghỉ, {n} tiết phải xếp lại"
         case "case.auto_done":
             return f"tự ghi đã dạy {n} tiết" if n else "tự ghi đã dạy"
         case "case.makeup_slot":
@@ -414,6 +418,8 @@ def _case_facts_block(inp: CaseCardInput, *, with_requester: bool) -> FactsBlock
     rows.append(Fact(label="Lý do", value=c.reason))
     if inp.overlaps:
         rows.append(Fact(label="Trùng ngày", value="Trùng với đơn đã gửi: " + "; ".join(inp.overlaps)))
+    if inp.duties:
+        rows.append(Fact(label="Trùng việc đã nhận", value=inp.duties))
     return FactsBlock(rows=rows)
 
 
@@ -689,6 +695,17 @@ def _own_request(inp: CaseCardInput) -> Card:
         blocks.append(FactsBlock(rows=[Fact(label=label, value=decision.note)]))
     if c.cancel_requested_at is not None and c.state in CANCEL_REQUESTABLE_STATES:
         blocks.append(FactsBlock(rows=[Fact(label="Xin hủy nghỉ", value="Đang chờ Ban Giám hiệu quyết định")]))
+    if c.state in (AWAITING_APPROVAL, RETURNED):
+        blocks.append(
+            FactsBlock(
+                rows=[
+                    Fact(
+                        label="Người dạy thay",
+                        value="Hệ thống gợi ý, tổ trưởng chọn. Bạn thấy tên từng tiết sau khi đơn được duyệt",
+                    )
+                ]
+            )
+        )
     if inp.periods and c.state in POST_APPROVAL_STATES:
         rows = [
             _period_row(inp, p, prop, editable=False, show_reason=False)
@@ -858,7 +875,7 @@ def _pending_approval(inp: CaseCardInput) -> Card:
         blocks.append(FactsBlock(rows=[Fact(label="Xin hủy nghỉ", value=c.cancel_reason or "(không ghi lý do)")]))
     if c.state == AWAITING_APPROVAL and inp.periods:
         rows = [_period_row(inp, p, prop, editable=False, show_reason=False, show_plan=True) for p, prop in inp.periods]
-        blocks.append(PeriodRowsBlock(title="Gói phương án theo tiết", rows=rows))
+        blocks.append(PeriodRowsBlock(title="Người dạy thay đề xuất cho từng tiết", rows=rows))
         n_unplanned = unplanned_count(inp) if rules.coordinator_roles(cfg) else 0
         if n_unplanned:
             blocks.append(
@@ -1140,7 +1157,7 @@ def _prep_plan(inp: CaseCardInput) -> Card:
             )
         )
     rows = [_period_row(inp, p, prop, editable=False, show_reason=False, show_plan=True) for p, prop in inp.periods]
-    blocks.append(PeriodRowsBlock(title="Gói phương án (chưa báo giáo viên)", rows=rows))
+    blocks.append(PeriodRowsBlock(title="Người dạy thay đề xuất (chưa báo giáo viên)", rows=rows))
     n_planned = len(inp.periods) - len(unplanned)
     return Card(
         id=f"{case_thread_id(c.id)}/period_plan",
@@ -1712,6 +1729,13 @@ class _Loader:
         )
         return tuple(f"{fmt_range(o.date_from, o.date_to)} (mã {o.id[:8]})" for o in others)
 
+    def _duties(self, case: Case) -> str | None:
+        if case.state not in (DRAFT, CHANGES_REQUESTED, AWAITING_APPROVAL, RETURNED):
+            return None
+        return periods.duties_warning(
+            periods.duties_on(self.session, case.tenant_id, case.requester_id, case.date_from, case.date_to)
+        )
+
     def with_suggestions(self, inp: CaseCardInput) -> CaseCardInput:
         states = POST_APPROVAL_STATES | {AWAITING_APPROVAL, RETURNED}
         if not (is_observer(inp) and inp.case.state in states and rules.coordinator_roles(self.cfg)):
@@ -1797,6 +1821,7 @@ class _Loader:
         return dataclasses.replace(inp, extras=extras)
 
     def enrich(self, inp: CaseCardInput) -> CaseCardInput:
+        inp = dataclasses.replace(inp, duties=self._duties(inp.case))
         return self.with_handovers(self.with_evidence(self.with_suggestions(inp)))
 
 def leave_type_names() -> dict[str, str]:

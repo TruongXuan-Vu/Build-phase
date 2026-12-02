@@ -75,16 +75,23 @@ function RequestView({ threadId, mobile }: { threadId: string; mobile?: boolean 
       const head = cards.find((c) => c.type === 'pending_approval')
       const others = cards.filter((c) => c !== head)
       const planElsewhere = others.some((c) => c.type === 'period_plan')
-      const rest = (head?.blocks ?? []).filter((b) => b.type === 'citation' || (b.type === 'period_rows' && !planElsewhere))
+      const proposed = planElsewhere ? [] : (head?.blocks ?? []).filter((b) => b.type === 'period_rows')
+      const side = proposed.length > 0 || others.length > 0
+      const citations = (head?.blocks ?? []).filter((b) => b.type === 'citation')
       const week = request.data && (mobile
         ? <details className="surface-solid p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 font-bold"><Icon n="calendar" />Xem trên thời khóa biểu</summary><div className="mt-2"><RequesterWeek request={request.data} cards={cards} mobile /></div></details>
         : <RequesterWeek request={request.data} cards={cards} />)
       return (
         <div className="space-y-3" data-request={threadId}>
-          {head && <CardView card={head} hideActions skip={['period_rows', 'citation']} />}
+          <div className={`grid items-start gap-3 ${head && side ? 'min-[1280px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : ''}`}>
+            {head && <CardView card={head} hideActions skip={['period_rows', 'citation']} />}
+            {side && <div className="min-w-0 space-y-3">
+              {proposed.length > 0 && <section className="surface-solid space-y-2 p-4 text-ink" aria-label="Người dạy thay đề xuất">{proposed.map((x, i) => <BlockView key={i} block={x} />)}</section>}
+              {others.map((c) => <CardView key={c.id} card={c} />)}
+            </div>}
+          </div>
           {week}
-          {others.map((c) => <CardView key={c.id} card={c} />)}
-          {rest.length > 0 && <section className="surface-solid space-y-3 p-4 text-ink" aria-label="Phương án và căn cứ">{rest.map((b, i) => <BlockView key={i} block={b} />)}</section>}
+          {citations.length > 0 && <section className="surface-solid space-y-3 p-4 text-ink" aria-label="Căn cứ">{citations.map((b, i) => <BlockView key={i} block={b} />)}</section>}
           {head?.actions.some((a) => !a.disabled_reason) && <DecisionBar card={head} mobile={mobile} />}
         </div>
       )
