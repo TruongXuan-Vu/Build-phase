@@ -2,6 +2,7 @@
 chú khi đơn đang ở trạng thái đã duyệt. Giáo án đều tổng hợp; không có LLM (bộ tách bằng luật)."""
 
 import io
+import sys
 import zipfile
 import zlib
 
@@ -189,6 +190,35 @@ def test_streams_bigger_than_the_remaining_budget_still_use_it_up(monkeypatch, c
     monkeypatch.setattr(dt.zlib, "decompressobj", lambda *a, **k: _CountingDecompress(real, total))
     dt._pdf_simple(data)
     assert total[0] <= dt.MAX_UNPACKED_BYTES
+
+
+@pytest.mark.parametrize("image_filter", [b"/FlateDecode", b"/DCTDecode"])
+def test_big_embedded_image_does_not_reject_a_pdf_with_text_without_pypdf(monkeypatch, image_filter):
+    """Máy chủ không có pypdf: ảnh trong PDF (nén Flate to hơn hạn mức giải nén, hay JPEG) không phải luồng chữ nên không
+    bị giải nén và không ăn hạn mức; chữ ở luồng sau vẫn đọc được."""
+    monkeypatch.setitem(sys.modules, "pypdf", None)  # import pypdf -> ImportError
+    if image_filter == b"/FlateDecode":
+        img = zlib.compress(b"\0" * (dt.MAX_UNPACKED_BYTES + 1024 * 1024), 9)  # ~21 MB sau giải nén
+    else:
+        img = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 64 + b"BT (rac) Tj ET\xff\xd9"
+    image = (
+        b"1 0 obj\n<< /Type /XObject /Subtype /Image /Width 4096 /Height 5376 /ColorSpace /DeviceGray "
+        b"/BitsPerComponent 8 /Filter " + image_filter + b" /Length " + str(len(img)).encode() + b" >>\nstream\n"
+        + img + b"\nendstream\nendobj\n"
+    )  # fmt: skip
+    text = make_pdf(["Tiet 1 lop 6A: Bai 5 Phuong trinh", "Bai tap: bai 1 trang 12"])
+    data = text.replace(b"%PDF-1.4\n", b"%PDF-1.4\n" + image).replace(b"1 0 obj <<", b"2 0 obj <<")
+    assert len(data) <= dt.MAX_UPLOAD_BYTES
+    assert dt.extract_text("giao-an.pdf", data) == "Tiet 1 lop 6A: Bai 5 Phuong trinh\nBai tap: bai 1 trang 12"
+
+
+def test_a_text_stream_past_the_inflate_limit_is_still_refused(monkeypatch):
+    """Bỏ qua ảnh không nới chặn bom nén: luồng chữ vượt hạn mức vẫn không được giải nén."""
+    monkeypatch.setitem(sys.modules, "pypdf", None)
+    monkeypatch.setattr(dt, "MAX_UNPACKED_BYTES", 1000)
+    data = make_pdf(["Tiet 1 lop 6A: Bai 5 " + "x" * 2000])
+    with pytest.raises(ValidationFailed, match="Không đọc được chữ"):
+        dt.extract_text("giao-an.pdf", data)
 
 
 async def test_no_permission_means_the_file_body_is_not_read(client, auth, approved, llm_off):  # noqa: F811

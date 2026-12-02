@@ -68,6 +68,9 @@ def _docx(data: bytes) -> str:
 
 
 _STREAM = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.DOTALL)
+# Ảnh (XObject /Subtype /Image, hay nén kiểu chỉ dành cho ảnh) không chứa chữ: không giải nén, không tính vào hạn mức
+_IMAGE_STREAM = re.compile(rb"/Subtype\s*/Image\b|/(?:DCT|JPX|CCITTFax|JBIG2)Decode\b")
+_DICT_LOOKBACK = 4096
 _TEXT_BLOCK = re.compile(rb"BT(.*?)ET", re.DOTALL)
 _TOKEN = re.compile(rb"\((?:\\.|[^\\)])*\)|\[|\]|T\*|Tj|TJ|'|\"|Td|TD|-?\d+(?:\.\d+)?")
 _ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f", b"(": b"(", b")": b")", b"\\": b"\\"}
@@ -133,13 +136,16 @@ def _inflate(data: bytes, budget: int | None = None) -> tuple[bytes | None, int]
 def _pdf_simple(data: bytes) -> str:
     """Bộ đọc tối giản: chữ trong (…) của Tj/TJ ở các khối BT…ET, luồng nén Flate hoặc không nén.
 
-    Giới hạn tính trên CẢ file: tổng byte giải nén của mọi luồng không quá MAX_UNPACKED_BYTES, tổng chữ lấy ra không quá
+    Giới hạn tính trên CẢ file: tổng byte giải nén của mọi luồng (trừ ảnh: bỏ qua, không giải nén) không quá MAX_UNPACKED_BYTES, tổng chữ lấy ra không quá
     MAX_EXTRACTED_CHARS. Hết hạn mức thì dừng, trả phần đã đọc (nhiều luồng nhỏ nén cao không làm phình RAM/CPU)."""
     lines: list[str] = []
     budget, chars = MAX_UNPACKED_BYTES, 0
     for m in _STREAM.finditer(data):
         if budget <= 0 or chars > MAX_EXTRACTED_CHARS:
             break
+        lo = max(m.start() - _DICT_LOOKBACK, 0)  # từ điển của luồng: từ "obj" gần nhất tới "stream", có trần
+        if _IMAGE_STREAM.search(data, max(data.rfind(b"obj", lo, m.start()), lo), m.start()):
+            continue
         inflated, used = _inflate(m.group(1), budget)
         budget -= used  # kể cả luồng bị bỏ vì vượt hạn mức: công giải nén đã tiêu
         if inflated is None and budget <= 0:
