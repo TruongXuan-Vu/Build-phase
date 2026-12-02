@@ -33,7 +33,9 @@ def school(engine, timetable, set_today):
         s.get(User, "u-teacher2").name = "Vũ Thị Lan"
         s.get(User, "u-teacher3").name = "Hoàng Văn Nam"
         s.commit()
-    timetable([("u-teacher", "6A", "Toán", 1, 1), ("u-teacher", "6A", "Toán", 3, 2), ("u-teacher2", "6B", "Toán", 1, 2)])
+    timetable(
+        [("u-teacher", "6A", "Toán", 1, 1), ("u-teacher", "6A", "Toán", 3, 2), ("u-teacher2", "6B", "Toán", 1, 2)]
+    )
 
 
 def slots_on(engine, day: date, class_id="6A"):
@@ -192,7 +194,14 @@ async def test_lessons_already_in_an_approved_leave_block_apply(client, auth, fl
 
 
 async def test_move_period_checks_the_class_and_moves_from_the_effective_date(client, auth, engine, timetable):
-    body = {"kind": "move_period", "effective_from": EFF, "class_id": "6A", "subject": "Toán", "weekday": 1, "period": 1}
+    body = {
+        "kind": "move_period",
+        "effective_from": EFF,
+        "class_id": "6A",
+        "subject": "Toán",
+        "weekday": 1,
+        "period": 1,
+    }
     timetable([("u-teacher3", "6A", "Văn", 2, 3)])
     busy = await propose(client, auth, {**body, "new_weekday": 2, "new_period": 3})
     assert busy["checks"]["can_apply"] is False  # lớp 6A đã có tiết Văn thứ Ba tiết 3
@@ -204,7 +213,9 @@ async def test_move_period_checks_the_class_and_moves_from_the_effective_date(cl
 
 
 async def test_add_teacher_creates_an_account_and_revert_removes_it(client, auth, engine):
-    c = await propose(client, auth, {"kind": "add_teacher", "name": "Đinh Thị Hoa", "department": "Toán", "effective_from": EFF})
+    c = await propose(
+        client, auth, {"kind": "add_teacher", "name": "Đinh Thị Hoa", "department": "Toán", "effective_from": EFF}
+    )
     applied = (await client.post(f"{DC}/{c['id']}/apply", headers=auth("u-admin"))).json()
     with Session(engine) as s:
         assert s.scalar(select(User).where(User.name == "Đinh Thị Hoa")).role == "teacher"
@@ -243,7 +254,9 @@ def ctx_for(engine, uid):
     with Session(engine) as s:
         u = s.get(User, uid)
         user = CurrentUser(id=u.id, tenant_id=u.tenant_id, email=u.email, name=u.name, role=u.role, teacher_id=None)
-    return ToolContext(user=user, cfg=get_approval_config(), pack=get_pack(), session_factory=lambda: Session(bind=engine))
+    return ToolContext(
+        user=user, cfg=get_approval_config(), pack=get_pack(), session_factory=lambda: Session(bind=engine)
+    )
 
 
 def test_offline_assistant_routes_the_sentence_to_the_preview_tool():
@@ -458,3 +471,132 @@ async def test_recipients_own_leave_on_the_new_periods_is_a_warning(client, auth
     c = await propose(client, auth)
     assert c["checks"]["can_apply"] is True
     assert any("Vũ Thị Lan có 1 đơn nghỉ" in w for w in c["checks"]["warnings"])
+
+
+# ---------- sửa lỗi review vòng 2 ----------
+
+
+def reassign(to, subject="Toán", class_id="6A", eff=EFF, **extra):
+    return {"kind": "reassign", "effective_from": eff, "class_id": class_id, "subject": subject, "to_teacher_id": to,
+            **extra}  # fmt: skip
+
+
+async def test_revert_is_refused_when_it_would_give_a_teacher_two_classes_at_once(client, auth, engine, timetable):
+    """A chuyển Toán 6A (T2t1, T4t2) từ u-teacher sang Lan; u-teacher rảnh T2t1 nên B chuyển Văn 6C (T2t1) cho u-teacher.
+    Hoàn tác A sẽ trả T2t1 của 6A về u-teacher, trùng với 6C: phải 409, lịch giữ nguyên."""
+    timetable([("u-teacher-van", "6C", "Văn", 1, 1)])
+    a = await apply_ok(client, auth, await propose(client, auth))
+    b = await apply_ok(client, auth, await propose(client, auth, reassign("u-teacher", "Văn", "6C")))
+    before = slots_on(engine, date(2026, 12, 14)), slots_on(engine, date(2026, 12, 14), "6C")
+    r = await client.post(f"{DC}/{a['id']}/revert", headers=auth("u-admin"))
+    assert r.status_code == 409 and "trùng giờ" in r.json()["error"]["message"], r.text
+    assert (slots_on(engine, date(2026, 12, 14)), slots_on(engine, date(2026, 12, 14), "6C")) == before
+    # hoàn tác B trước thì được
+    assert (await client.post(f"{DC}/{b['id']}/revert", headers=auth("u-admin"))).status_code == 200
+    assert (await client.post(f"{DC}/{a['id']}/revert", headers=auth("u-admin"))).status_code == 200
+
+
+async def test_revert_is_refused_when_it_would_give_a_class_two_lessons_at_once(client, auth, engine, timetable):
+    """A đổi Toán 6A từ T2t1 sang T3t4; B đổi Văn 6A từ T3t3 vào ô T2t1 vừa trống. Hoàn tác A: 6A có hai tiết T2t1."""
+    timetable([("u-teacher-van", "6A", "Văn", 2, 3)])
+    a = await apply_ok(client, auth, await propose(client, auth, {**MOVE, "effective_from": EFF}))
+    van = {**MOVE, "subject": "Văn", "weekday": 2, "period": 3, "new_weekday": 1, "new_period": 1}
+    await apply_ok(client, auth, await propose(client, auth, {**van, "effective_from": EFF}))
+    before = slots_on(engine, date(2026, 12, 14))
+    r = await client.post(f"{DC}/{a['id']}/revert", headers=auth("u-admin"))
+    assert r.status_code == 409 and "trùng giờ" in r.json()["error"]["message"], r.text
+    assert slots_on(engine, date(2026, 12, 14)) == before
+
+
+async def test_revert_of_a_move_out_of_a_shared_cell_is_allowed(client, auth, engine, timetable):
+    """Ô T2t1 của 6A vốn có hai giáo viên (Toán và Tin học, lớp chia nhóm): đổi Toán đi rồi hoàn tác thì không phải trùng."""
+    timetable([("u-teacher3", "6A", "Tin học", 1, 1)])
+    a = await apply_ok(client, auth, await propose(client, auth, {**MOVE, "effective_from": EFF}))
+    r = await client.post(f"{DC}/{a['id']}/revert", headers=auth("u-admin"))
+    assert r.status_code == 200, r.text
+    assert slots_on(engine, date(2026, 12, 14)) == [("u-teacher", 1, 1), ("u-teacher", 3, 2), ("u-teacher3", 1, 1)]
+
+
+async def test_reassign_in_a_cell_shared_by_two_teachers_can_be_applied(client, auth, engine, timetable):
+    """6A có Toán (u-teacher) và Tin học (u-teacher3) cùng T2t1: chuyển Toán cho Lan không phải trùng giờ."""
+    timetable([("u-teacher3", "6A", "Tin học", 1, 1)])
+    c = await propose(client, auth)
+    assert c["checks"]["can_apply"] is True
+    await apply_ok(client, auth, c)
+    assert slots_on(engine, date(2026, 12, 14)) == [("u-teacher2", 1, 1), ("u-teacher2", 3, 2), ("u-teacher3", 1, 1)]
+
+
+async def test_from_teacher_id_in_a_cell_both_co_teachers_share(client, auth, engine, timetable):
+    timetable([("u-teacher3", "6A", "Toán", 1, 1)])  # hai giáo viên cùng dạy Toán 6A thứ Hai tiết 1
+    await apply_ok(client, auth, await propose(client, auth, reassign("u-teacher2", from_teacher_id="u-teacher3")))
+    assert slots_on(engine, date(2026, 12, 14)) == [("u-teacher", 1, 1), ("u-teacher", 3, 2), ("u-teacher2", 1, 1)]
+
+
+async def test_added_teacher_named_in_a_pending_proposal_cannot_be_reverted(client, auth, engine):
+    add = await apply_ok(client, auth, await propose(client, auth, {"kind": "add_teacher", "name": "Lục Thị Mơ"}))
+    with Session(engine) as s:
+        uid = s.scalar(select(User.id).where(User.name == "Lục Thị Mơ"))
+    await propose(client, auth, reassign(uid))
+    r = await client.post(f"{DC}/{add['id']}/revert", headers=auth("u-admin"))
+    assert r.status_code == 409 and "đề xuất" in r.json()["error"]["message"], r.text
+    with Session(engine) as s:
+        assert s.get(User, uid) is not None
+
+
+async def test_apply_rechecks_that_the_recipient_is_still_a_teacher(client, auth, engine):
+    c = await propose(client, auth, reassign("u-teacher3"))
+    with Session(engine) as s:
+        s.get(User, "u-teacher3").role = "admin"
+        s.commit()
+    r = await client.post(f"{DC}/{c['id']}/apply", headers=auth("u-admin"))
+    assert r.status_code == 409 and "không còn là giáo viên" in r.json()["error"]["message"], r.text
+
+
+def test_july_is_not_rolled_to_next_year_in_august():
+    with pytest.raises(svc.ValidationFailed):
+        svc.parse_text("Từ 01/07, Toán lớp 6A chuyển cho Lan", today=date(2027, 8, 10))
+    jan = svc.parse_text("Từ 05/01, Toán lớp 6A chuyển cho Lan", today=date(2027, 8, 10))
+    assert jan["effective_from"] == date(2028, 1, 5)
+
+
+async def test_a_leave_awaiting_approval_blocks_with_an_accurate_message(client, auth, flow, new_case):
+    """Tiết sinh lúc gửi đơn: đơn chờ duyệt cũng gắn vào lịch cũ, nên chặn, nhưng không được nói là đơn đã duyệt."""
+    await flow.submit(await new_case(date_from=EFF, date_to=EFF))
+    c = await propose(client, auth)
+    assert c["checks"]["can_apply"] is False
+    assert any("chờ duyệt" in p for p in c["checks"]["problems"]), c["checks"]["problems"]
+    assert not any("đã duyệt" in p for p in c["checks"]["problems"])
+
+
+async def test_a_completed_leave_does_not_block_apply(client, auth, engine, flow):
+    from src.db.models import Case
+
+    case = await flow.to_awaiting_substitute(date_from=EFF, date_to=EFF)
+    with Session(engine) as s:
+        s.get(Case, case["id"]).state = "completed"
+        s.commit()
+    c = await propose(client, auth)
+    assert c["checks"]["can_apply"] is True, c["checks"]
+
+
+async def test_a_rejected_leave_on_the_new_rows_does_not_block_revert(client, auth, engine, flow, new_case):
+    from src.db.models import CasePeriod
+
+    a = await apply_ok(client, auth, await propose(client, auth))
+    case = await flow.submit(await new_case(owner="u-teacher2", date_from=EFF, date_to=EFF), "u-teacher2")
+    await flow.decide(case, "u-principal", "reject", note="Trùng kỳ thi")
+    r = await client.post(f"{DC}/{a['id']}/revert", headers=auth("u-admin"))
+    assert r.status_code == 200, r.text
+    with Session(engine) as s:  # tiết của đơn đã bị từ chối không trỏ tới dòng đã xóa
+        ids = [p.slot_id for p in s.scalars(select(CasePeriod).where(CasePeriod.case_id == case["id"]))]
+        assert ids and all(i is None or s.get(TimetableSlot, i) is not None for i in ids)
+
+
+async def test_leave_periods_take_the_same_timetable_lock(monkeypatch, client, auth, new_case, flow):
+    from src.services import periods, timetable_lock
+
+    seen = []
+    monkeypatch.setattr(periods, "lock_timetable", lambda s, t: seen.append(t))
+    await flow.submit(await new_case(date_from=EFF, date_to=EFF))
+    assert seen == ["t1"]
+    assert svc.lock_timetable is timetable_lock.lock_timetable
