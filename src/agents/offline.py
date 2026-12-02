@@ -3,7 +3,7 @@
 Dùng khi chưa có OPENAI_API_KEY (graph tự chọn), và cho eval offline (T-013) để kết quả tất định. Chỉ hiểu các ý định
 chính: soạn đơn nghỉ (cả ngày tương đối "thứ 2 tuần sau"), xem đơn của tôi, xem tiết dạy thay của tôi, số tiết dạy thay
 của tôi so với tổ, vì sao tôi được bố trí một tiết, gợi ý người thay (người điều phối), xem ghi chú bàn giao bài dạy
-của một tiết, hỏi quy chế. Yêu cầu GHI ("duyệt giúp", "bố trí giúp")
+của một tiết, hỏi quy chế, gửi đơn nháp (hỏi xác nhận trước khi gửi). Yêu cầu GHI khác ("duyệt giúp", "bố trí giúp")
 được trả lời là phải bấm nút trên thẻ; câu khác thì hướng dẫn những gì trợ lý làm được.
 """
 
@@ -218,6 +218,26 @@ def absence_args(query: str) -> dict | None:
     return next(({"week": week} for word, week in _WEEK_WORDS if word in f), None)
 
 
+_SUBMIT = re.compile(r"\b(?:gui|nop)\s+(?:giup\s+(?:toi\s+|minh\s+)?)?(?:cai\s+|lai\s+)?don\b|\bgui\s+duyet\b")
+BLOCKED_TEXT = "Đã hủy theo lựa chọn của bạn, chưa gửi gì cho ai."
+
+
+def submit_route(query: str, viewing: dict | None = None) -> AgentDecision | None:
+    """"Gửi đơn giúp tôi", "nộp đơn", "gửi duyệt" thì gọi tool gửi đơn (hệ thống hỏi xác nhận trước khi gửi); không phải
+    thì None. Câu hỏi ("gửi đơn cho ai?") và câu xin nghỉ mới (có ngày, "xin nghỉ"...: soạn nháp trước) không đi đường này.
+
+    Dùng cho cả chế độ offline và LLM, chạy TRƯỚC `write_refusal`: gửi đơn là việc trợ lý làm được sau khi xác nhận."""
+    f = fold(query)
+    if not _SUBMIT.search(f) or "?" in query or _has(f, _POLICY_WORDS) or _has(f, _DRAFT_WORDS) or parse_dates(query):
+        return None
+    args: dict = {}
+    if m := _CASE_ID.search(query):
+        args["case_id"] = m.group(1)
+    elif (viewing or {}).get("case_id"):
+        args["case_id"] = viewing["case_id"]
+    return AgentDecision(thought="gửi đơn", action="tool", tool_name="submit_my_leave", tool_args=args, enough_data=True)
+
+
 def write_refusal(query: str) -> AgentDecision | None:
     """Yêu cầu GHI ("duyệt giúp", "bố trí giúp", "hủy đơn"...) thì trả quyết định từ chối cố định; không phải thì None.
 
@@ -337,6 +357,8 @@ async def offline_reason(state: AgentState) -> AgentDecision:
     trace = state.get("tool_trace", [])
     if not trace:
         query = state.get("query", "")
+        if (route := submit_route(query, state.get("viewing"))) is not None:
+            return route
         if write_refusal(query) is None and (route := open_case_route(query, state.get("viewing"))) is not None:
             return route
         return decide(query)
@@ -348,7 +370,7 @@ async def offline_generate(state: AgentState, partial: bool = False) -> FinalAns
     trace = state.get("tool_trace", [])
     decision = state.get("last_decision", {}) or {}
     if trace:
-        text = "\n".join(str(t["output"]) for t in trace)
+        text = "\n".join(BLOCKED_TEXT if t["output"] == "BLOCKED_BY_HUMAN" else str(t["output"]) for t in trace)
     else:
         text = decision.get("final_answer") or HELP
     cites = [c["id"] for c in state.get("citations", [])]

@@ -53,9 +53,15 @@ async def act_node(state: AgentState, config: RunnableConfig | None = None) -> d
     tool_args: dict = decision.get("tool_args", {}) or {}
 
     if tool_name in RISKY_TOOL_NAMES:
-        # KHÔNG chạy — đẩy sang human_review chờ interrupt()/phê duyệt.
+        # KHÔNG chạy — soạn câu hỏi xác nhận rồi đẩy sang human_review chờ interrupt(). Không đủ điều kiện (vd không có
+        # đơn nháp) thì không hỏi gì: ghi lý do vào trace như một kết quả tool bình thường.
+        prep = await asyncio.to_thread(TOOL_REGISTRY[tool_name].ask, tool_context(config), tool_args)
+        if isinstance(prep, ToolResult):
+            trace = [*state.get("tool_trace", []), {"tool": tool_name, "args": tool_args, "output": prep.text, "ok": prep.ok}]
+            return {"tool_trace": trace, "pending_action": None, "stage": "act"}
         logger.warning("act — tool rủi ro %s hoãn sang human_review", tool_name)
-        return {"pending_action": {"tool": tool_name, "args": tool_args}, "stage": "human_review"}
+        pending = {"tool": tool_name, "args": prep.args, "question": prep.question}
+        return {"pending_action": pending, "stage": "human_review"}
 
     if tool_name not in TOOL_REGISTRY:
         # reason_node đã chặn, đây là defense-in-depth (belts and braces).

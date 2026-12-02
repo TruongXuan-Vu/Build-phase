@@ -28,9 +28,11 @@ def test_registry_has_only_domain_read_and_draft_tools():
         "cases_to_approve",
         "my_work_overview",
         "absences_in_range",
+        "submit_my_leave",
     }
-    assert all(t.read_only for t in TOOL_REGISTRY.values())
-    assert RISKY_TOOL_NAMES == frozenset()
+    # Chỉ tool gửi đơn có tác dụng phụ, và nó phải qua xác nhận (HITL)
+    assert all(t.read_only for n, t in TOOL_REGISTRY.items() if n not in RISKY_TOOL_NAMES)
+    assert RISKY_TOOL_NAMES == frozenset({"submit_my_leave"})
 
 
 def test_template_tools_are_gone():

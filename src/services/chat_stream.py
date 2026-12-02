@@ -17,7 +17,7 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from starlette.concurrency import run_in_threadpool
@@ -54,11 +54,12 @@ STEP_LABELS: dict[str, str] = {
     "explain_assignment": "Xem lý do bố trí tiết dạy thay",
     "cases_to_approve": "Xem đơn chờ bạn duyệt",
     "my_work_overview": "Xem việc trong ngày theo vai trò của bạn",
+    "submit_my_leave": "Gửi đơn",
 }
 DEFAULT_STEP_LABEL = "Tra cứu thông tin"
 MAX_STEP_DETAIL = 110
 # Hành động rủi ro chờ người xác nhận -> nhãn tiếng Việt (tool lạ thì dùng nhãn chung, không lộ tên)
-ACTION_LABELS: dict[str, str] = {}  # Trợ lý hiện không có tool rủi ro (chỉ đọc + soạn nháp)
+ACTION_LABELS: dict[str, str] = {"submit_my_leave": "Gửi đơn tới Ban Giám hiệu"}
 DEFAULT_ACTION_LABEL = "Một hành động cần bạn xác nhận"
 DEFAULT_QUESTION = "Bạn có đồng ý cho trợ lý thực hiện hành động này không?"
 
@@ -183,6 +184,18 @@ async def stream_events(
     except Exception:  # noqa: BLE001  mọi lỗi của graph/LLM thành sự kiện error chung, chi tiết chỉ vào log
         logger.exception("FAILED /chat/stream session=%s", session_id)
         yield "error", {"code": "llm_unavailable", "message": ERROR_MESSAGE}
+
+
+async def recorded(events: AsyncIterator[Event], save: Callable[[str], Awaitable[None]]) -> AsyncIterator[Event]:
+    """Chuyển tiếp sự kiện; khi có `done` (câu trả lời đã qua verifier) hoặc `interrupt` (câu hỏi xác nhận) thì lưu chữ đó
+    vào cuộc trò chuyện TRƯỚC khi phát. Client bấm Dừng (hủy kết nối) giữa chừng: không lưu câu trả lời dở, câu hỏi của
+    người dùng vẫn còn; checkpoint của graph giữ bước cuối đã xong và lượt sau bắt đầu lại từ đầu (node entry)."""
+    async for event, data in events:
+        if event == "done" and data.get("response"):
+            await save(str(data["response"]))
+        elif event == "interrupt" and data.get("question"):
+            await save(str(data["question"]))
+        yield event, data
 
 
 async def encoded(events: AsyncIterator[Event]) -> AsyncIterator[str]:

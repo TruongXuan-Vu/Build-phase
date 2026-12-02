@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.api.assistant import router as assistant_router
 from src.api.auth import router as auth_router
 from src.api.cases import router as cases_router
 from src.api.delegations import router as delegations_router
@@ -62,6 +63,7 @@ app.include_router(cases_router, prefix="/api/v1")
 app.include_router(delegations_router, prefix="/api/v1")
 app.include_router(threads_router, prefix="/api/v1")
 app.include_router(directory_router, prefix="/api/v1")
+app.include_router(assistant_router, prefix="/api/v1")
 app.include_router(router, prefix="/api/v1")
 
 

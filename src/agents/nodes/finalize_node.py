@@ -24,7 +24,7 @@ GenerateFn = Callable[..., Awaitable[FinalAnswer]]
 _GENERATE_PROMPT = """<role>Bạn viết câu trả lời cuối cho user.</role>
 <context>
 Hôm nay: {today} ("mai" là ngày kế tiếp)
-{viewing_line}Query: {query}
+{memory_line}{viewing_line}Query: {query}
 Tool trace:
 {tool_trace}
 {partial_note}
@@ -39,8 +39,9 @@ trace không nói. Câu chào hay câu không cần dữ liệu thì chào lại
 Viết tiếng Việt ngắn gọn, không nêu tên tool hay mã trạng thái kỹ thuật. Nói về quy định thì ghi mã trích dẫn dạng [MÃ]
 đúng như trong tool trace, không tự đặt mã. Câu hỏi về chế độ làm việc, nghỉ của GIÁO VIÊN thì ưu tiên Thông tư 05/2025
 và quy chế trường; Bộ luật Lao động là luật chung, chỉ dẫn khi tool trace có đoạn phạm vi áp dụng cho phép hoặc không có
-văn bản riêng, và nói rõ đó là quy định chung. Không bao giờ nói mình đã gửi, duyệt, tạo, bố trí hay hủy gì: trợ lý chỉ đọc
-và soạn nháp; thao tác thật do người dùng bấm nút trên thẻ.
+văn bản riêng, và nói rõ đó là quy định chung. Không bao giờ nói mình đã gửi, duyệt, tạo, bố trí hay hủy gì, TRỪ khi tool
+trace có kết quả của việc người dùng đã xác nhận (vd "Đơn đã được gửi"): khi đó nhắc lại đúng kết quả đó. Còn lại thao tác
+thật do người dùng bấm nút trên thẻ. Điều trợ lý nhớ về người hỏi chỉ dùng để trả lời hợp ý hơn, không phải dữ kiện về đơn.
 Giữ NGUYÊN VĂN, không viết lại hay rút gọn: câu cảnh báo và lưu ý trong tool trace (vượt hạn mức, trùng ngày, có kiểm
 tra, "chỉ gợi ý", dạy bù, trông lớp), câu nói về phạm vi quyền (ai được làm gì, vai trò này không làm gì), tên người, số
 liệu, mã ca và ngày giờ.
@@ -61,7 +62,7 @@ def _fixed_refusal(trace: list[dict]) -> FinalAnswer | None:
 
 async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     """Default generate_fn — model mạnh (generate tier) vì đây là đầu ra chính."""
-    from src.agents.nodes.reason_node import viewing_context
+    from src.agents.nodes.reason_node import memory_context, viewing_context
     from src.agents.offline import WRITE_REFUSAL
 
     decision = state.get("last_decision") or {}
@@ -78,6 +79,7 @@ async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     prompt = _GENERATE_PROMPT.format(
         today=clock.today().strftime("%d/%m/%Y"),
         viewing_line=viewing_context(state.get("viewing")),  # "ca này", "đơn này" trong câu hỏi là ca ở dòng này
+        memory_line=memory_context(state.get("memory")),
         query=state.get("query", ""),
         tool_trace=trace or "(không có tool nào được gọi)",
         partial_note=partial_note,

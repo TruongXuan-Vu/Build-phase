@@ -23,8 +23,10 @@ def _final() -> AgentDecision:
     return AgentDecision(thought="đủ rồi", action="final", enough_data=True, final_answer="xong")
 
 
-def test_the_real_agent_has_no_risky_tool():
-    assert RISKY_TOOL_NAMES == frozenset()
+def test_only_tools_with_side_effects_are_risky_and_every_one_of_them_is():
+    """Tool có tác dụng phụ (read_only=False) PHẢI qua xác nhận; tool chỉ đọc thì không hỏi gì."""
+    assert RISKY_TOOL_NAMES == frozenset({"submit_my_leave"})
+    assert {n for n, t in TOOL_REGISTRY.items() if not t.read_only} == RISKY_TOOL_NAMES
 
 
 @pytest.mark.asyncio

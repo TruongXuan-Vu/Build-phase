@@ -1,0 +1,143 @@
+"""Ghi chú bàn giao từ FILE giáo án (.docx/.pdf/.txt): trợ lý soạn bản nháp, không ghi gì; người dạy thay chỉ thấy ghi
+chú khi đơn đang ở trạng thái đã duyệt. Giáo án đều tổng hợp; không có LLM (bộ tách bằng luật)."""
+
+import io
+import zipfile
+import zlib
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from src.core.errors import ValidationFailed
+from src.db.models import Case, LessonHandover
+from src.services import document_text as dt
+from src.services import handover as hv
+from tests.test_cases.test_agent_tools import ctx_for
+from tests.test_cases.test_handover import PLAN, approved, llm_off  # noqa: F401  (fixture dùng lại)
+
+API = "/api/v1/cases"
+W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+
+def make_docx(lines: list[str]) -> bytes:
+    paras = "".join(f"<w:p><w:r><w:t>{ln}</w:t></w:r></w:p>" for ln in lines)
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><w:document {W}><w:body>{paras}</w:body></w:document>'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml", xml)
+    return buf.getvalue()
+
+
+def make_pdf(lines: list[str], compress: bool = True) -> bytes:
+    ops = "BT /F1 12 Tf " + " ".join(f"({ln}) Tj T*" for ln in lines) + " ET"
+    body = zlib.compress(ops.encode("latin-1")) if compress else ops.encode("latin-1")
+    filt = b"/Filter /FlateDecode " if compress else b""
+    return (
+        b"%PDF-1.4\n1 0 obj << /Length " + str(len(body)).encode() + b" " + filt + b">>\nstream\n" + body
+        + b"\nendstream\nendobj\n%%EOF"
+    )  # fmt: skip
+
+
+# ---------- đọc chữ từ file ----------
+
+
+def test_docx_text_keeps_paragraph_order():
+    text = dt.extract_text("giao-an.docx", make_docx(["Tiết 1 lớp 6A: Bài 5", "Bài tập: bài 1 trang 12"]))
+    assert text == "Tiết 1 lớp 6A: Bài 5\nBài tập: bài 1 trang 12"
+
+
+@pytest.mark.parametrize("compress", [True, False])
+def test_simple_pdf_text_is_read_without_extra_libraries(compress):
+    data = make_pdf(["Tiet 1 lop 6A: Bai 5 Phuong trinh", "Bai tap: bai 1 trang 12"], compress)
+    assert dt._pdf_simple(data) == "Tiet 1 lop 6A: Bai 5 Phuong trinh\nBai tap: bai 1 trang 12"
+
+
+def test_txt_in_utf8_and_windows_vietnamese():
+    assert dt.extract_text("a.txt", "Tiết 1 lớp 6A: ôn tập chương 1".encode()) == "Tiết 1 lớp 6A: ôn tập chương 1"
+    legacy = "Bài ôn: đơn, chép bài, Toán 6A"  # chỉ dùng ký tự có sẵn trong bảng mã cp1258
+    assert dt.extract_text("a.txt", legacy.encode("cp1258")) == legacy
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "hint"),
+    [
+        ("giao-an.doc", b"x" * 100, ".docx"),
+        ("anh.png", b"x" * 100, ".docx, .pdf"),
+        ("a.docx", b"khong phai zip" * 10, "hỏng"),
+        ("scan.pdf", b"%PDF-1.4\n%%EOF" * 5, "scan"),
+        ("a.txt", b"", "trống"),
+        ("a.txt", b"x" * (dt.MAX_UPLOAD_BYTES + 1), "MB"),
+    ],
+)
+def test_unreadable_files_get_a_clear_reason(name, data, hint):
+    with pytest.raises(ValidationFailed, match=hint.replace(".", r"\.")):
+        dt.extract_text(name, data)
+
+
+def test_zip_bomb_is_refused(monkeypatch):
+    monkeypatch.setattr(dt, "MAX_UNPACKED_BYTES", 100)
+    with pytest.raises(ValidationFailed, match="giải nén"):
+        dt.extract_text("a.docx", make_docx(["Tiết 1 lớp 6A: " + "Bài 5 " * 50]))
+
+
+# ---------- endpoint: bản nháp từ file, không ghi gì ----------
+
+
+async def upload(client, auth, case, data, filename="giao-an.docx", who="u-teacher"):
+    return await client.post(
+        f"{API}/{case['id']}/handover/draft-file", params={"filename": filename}, content=data, headers=auth(who)
+    )
+
+
+def saved_notes(engine):
+    with Session(engine) as s:
+        return list(s.scalars(select(LessonHandover)))
+
+
+async def test_uploaded_docx_becomes_a_draft_card_and_nothing_is_saved(client, auth, engine, approved, llm_off):  # noqa: F811
+    case, a, b, c = approved
+    r = await upload(client, auth, case, make_docx(PLAN.split("\n")))
+    assert r.status_code == 200, r.text
+    card = r.json()
+    assert card["type"] == "handover_draft"
+    body = next(x for x in card["actions"] if x["id"] == "confirm_handover")["body_template"]
+    by = {n["period_id"]: n for n in body["notes"]}
+    assert by[a]["lesson_title"] == "Bài 5 Phương trình bậc nhất" and by[b]["lesson_title"] == "Bài 7 Tính chất hai tam giác"
+    assert saved_notes(engine) == []  # người nghỉ phải xem lại rồi bấm lưu
+
+
+async def test_only_the_requester_can_upload_and_the_file_is_checked(client, auth, approved, llm_off):  # noqa: F811
+    case, *_ = approved
+    assert (await upload(client, auth, case, make_docx(PLAN.split("\n")), who="u-teacher2")).status_code in (403, 404)
+    bad = await upload(client, auth, case, b"x" * 100, filename="giao-an.doc")
+    assert bad.status_code == 400 and bad.json()["error"]["fields"] == ["file"]
+    too_big = await upload(client, auth, case, b"x" * (dt.MAX_UPLOAD_BYTES + 1), filename="a.txt")
+    assert too_big.status_code == 400
+
+
+async def test_upload_before_approval_is_refused(client, auth, new_case):
+    case = await new_case()
+    r = await upload(client, auth, case, PLAN.encode(), filename="giao-an.txt")
+    assert r.status_code == 409
+
+
+# ---------- người dạy thay chỉ thấy khi đơn đang ở trạng thái đã duyệt ----------
+
+
+async def test_substitute_sees_notes_only_while_the_case_is_approved(client, auth, engine, approved):  # noqa: F811
+    case, a, *_ = approved
+    note = {"period_id": a, "lesson_title": "Bài 5", "version": 0}
+    r = await client.post(f"{API}/{case['id']}/handover", json={"notes": [note]}, headers=auth("u-teacher"))
+    assert r.status_code == 200, r.text
+    sub = ctx_for(engine, "u-teacher3").user
+    owner = ctx_for(engine, "u-teacher").user
+    cfg = ctx_for(engine, "u-teacher").cfg
+    with Session(engine) as s:
+        row = s.get(Case, case["id"])
+        assert [n.case_period_id for n in hv.visible_notes(s, sub, row, cfg)] == [a]
+        row.state = "cancelled"  # vd đơn được duyệt xin hủy nghỉ: người thay không còn thấy giáo án
+        assert hv.visible_notes(s, sub, row, cfg) == []
+        assert [n.case_period_id for n in hv.visible_notes(s, owner, row, cfg)] == [a]  # người nghỉ vẫn thấy
+        s.rollback()

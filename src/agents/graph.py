@@ -13,8 +13,9 @@ không bao giờ được gọi. Bản v2 sửa cả bốn lỗi harness:
   (c) Checkpointer MemorySaver (langgraph 1.x import path) — bắt buộc để
       interrupt()/resume hoạt động.
   (d) HITL: tool rủi ro (RISKY_TOOL_NAMES) đi qua node human_review dùng
-      interrupt() + Command(resume=...). Trợ lý điều phối vắng mặt hiện KHÔNG
-      có tool rủi ro (chỉ tool đọc + soạn nháp); thao tác ghi đi qua nút thẻ.
+      interrupt() + Command(resume=...). Tool rủi ro duy nhất hiện có là việc báo
+      cho người khác (gửi đơn, src/agents/tools/actions.py); thao tác ghi khác đi
+      qua nút thẻ.
   (e) Verifier C-11 (node verify, src/agents/verifier.py): kiểm câu trả lời
       cuối bằng code trước END (tự nhận đã ghi, trích dẫn bịa, quy định chưa tra).
   (f) Không có OPENAI_API_KEY thì chạy luật offline (src/agents/offline.py).
@@ -141,10 +142,13 @@ async def verify_node(state: AgentState) -> dict:
     if state.get("refusal_reason"):
         return {"verification": {"ok": True, "issues": []}}
     looked_up = any(t.get("tool") == "lookup_policy" for t in state.get("tool_trace", []))
+    approved = {d["tool"] for d in state.get("human_decisions", []) if d.get("decision") == "approve"}
+    wrote = any(t.get("tool") in approved and t.get("ok") for t in state.get("tool_trace", []))
     verdict = verify(
         state.get("response", ""),
         citation_ids={c["id"] for c in state.get("citations", [])},
         looked_up_policy=looked_up,
+        performed_write=wrote,
     )
     if verdict.issues:
         logger.warning("verify — sửa câu trả lời: %s", verdict.issues)
