@@ -58,7 +58,7 @@ function RowView({ row }: { row: PeriodRow }) {
         <span className="ml-auto"><PeriodStatus row={row} /></span>
       </div>
       {who && <p className="flex items-center gap-1.5 text-[14px] font-medium text-ink"><Icon n="user" size={15} className="text-ink-2" />{who}</p>}
-      {!who && !planned && p && <p className="text-[13.5px] text-ink-2"><span className="font-semibold text-proposed">Gợi ý: {p.teacher?.name ?? 'dạy bù'}</span>. {p.reason}</p>}
+      {!who && !planned && p && <p className="text-[13.5px] text-ink-2"><span className="font-semibold text-proposed">Hệ thống gợi ý: {p.teacher?.name ?? 'dạy bù'}</span>. {p.reason}</p>}
       {row.tag && !['check', 'makeup'].includes(row.tag.code) && <p className={`text-[13.5px] font-semibold ${planned ? 'text-proposed' : 'text-ink-2'}`}>{row.tag.label}</p>}
       {row.exemption_reason && <p className="text-[13.5px] text-warn-fg">Xin miễn: {row.exemption_reason}</p>}
       {kind && <Button icon="users" className="mt-1" data-action="pick" onClick={() => setOpen('pick')}>{planned ? 'Đổi người dự kiến' : kind === 'plan' ? 'Chọn người dự kiến' : 'Chọn người dạy'}</Button>}
@@ -80,7 +80,7 @@ export function BlockView({ block }: { block: CardBlock }) {
         </Section>
       )
     case 'period_rows':
-      return <Section title={block.title}><ul className="divide-y divide-divider">{block.rows.map((r) => <RowView key={r.period_id} row={r} />)}</ul></Section>
+      return <Section title={block.title}>{block.rows.some((r) => r.proposal) && <p className="text-[13.5px] text-ink-2">Hệ thống gợi ý theo thời khóa biểu và số tiết đã dạy thay. Tổ trưởng chọn, Ban Giám hiệu duyệt.</p>}<ul className="divide-y divide-divider">{block.rows.map((r) => <RowView key={r.period_id} row={r} />)}</ul></Section>
     case 'checks':
       return (
         <Section title={block.title}>

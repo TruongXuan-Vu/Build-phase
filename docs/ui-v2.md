@@ -55,7 +55,7 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 |---|---|
 | Giáo viên | Nhắn Trợ lý một câu, hoặc bấm "Tạo đơn" ở **Đơn của tôi**, rồi gửi duyệt. Trước khi duyệt không thấy ai dạy thay; duyệt rồi thì thấy tên từng tiết và viết ghi chú bàn giao |
 | Tổ trưởng | **Đơn trong tổ**: chọn người dự kiến cho từng tiết của đơn đang chờ; phân công tiết chưa có người |
-| Phó hiệu trưởng, Hiệu trưởng | **Đơn cần duyệt**: xem ô đề xuất ngay trên thời khóa biểu; duyệt cả đơn, duyệt phần đã ổn, trả lại cho tổ trưởng, yêu cầu sửa hoặc từ chối |
+| Phó hiệu trưởng, Hiệu trưởng | **Đơn cần duyệt**: xem đơn và người dạy thay đề xuất cạnh nhau (hệ thống gợi ý, tổ trưởng chọn), thời khóa biểu ở dưới; duyệt cả đơn, duyệt phần đã ổn, trả lại cho tổ trưởng, yêu cầu sửa hoặc từ chối |
 | Người được phân công dạy thay | **Việc cần trả lời**: xác nhận, hoặc từ chối kèm lý do trước hạn; không trả lời thì coi như nhận |
 | Quản trị | **Dữ liệu trường**: viết một câu hoặc điền form, xem trước, áp dụng, hoàn tác |
 

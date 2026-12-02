@@ -20,6 +20,7 @@ type Reopened = NonNullable<OpenPeriod['reopened']>
 function reopenedText(r: Reopened, by: string): string {
   const why = r.reason ? `: ${r.reason}` : ''
   if (r.kind === 'no_show') return `Người được phân công không có mặt, ${by || 'người điều phối'} báo lúc ${fmtAt(r.at)}${why}`
+  if (r.kind === 'on_leave') return `${by || 'Người được phân công'} được duyệt nghỉ lúc ${fmtAt(r.at)}, cần người khác`
   return `${by || 'Người được phân công'} ${r.kind === 'declined' ? 'từ chối' : 'báo không dạy được'} lúc ${fmtAt(r.at)}${why}`
 }
 
