@@ -92,18 +92,22 @@ def _tool_line(name: str, tool) -> str:
     return f"- {name}({sig}): {tool.description}"
 
 
-async def llm_reason(state: AgentState) -> AgentDecision:
-    """Default reason_fn — dùng model rẻ (classify tier) vì việc này là routing.
-
-    Yêu cầu ghi bị chặn bằng code trước khi gọi LLM (cùng luật với chế độ offline): LLM không quyết định việc từ chối.
-    Câu hỏi số tiết dạy thay của người khác cũng đi thẳng tới tool (tool trả câu từ chối theo phân quyền)."""
+def guard_route(state: AgentState) -> AgentDecision | None:
+    """Luật của `src/agents/guards.py` ở vòng đầu, chạy TRƯỚC LLM: gửi đơn qua bước xác nhận, yêu cầu ghi khác bị từ chối
+    bằng câu cố định, câu hỏi số tiết dạy thay của người khác đi thẳng tới tool (tool từ chối theo phân quyền). None: hỏi
+    LLM."""
     from src.agents.guards import colleague_stats_route, submit_route, write_refusal
 
-    if not state.get("tool_trace"):
-        query = state.get("query", "")
-        fixed = submit_route(query, state.get("viewing")) or write_refusal(query) or colleague_stats_route(query)
-        if fixed is not None:
-            return fixed
+    if state.get("tool_trace"):
+        return None
+    query = state.get("query", "")
+    return submit_route(query, state.get("viewing")) or write_refusal(query) or colleague_stats_route(query)
+
+
+async def llm_reason(state: AgentState) -> AgentDecision:
+    """Default reason_fn — dùng model rẻ (classify tier) vì việc này là routing. `guard_route` quyết trước khi gọi LLM."""
+    if (fixed := guard_route(state)) is not None:
+        return fixed
     llm = get_structured_llm("classify", AgentDecision)
     viewing_line = viewing_context(state.get("viewing"))
     trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))

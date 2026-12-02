@@ -1,8 +1,7 @@
 """Khóa các lỗi gặp khi test tay với LLM thật (21/11/2026): LLM không biết tên tham số nên gọi tool sai rồi trả lời
-"thiếu dữ liệu"; verifier dính danh sách vào câu trước; luật offline bắt nhầm "phải duyệt" thành "ai duyệt"."""
+"thiếu dữ liệu"; verifier dính danh sách vào câu trước."""
 
 from src.agents.graph import route_after_assess
-from src.agents.offline import decide
 from src.agents.tools import TOOL_REGISTRY
 from src.agents.tools.domain import PolicyArgs
 from src.agents.verifier import verify
@@ -37,7 +36,3 @@ def test_verifier_keeps_line_breaks_of_a_list_when_it_removes_a_citation():
     assert v.issues == ["unknown_citation"] and v.answer == "Có 2 ca .\n\n- Ca A\n- Ca B"
 
 
-def test_must_approve_is_not_mistaken_for_who_approves():
-    assert decide("Tôi có phải duyệt đơn không?").tool_name == "cases_to_approve"
-    assert decide("Ai duyệt đơn nghỉ?").tool_name == "lookup_policy"
-    assert decide("Có ai xin nghỉ cần tôi phê duyệt không?").tool_name == "cases_to_approve"

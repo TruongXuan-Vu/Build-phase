@@ -420,14 +420,6 @@ async def test_tool_says_when_no_note_was_left(engine, approved):
     assert out.ok and "chưa để lại ghi chú" in out.text
 
 
-def test_offline_assistant_routes_the_question_to_the_tool(set_today):
-    from src.agents.offline import decide
-
-    set_today("2026-11-20")
-    d = decide("Tiết 3 lớp 8A mai dạy gì?")
-    assert d.tool_name == "get_handover_note" and d.tool_args == {"period": 3, "class_name": "8a", "day": "2026-11-21"}
-
-
 # ---------- nút trên thẻ khớp endpoint ----------
 
 

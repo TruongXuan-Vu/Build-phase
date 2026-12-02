@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from src.agents.offline import decide
 from src.packs.loader import PROJECT_ROOT, get_pack
 from src.services import calendar
 from tests.test_cases.test_agent_tools import run
@@ -98,16 +97,6 @@ async def test_overlap_is_a_warning_on_the_draft_and_the_approval_card(client, a
     cards = (await client.get(f"/api/v1/cases/{second['id']}/cards", headers=auth("u-principal"))).json()
     facts = [row for c in cards for b in c["blocks"] if b["type"] == "facts" for row in b["rows"]]
     assert any(f["label"] == "Trùng ngày" and first["id"][:8] in f["value"] for f in facts)
-
-
-# ---------- offline ----------
-
-
-def test_offline_routes_balance_and_day_count_questions():
-    assert decide("Tôi còn bao nhiêu ngày phép năm?").tool_name == "check_leave_balance"
-    d = decide("Từ 31/8 đến 4/9 là mấy ngày làm việc?")
-    assert d.tool_name == "count_working_days"
-    assert d.tool_args["date_from"].endswith("-08-31")
 
 
 # ---------- C-15 cấu hình (cờ ưu tiên, không đổi luồng) ----------

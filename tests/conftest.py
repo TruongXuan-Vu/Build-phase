@@ -109,6 +109,47 @@ def mock_llm():
     return mock
 
 
+class GuardedScript:
+    """LLM giả cho test đi qua /chat: vòng đầu chạy `guard_route` y như `llm_reason`; câu không bị luật bắt thì lấy
+    decision theo câu hỏi trong `script` (giá trị là AgentDecision hoặc hàm nhận state), không có thì chào; đã có kết quả
+    tool thì trả lời bằng kết quả đó."""
+
+    def __init__(self, script: dict | None = None):
+        self.script = script or {}
+
+    async def __call__(self, state) -> AgentDecision:
+        from src.agents.nodes.reason_node import guard_route
+
+        if trace := state.get("tool_trace"):
+            return AgentDecision(thought="đủ", action="final", enough_data=True, final_answer=str(trace[-1]["output"]))
+        if (fixed := guard_route(state)) is not None:
+            return fixed
+        step = self.script.get(state.get("query", ""))
+        if step is None:
+            return AgentDecision(thought="chào", action="final", enough_data=True, final_answer="Xin chào")
+        return step(state) if callable(step) else step
+
+
+async def echo_generate(state, partial: bool = False) -> FinalAnswer:
+    """Generate giả: câu trả lời là nguyên văn kết quả tool (không có tool thì câu final của reason)."""
+    trace = state.get("tool_trace", [])
+    text = "\n".join(str(t["output"]) for t in trace) or (state.get("last_decision") or {}).get("final_answer") or ""
+    return FinalAnswer(answer=text, confidence=0.9, used_tools=[t["tool"] for t in trace])
+
+
+@pytest.fixture
+def scripted_agent(monkeypatch):
+    """Thay agent của /chat bằng graph thật chạy `GuardedScript` + `echo_generate`. Gọi `scripted_agent({câu: decision})`."""
+    from src.api import routes
+
+    def use(script: dict | None = None):
+        graph = build_graph(reason_fn=GuardedScript(script), generate_fn=echo_generate, checkpointer=MemorySaver())
+        monkeypatch.setattr(routes, "agent", graph)
+        return graph
+
+    return use
+
+
 def make_test_graph(reasoner, max_iterations: int = 8, checkpointer=None):
     """Build graph với LLM giả — helper dùng chung các test agent."""
     return build_graph(

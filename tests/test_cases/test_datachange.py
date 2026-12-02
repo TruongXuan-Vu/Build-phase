@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from src.agents.offline import decide
 from src.agents.tools import TOOL_REGISTRY
 from src.core.approval_config import get_approval_config
 from src.core.auth import CurrentUser
@@ -258,11 +257,6 @@ def ctx_for(engine, uid):
     return ToolContext(
         user=user, cfg=get_approval_config(), pack=get_pack(), session_factory=lambda: Session(bind=engine)
     )
-
-
-def test_offline_assistant_routes_the_sentence_to_the_preview_tool():
-    d = decide(TEXT)
-    assert d.tool_name == "propose_data_change" and d.tool_args == {"text": TEXT}
 
 
 def test_tool_previews_without_saving(engine):

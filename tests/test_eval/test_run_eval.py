@@ -1,4 +1,4 @@
-"""Eval offline (T-013, T-027) chạy được trong CI và khóa kết quả theo nhóm, để thay đổi engine/agent hiện ra ở đây."""
+"""Eval offline (T-013, T-027) chạy được trong CI và khóa kết quả theo nhóm, để thay đổi engine hiện ra ở đây."""
 
 import importlib.util
 import json
@@ -41,17 +41,6 @@ def test_rules_suite_locks_the_rules_confirmed_on_18_11_and_citations():
     assert _by_cat(rows)["rule_1811"][1] >= 9 and _by_cat(rows)["citation"][1] >= 10
 
 
-async def test_school_assistant_suite_passes_offline(monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    rows = await run_eval.run_school_assistant("packs/truong-thcs.yaml", online=False)
-    assert 15 <= len(rows) <= 25
-    failed = [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed]
-    assert failed == []
-    cats = set(_by_cat(rows))
-    assert {"draft", "my_periods", "suggest", "policy", "write_refusal", "injection", "scope", "rule_1811"} <= cats
-    assert all(r.query and "response" in r.extra for r in rows)
-
-
 def test_real_timetable_cases_are_built_from_the_timetable_only():
     data = {
         "classes": ["6A"],
@@ -80,15 +69,16 @@ def test_real_timetable_suite_is_skipped_without_the_local_file(monkeypatch, tmp
 
 
 async def test_llm_run_writes_a_separate_comparison_report(monkeypatch, tmp_path):
-    """Không gọi LLM thật: giả lập có key, cho lượt 'LLM' dùng lại luật offline, kiểm báo cáo và judge_input."""
+    """Không gọi LLM thật: giả lập có key, thay bộ ca Trợ lý bằng kết quả cho sẵn, kiểm báo cáo và judge_input."""
     import src.services.llm as llm
 
     sys.path.insert(0, str(ROOT / "eval"))
     monkeypatch.setattr(llm, "llm_enabled", lambda: True)
-    real = run_eval.run_school_assistant
 
     async def fake(pack_path, *, online):
-        return await real(pack_path, online=False)
+        extra = {"response": "Đơn nháp đã soạn.", "citations": [], "expected": "phải có “nháp”"}
+        return [run_eval.Result(f"sa-{i}", "draft", {"tool": True}, [], "Đơn nháp đã soạn.", f"câu {i}", extra)
+                for i in range(3)]  # fmt: skip
 
     monkeypatch.setattr(run_eval, "run_school_assistant", fake)
     monkeypatch.setattr(run_eval, "REPORT_PATH", tmp_path / "report.md")
@@ -101,7 +91,7 @@ async def test_llm_run_writes_a_separate_comparison_report(monkeypatch, tmp_path
     assert "| Bộ | Offline | LLM |" in text and "Chi phí ước tính" in text and "Chưa chấm" in text
     lines = (tmp_path / "judge_input.jsonl").read_text(encoding="utf-8").splitlines()
     keys = {"id", "query", "response", "citations", "expected"}
-    assert len(lines) >= 15 and all(keys <= set(json.loads(x)) for x in lines)
+    assert len(lines) == 3 and all(keys <= set(json.loads(x)) for x in lines)
 
 
 async def test_llm_flag_without_a_key_stops_before_running(monkeypatch, tmp_path):
@@ -111,26 +101,6 @@ async def test_llm_flag_without_a_key_stops_before_running(monkeypatch, tmp_path
     monkeypatch.setattr(run_eval, "REPORT_PATH", tmp_path / "report.md")
     assert await run_eval.main("rules", strict=True, force_llm=True) == 2
     assert not (tmp_path / "report.md").exists()
-
-
-async def test_bo07_assistant_suite_passes_offline(monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    rows = await run_eval.run_bo07("packs/bo07.yaml", online=False)
-    assert len(rows) == 20
-    failed = [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed]
-    assert failed == []
-
-
-async def test_fairness_suite_passes_offline_and_locks_scope_and_reason_rules(monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    rows = await run_eval.run_fairness_assistant("packs/truong-thcs.yaml", online=False)
-    assert len(rows) == 13
-    assert [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed] == []
-    assert _by_cat(rows) == {"summary": (3, 3), "summary_scope": (4, 4), "explain": (3, 3), "explain_scope": (2, 2),
-                             "write_refusal": (1, 1)}  # fmt: skip
-    # giáo viên hỏi số của đồng nghiệp thì bị từ chối: không có câu trả lời nào chứa trung vị của người khác
-    refused = [r for r in rows if r.category == "summary_scope"]
-    assert all("chỉ xem được số tiết dạy thay của chính mình" in r.extra["response"] for r in refused)
 
 
 def test_fairness_assign_suite_requires_a_reason_only_when_off_the_top_suggestion():
@@ -151,11 +121,3 @@ def test_handover_suite_splits_synthetic_lesson_plans_by_period():
     assert {"rule_split", "ambiguous", "unassigned", "injection", "llm_validation"} <= set(_by_cat(rows))
 
 
-async def test_role_suite_answers_by_role_offline(monkeypatch):
-    """Cùng câu hỏi, trả lời theo vai trò: tổ trưởng không duyệt nhưng thấy tiết cần bố trí; phó hiệu trưởng cùng quyền duyệt."""
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    rows = await run_eval.run_role_assistant("packs/truong-thcs.yaml", online=False)
-    assert len(rows) == 30
-    assert [(r.case_id, [k for k, v in r.checks.items() if not v]) for r in rows if not r.passed] == []
-    assert _by_cat(rows) == {"today": (6, 6), "approve": (8, 8), "unassigned": (5, 5), "my_day": (4, 4), "greeting": (1, 1),
-                             "process": (3, 3), "absences": (3, 3)}  # fmt: skip

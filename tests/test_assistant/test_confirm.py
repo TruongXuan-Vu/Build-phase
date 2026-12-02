@@ -1,5 +1,5 @@
 """Xác nhận trước việc báo cho người khác (gửi đơn): trợ lý dừng ở interrupt HITL, chỉ gửi khi người dùng đồng ý qua
-/chat/resume. Agent offline thật (không cần API key). Và: client bấm Dừng giữa luồng stream không làm hỏng trạng thái."""
+/chat/resume. Graph thật với LLM giả (`scripted_agent`, luật gửi đơn của guards.py chạy như ở production). Và: client bấm Dừng giữa luồng stream không làm hỏng trạng thái."""
 
 import asyncio
 import json
@@ -9,7 +9,6 @@ from langgraph.checkpoint.memory import MemorySaver
 
 from src.agents.graph import build_graph
 from src.agents.guards import submit_route
-from src.agents.offline import BLOCKED_TEXT, offline_generate, offline_reason
 from src.agents.verifier import WRITE_NOTE, verify
 from src.api import routes
 from src.models.schemas import AgentDecision
@@ -21,10 +20,8 @@ CASES = "/api/v1/cases"
 
 
 @pytest.fixture
-def offline_agent(monkeypatch):
-    graph = build_graph(reason_fn=offline_reason, generate_fn=offline_generate, checkpointer=MemorySaver())
-    monkeypatch.setattr(routes, "agent", graph)
-    return graph
+def agent(scripted_agent):
+    return scripted_agent()
 
 
 async def state_of(client, auth, case, who="u-teacher"):
@@ -58,7 +55,7 @@ def test_questions_new_leave_and_other_writes_do_not_submit(query):
 # ---------- hỏi xác nhận, chỉ gửi khi đồng ý ----------
 
 
-async def test_submit_stops_for_confirmation_and_sends_only_after_approve(client, auth, new_case, offline_agent):
+async def test_submit_stops_for_confirmation_and_sends_only_after_approve(client, auth, new_case, agent):
     case = await new_case()
     first = await ask_to_submit(client, auth)
     assert first["confirmation"] is not None
@@ -79,21 +76,21 @@ async def test_submit_stops_for_confirmation_and_sends_only_after_approve(client
     assert conv["messages"][2]["text"] == "Đồng ý"
 
 
-async def test_reject_sends_nothing(client, auth, new_case, offline_agent):
+async def test_reject_sends_nothing(client, auth, new_case, agent):
     case = await new_case()
     first = await ask_to_submit(client, auth)
     r = await client.post(RESUME, json={"session_id": first["session_id"], "resume": "reject"}, headers=auth("u-teacher"))
-    assert r.status_code == 200 and BLOCKED_TEXT in r.json()["response"]
+    assert r.status_code == 200 and "Đơn đã được gửi" not in r.json()["response"]
     assert await state_of(client, auth, case) == "draft"
 
 
-async def test_nothing_to_submit_gives_a_reason_without_asking(client, auth, offline_agent):
+async def test_nothing_to_submit_gives_a_reason_without_asking(client, auth, agent):
     out = await ask_to_submit(client, auth)
     assert out["confirmation"] is None
     assert "chưa có đơn nháp" in out["response"]
 
 
-async def test_two_drafts_ask_which_one_instead_of_guessing(client, auth, new_case, offline_agent):
+async def test_two_drafts_ask_which_one_instead_of_guessing(client, auth, new_case, agent):
     a = await new_case()
     b = await new_case(date_from="2026-11-27", date_to="2026-11-27")
     out = await ask_to_submit(client, auth)
@@ -101,7 +98,7 @@ async def test_two_drafts_ask_which_one_instead_of_guessing(client, auth, new_ca
     assert a["id"] in out["response"] and b["id"] in out["response"]
 
 
-async def test_a_case_changed_after_the_question_is_not_sent(client, auth, new_case, flow, offline_agent):
+async def test_a_case_changed_after_the_question_is_not_sent(client, auth, new_case, flow, agent):
     case = await new_case()
     first = await ask_to_submit(client, auth)
     await flow.patch(case, reason="Lý do mới")  # đơn đổi (version tăng) giữa lúc hỏi và lúc đồng ý
@@ -110,13 +107,13 @@ async def test_a_case_changed_after_the_question_is_not_sent(client, auth, new_c
     assert await state_of(client, auth, case) == "draft"
 
 
-async def test_role_that_does_not_file_leave_is_not_asked(client, auth, offline_agent):
+async def test_role_that_does_not_file_leave_is_not_asked(client, auth, agent):
     out = await ask_to_submit(client, auth, who="u-principal")
     assert out["confirmation"] is None
     assert "không gửi đơn" in out["response"]
 
 
-async def test_stream_emits_interrupt_with_a_plain_question(client, auth, new_case, offline_agent):
+async def test_stream_emits_interrupt_with_a_plain_question(client, auth, new_case, agent):
     await new_case()
     r = await client.post(STREAM, json={"message": "Gửi đơn giúp tôi"}, headers=auth("u-teacher"))
     events = [
@@ -231,7 +228,7 @@ def test_negation_in_another_clause_does_not_block_a_real_submit(query):
     assert decision is not None and decision.tool_name == "submit_my_leave"
 
 
-async def test_not_yet_sent_then_asked_to_send_gets_the_confirmation(client, auth, new_case, offline_agent):
+async def test_not_yet_sent_then_asked_to_send_gets_the_confirmation(client, auth, new_case, agent):
     await new_case()
     out = await ask_to_submit(client, auth, message="Tôi chưa gửi đơn, gửi giúp tôi")
     assert out["confirmation"] is not None  # không bị câu từ chối "Trợ lý không tự ... gửi"
@@ -245,7 +242,7 @@ async def conversation(client, auth, who="u-teacher"):
     return (await client.get("/api/v1/assistant/conversation", headers=auth(who))).json()
 
 
-async def test_resume_after_a_new_message_is_refused_and_nothing_is_sent(client, auth, new_case, offline_agent):
+async def test_resume_after_a_new_message_is_refused_and_nothing_is_sent(client, auth, new_case, agent):
     case = await new_case()
     first = await ask_to_submit(client, auth)
     other = await client.post(CHAT, json={"message": "xin chào"}, headers=auth("u-teacher"))  # tab khác, cùng thread
@@ -256,7 +253,7 @@ async def test_resume_after_a_new_message_is_refused_and_nothing_is_sent(client,
     assert "Đồng ý" not in [m["text"] for m in (await conversation(client, auth))["messages"]]
 
 
-async def test_two_simultaneous_approves_send_once_and_record_once(client, auth, new_case, offline_agent):
+async def test_two_simultaneous_approves_send_once_and_record_once(client, auth, new_case, agent):
     """Bấm "Đồng ý" hai lần CÙNG LÚC (hai tab): khóa của thread cho đúng một lần chạy (200), lần kia 409; cuộc trò
     chuyện chỉ có một "Đồng ý" và một câu trả lời, không có câu "Không tìm thấy đơn" trái ngược."""
     case = await new_case()
@@ -271,7 +268,7 @@ async def test_two_simultaneous_approves_send_once_and_record_once(client, auth,
 
 @pytest.mark.parametrize("path", [CHAT, STREAM])
 async def test_a_new_message_during_a_running_approve_is_saved_after_its_answer(
-    client, auth, new_case, offline_agent, path
+    client, auth, new_case, agent, path
 ):
     """Đang gửi đơn sau "Đồng ý" thì tab khác gửi "xin chào": câu của tab kia được lưu SAU cặp "Đồng ý" / "Đơn đã được
     gửi", để mở lại khung chat câu trả lời không lệch câu hỏi."""
@@ -305,7 +302,7 @@ async def test_thread_locks_do_not_pile_up_after_many_threads():
         assert held is not None and held.locked() and routes._thread_lock("held") is held
 
 
-async def test_double_resume_is_refused_and_not_recorded_twice(client, auth, new_case, offline_agent):
+async def test_double_resume_is_refused_and_not_recorded_twice(client, auth, new_case, agent):
     case = await new_case()
     first = await ask_to_submit(client, auth)
     assert (await resume(client, auth, first["session_id"])).status_code == 200
@@ -316,14 +313,14 @@ async def test_double_resume_is_refused_and_not_recorded_twice(client, auth, new
     assert texts.count("Đồng ý") == 1 and sum("Đơn đã được gửi" in t for t in texts) == 1
 
 
-async def test_resume_on_a_thread_that_never_asked_is_refused(client, auth, offline_agent):
+async def test_resume_on_a_thread_that_never_asked_is_refused(client, auth, agent):
     hello = await client.post(CHAT, json={"message": "xin chào"}, headers=auth("u-teacher"))
     r = await resume(client, auth, hello.json()["session_id"])
     assert r.status_code == 409
     assert "Đồng ý" not in [m["text"] for m in (await conversation(client, auth))["messages"]]
 
 
-async def test_conversation_reports_the_pending_confirmation_until_answered(client, auth, new_case, offline_agent):
+async def test_conversation_reports_the_pending_confirmation_until_answered(client, auth, new_case, agent):
     await new_case()
     assert (await conversation(client, auth))["pending"] is None
     first = await ask_to_submit(client, auth)
@@ -336,27 +333,27 @@ async def test_conversation_reports_the_pending_confirmation_until_answered(clie
     assert (await conversation(client, auth))["pending"] is None
 
 
-async def test_conversation_still_loads_when_the_checkpointer_fails(client, auth, new_case, offline_agent, monkeypatch):
+async def test_conversation_still_loads_when_the_checkpointer_fails(client, auth, new_case, agent, monkeypatch):
     await new_case()
     await ask_to_submit(client, auth)
 
     async def broken(*_a, **_k):
         raise RuntimeError("checkpointer không đọc được")
 
-    monkeypatch.setattr(offline_agent, "aget_state", broken)
+    monkeypatch.setattr(agent, "aget_state", broken)
     r = await client.get("/api/v1/assistant/conversation", headers=auth("u-teacher"))
     assert r.status_code == 200
     assert r.json()["pending"] is None and len(r.json()["messages"]) == 2
 
 
-async def test_pending_confirmation_is_cleared_by_a_new_message(client, auth, new_case, offline_agent):
+async def test_pending_confirmation_is_cleared_by_a_new_message(client, auth, new_case, agent):
     await new_case()
     await ask_to_submit(client, auth)
     await client.post(CHAT, json={"message": "xin chào"}, headers=auth("u-teacher"))
     assert (await conversation(client, auth))["pending"] is None
 
 
-async def test_chat_json_interrupt_hides_the_internal_tool_and_arguments(client, auth, new_case, offline_agent):
+async def test_chat_json_interrupt_hides_the_internal_tool_and_arguments(client, auth, new_case, agent):
     case = await new_case()
     r = await client.post(CHAT, json={"message": "Gửi đơn giúp tôi"}, headers=auth("u-teacher"))
     body = r.json()
@@ -365,7 +362,7 @@ async def test_chat_json_interrupt_hides_the_internal_tool_and_arguments(client,
     assert body["confirmation"]["resume_path"] == RESUME
 
 
-async def test_confirmation_question_describes_what_submitting_really_does(client, auth, new_case, offline_agent):
+async def test_confirmation_question_describes_what_submitting_really_does(client, auth, new_case, agent):
     await new_case()
     question = (await ask_to_submit(client, auth))["confirmation"]["question"]
     assert "bắt đầu bố trí" not in question
@@ -385,7 +382,7 @@ async def test_confirmation_question_describes_what_submitting_really_does(clien
     ],
 )
 async def test_confirmation_names_who_really_approves_and_coordinates(
-    client, auth, new_case, offline_agent, who, approvers, coordinator
+    client, auth, new_case, agent, who, approvers, coordinator
 ):
     await new_case(owner=who)
     conf = (await ask_to_submit(client, auth, who=who))["confirmation"]

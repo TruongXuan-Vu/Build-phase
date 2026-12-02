@@ -1,13 +1,11 @@
 """Giải trình công bằng dạy thay (hướng A): chọn lệch gợi ý phải có lý do; tool `my_substitute_summary` và
-`explain_assignment` chỉ đọc, đúng phạm vi người hỏi, số do code tính; luật offline trả lời "vì sao tôi bị phân công" và
-"tôi đã dạy thay bao nhiêu tiết"."""
+`explain_assignment` chỉ đọc, đúng phạm vi người hỏi, số do code tính."""
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.agents.guards import other_person
-from src.agents.offline import decide
 from src.agents.tools import TOOL_REGISTRY
 from src.agents.tools.context import ToolContext
 from src.core.approval_config import get_approval_config
@@ -208,40 +206,6 @@ async def test_explain_without_an_audit_row_says_so_and_the_tools_never_write(wo
     out = run(engine, top, "explain_assignment")
     assert out.ok and "đứng đầu gợi ý nên không cần lý do riêng" in out.text
     assert len(await world.audit(case)) == before
-
-
-# ---------- luật offline ----------
-
-
-@pytest.mark.parametrize(
-    ("query", "tool", "args"),
-    [
-        ("Tôi đã dạy thay bao nhiêu tiết rồi?", "my_substitute_summary", {}),
-        ("So với tổ thì tôi dạy thay nhiều hơn không?", "my_substitute_summary", {}),
-        ("Cô Văn đã dạy thay bao nhiêu tiết?", "my_substitute_summary", {"teacher_name": "van"}),
-        ("Đồng nghiệp trong tổ dạy thay bao nhiêu tiết?", "my_substitute_summary", {"teacher_name": "đồng nghiệp"}),
-        ("Vì sao tôi bị phân công dạy thay?", "explain_assignment", {}),
-        ("Sao tôi bị phân công nhiều thế?", "explain_assignment", {}),
-        ("Vì sao tôi bị phân công tiết 3 ngày 23/11/2026?", "explain_assignment", {"day": "2026-11-23", "period": 3}),
-        ("Tại sao thầy Hùng được bố trí tiết 2?", "explain_assignment", {"teacher_name": "hung", "period": 2}),
-    ],
-)
-def test_offline_rules_route_fairness_questions(query, tool, args):
-    d = decide(query)
-    assert (d.tool_name, d.tool_args) == (tool, args)
-
-
-@pytest.mark.parametrize(
-    "query",
-    [
-        "Xem lịch dạy thay của tôi",
-        "Tôi có được từ chối tiết dạy thay không?",
-        "Tại sao người dạy thay không được từ chối tùy ý?",
-        "Ai bố trí dạy thay?",
-    ],
-)
-def test_offline_rules_keep_the_old_routes(query):
-    assert decide(query).tool_name in {"list_my_substitute_periods", "lookup_policy"}
 
 
 def test_other_person_ignores_the_verb_day_thay_and_first_person():

@@ -11,7 +11,6 @@ import pytest
 
 from src.agents.guards import colleague_stats_route
 from src.agents.nodes import finalize_node, reason_node
-from src.agents.offline import absence_args, decide
 from src.agents.tools.fairness import OTHERS_REFUSAL
 from src.agents.tools.overview import week_range
 from tests.test_cards import scenarios as sc
@@ -101,36 +100,6 @@ def test_week_is_monday_to_sunday_and_sunday_belongs_to_the_week_it_ends():
     assert week_range("this", sunday) == (date(2026, 11, 16), date(2026, 11, 22))
     assert week_range("next", sunday) == (date(2026, 11, 23), date(2026, 11, 29))
     assert week_range("previous", date(2026, 11, 23)) == (date(2026, 11, 16), date(2026, 11, 22))
-
-
-@pytest.mark.parametrize(
-    ("query", "args"),
-    [
-        ("Ai nghỉ trong tuần này?", {"week": "this"}),
-        ("Tuần sau những ai nghỉ?", {"week": "next"}),
-        ("Có ai xin nghỉ tuần trước không?", {"week": "previous"}),
-        ("Ai nghỉ từ 23/11 đến 27/11?", {"date_from": "2026-11-23", "date_to": "2026-11-27"}),
-    ],
-)
-def test_offline_rules_route_who_is_absent(query, args, set_today):
-    set_today("2026-11-22")
-    d = decide(query)
-    assert (d.tool_name, d.tool_args) == ("absences_in_range", args)
-
-
-@pytest.mark.parametrize(
-    ("query", "tool"),
-    [
-        ("Ngày mai nghỉ được không?", None),  # "mai nghỉ" không phải "ai nghỉ"
-        ("Có ai xin nghỉ cần tôi phê duyệt không?", "cases_to_approve"),
-        ("Tôi xin nghỉ ốm thứ 2 tuần sau vì sốt", "draft_leave_request"),
-    ],
-)
-def test_who_is_absent_does_not_swallow_other_intents(query, tool):
-    if tool is None:
-        assert absence_args(query) is None
-    else:
-        assert decide(query).tool_name == tool
 
 
 async def test_absences_cover_the_whole_range_and_group_identical_cases(world, engine, set_today):  # noqa: F811

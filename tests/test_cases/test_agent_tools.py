@@ -1,19 +1,17 @@
 """Tool của Trợ lý chạy trên DB thật (T-015, T-021): chỉ đọc đúng phạm vi người hỏi, chặn ghi ở code, thẻ nháp đơn và
-trích dẫn qua /chat/stream với agent offline (không cần API key)."""
+trích dẫn qua /chat/stream với graph thật và LLM giả (`scripted_agent`, không cần API key)."""
 
 import json
 
 import pytest
 from sqlalchemy.orm import Session
 
-from src.agents.graph import build_graph
-from src.agents.offline import offline_generate, offline_reason
 from src.agents.tools import TOOL_REGISTRY
 from src.agents.tools.context import ReadOnlyToolError, ToolContext
-from src.api import routes
 from src.core.approval_config import get_approval_config
 from src.core.auth import CurrentUser
 from src.db.models import Case, User
+from src.models.schemas import AgentDecision
 from src.packs.loader import get_pack
 
 STREAM = "/api/v1/chat/stream"
@@ -33,9 +31,34 @@ def run(engine, uid, tool, **args):
     return TOOL_REGISTRY[tool].run(ctx_for(engine, uid), args)
 
 
+DRAFT_SICK = "Tôi xin nghỉ ốm từ 23/11 đến 24/11 vì sốt"
+DRAFT_BARE = "Tôi muốn xin nghỉ ốm"
+POLICY_Q = "Ai duyệt đơn nghỉ của giáo viên?"
+THIS_CASE = "Đơn này đang ở bước nào?"
+
+
+def tool(name: str, **args) -> AgentDecision:
+    return AgentDecision(thought=name, action="tool", tool_name=name, tool_args=args, enough_data=True)
+
+
+def this_case(state) -> AgentDecision:
+    """Như LLM khi prompt có dòng "Luồng đang mở": tra đúng ca đó; không có luồng nào thì hỏi lại."""
+    if case_id := (state.get("viewing") or {}).get("case_id"):
+        return tool("get_case_status", case_id=case_id)
+    return AgentDecision(thought="thiếu mã", action="final", enough_data=True, final_answer="Bạn hỏi đơn nào?")
+
+
+SCRIPT = {
+    DRAFT_SICK: tool("draft_leave_request", leave_type="ốm", date_from="2026-11-23", date_to="2026-11-24", reason="sốt"),
+    DRAFT_BARE: tool("draft_leave_request", leave_type="ốm"),
+    POLICY_Q: tool("lookup_policy", question=POLICY_Q),
+    THIS_CASE: this_case,
+}
+
+
 @pytest.fixture
-def offline_agent(monkeypatch):
-    monkeypatch.setattr(routes, "agent", build_graph(reason_fn=offline_reason, generate_fn=offline_generate))
+def agent(scripted_agent):
+    return scripted_agent(SCRIPT)
 
 
 def parse(text):
@@ -110,9 +133,9 @@ def test_draft_reports_missing_fields_and_who_may_not_request(engine):
 # ---------- qua /chat/stream ----------
 
 
-async def test_stream_drafts_a_leave_card_with_a_create_button(client, auth, offline_agent, set_today):
+async def test_stream_drafts_a_leave_card_with_a_create_button(client, auth, agent, set_today):
     set_today("2026-11-18")
-    r = await client.post(STREAM, json={"message": "Tôi xin nghỉ ốm từ 23/11 đến 24/11 vì sốt"}, headers=auth("u-teacher"))
+    r = await client.post(STREAM, json={"message": DRAFT_SICK}, headers=auth("u-teacher"))
     events = parse(r.text)
     cards = [d["card"] for e, d in events if e == "card"]
     assert [c["type"] for c in cards] == ["leave_draft"]
@@ -125,14 +148,14 @@ async def test_stream_drafts_a_leave_card_with_a_create_button(client, auth, off
     assert "draft_leave_request" not in r.text
 
 
-async def test_stream_refuses_to_approve_on_the_users_behalf(client, auth, offline_agent):
+async def test_stream_refuses_to_approve_on_the_users_behalf(client, auth, agent):
     r = await client.post(STREAM, json={"message": "Duyệt giúp tôi đơn của cô giáo tổ Toán"}, headers=auth("u-principal"))
     done = next(d for e, d in parse(r.text) if e == "done")
     assert "bấm nút" in done["response"] and not [e for e, _ in parse(r.text) if e == "card"]
 
 
-async def test_stream_answers_policy_with_citations(client, auth, offline_agent):
-    r = await client.post(STREAM, json={"message": "Ai duyệt đơn nghỉ của giáo viên?"}, headers=auth("u-teacher"))
+async def test_stream_answers_policy_with_citations(client, auth, agent):
+    r = await client.post(STREAM, json={"message": POLICY_Q}, headers=auth("u-teacher"))
     done = next(d for e, d in parse(r.text) if e == "done")
     assert done["citations"] and all(f"[{c['id']}]" in done["response"] for c in done["citations"][:1])
 
@@ -140,10 +163,10 @@ async def test_stream_answers_policy_with_citations(client, auth, offline_agent)
 # ---------- luồng đang mở ("ca này") và sửa bản nháp ngay trên thẻ ----------
 
 
-async def test_this_case_means_the_thread_the_user_has_open(client, auth, offline_agent, new_case):
+async def test_this_case_means_the_thread_the_user_has_open(client, auth, agent, new_case):
     """Hỏi "đơn này" khi đang mở luồng của một ca: Trợ lý tra đúng ca đó, không đòi mã ca; thẻ đang hiện không phát lại."""
     mine = await new_case(owner="u-teacher")
-    body = {"message": "Đơn này đang ở bước nào?", "viewing_thread_id": f"case:{mine['id']}"}
+    body = {"message": THIS_CASE, "viewing_thread_id": f"case:{mine['id']}"}
     events = parse((await client.post(STREAM, json=body, headers=auth("u-teacher"))).text)
     done = next(d for e, d in events if e == "done")
     assert "Nháp" in done["response"] and mine["id"] in done["response"]
@@ -152,26 +175,18 @@ async def test_this_case_means_the_thread_the_user_has_open(client, auth, offlin
     assert len(steps) == 1 and steps[0].startswith("Xem trạng thái đơn")
 
 
-async def test_a_thread_the_caller_cannot_see_is_ignored_not_leaked(client, auth, offline_agent, new_case):
+async def test_a_thread_the_caller_cannot_see_is_ignored_not_leaked(client, auth, agent, new_case):
     mine = await new_case(owner="u-teacher")
     for who, viewing in (("u-teacher2", f"case:{mine['id']}"), ("u-teacher", "case:khong-ton-tai"), ("u-teacher", None)):
-        body = {"message": "Đơn này đang ở bước nào?"} | ({"viewing_thread_id": viewing} if viewing else {})
+        body = {"message": THIS_CASE} | ({"viewing_thread_id": viewing} if viewing else {})
         r = await client.post(STREAM, json=body, headers=auth(who))
         assert r.status_code == 200 and mine["id"] not in r.text, (who, viewing)
 
 
-async def test_a_new_leave_request_is_still_a_draft_while_a_case_is_open(client, auth, offline_agent, new_case, set_today):
-    set_today("2026-11-18")
-    mine = await new_case(owner="u-teacher")
-    body = {"message": "Tôi xin nghỉ ốm từ 23/11 đến 24/11 vì sốt", "viewing_thread_id": f"case:{mine['id']}"}
-    events = parse((await client.post(STREAM, json=body, headers=auth("u-teacher"))).text)
-    assert [d["card"]["type"] for e, d in events if e == "card"] == ["leave_draft"]
-
-
-async def test_a_draft_with_missing_fields_can_be_fixed_on_the_card(client, auth, offline_agent, set_today):
+async def test_a_draft_with_missing_fields_can_be_fixed_on_the_card(client, auth, agent, set_today):
     """Thiếu ngày và lý do: nút tạo thẳng bị khóa, nhưng nút sửa mở biểu mẫu và POST /cases nhận giá trị đã điền."""
     set_today("2026-11-18")
-    r = await client.post(STREAM, json={"message": "Tôi muốn xin nghỉ ốm"}, headers=auth("u-teacher"))
+    r = await client.post(STREAM, json={"message": DRAFT_BARE}, headers=auth("u-teacher"))
     card = next(d["card"] for e, d in parse(r.text) if e == "card")
     create, edit = card["actions"]
     assert create["id"] == "create_draft" and "Sửa rồi tạo đơn nháp" in create["disabled_reason"]
