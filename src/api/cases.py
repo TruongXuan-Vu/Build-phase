@@ -72,8 +72,27 @@ class DecisionBody(BaseModel):
     action: str
     note: str | None = Field(default=None, max_length=2000)  # bắt buộc với request_changes và return
     version: int = Field(ge=1)
-    # Duyệt một phần: các tiết ngoại lệ giữ lại chờ tổ trưởng chốt (chỉ dùng với approve)
+    # Duyệt một phần: các tiết ngoại lệ giữ lại chờ tổ trưởng chốt (chỉ dùng với approve), theo ngày + số tiết hoặc id tiết
     hold: list[HoldItem] = Field(default_factory=list, max_length=200)
+    hold_period_ids: list[str] = Field(default_factory=list, max_length=500)
+
+
+class PlanItem(BaseModel):
+    """Một tiết trong phương án chuẩn bị trước duyệt: có `teacher_id` thì ghi người dự kiến, không có thì bỏ phương án."""
+
+    period_id: str = Field(min_length=1, max_length=64)
+    teacher_id: str | None = Field(default=None, min_length=1, max_length=64)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class PlanBody(BaseModel):
+    """Phương án theo tiết (`assignments`) hoặc một người (`teacher_id`) cho `period_ids` (trống = tiết chưa có phương án)."""
+
+    version: int = Field(ge=1)
+    assignments: list[PlanItem] | None = Field(default=None, max_length=500)
+    teacher_id: str | None = Field(default=None, min_length=1, max_length=64)
+    period_ids: list[str] | None = Field(default=None, max_length=500)
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class NoteBody(VersionBody):
@@ -160,7 +179,9 @@ class PeriodOut(BaseModel):
     subject: str | None
     period: int | None
     status: str  # open | assigned | exemption_requested | makeup | done
-    held: bool = False  # tiết ngoại lệ BGH giữ lại khi duyệt một phần, chờ tổ trưởng chốt
+    held: bool = False  # tiết ngoại lệ BGH giữ lại khi duyệt một phần, chờ tổ trưởng chốt (chỉ người xem được phương án)
+    # Người dự kiến trong phương án chuẩn bị trước duyệt (chưa được báo); chỉ BGH và tổ trưởng cùng tổ thấy
+    planned_teacher_id: str | None = None
     makeup_date: date | None
     teacher_id: str | None
     proposal_id: str | None
@@ -259,7 +280,13 @@ def _substitute(p: SubstituteProposal, hide_reason: bool = False) -> SubstituteO
 
 
 def _period(
-    p: CasePeriod, prop: SubstituteProposal | None, *, hide_reason: bool = False, left: int | None = None
+    p: CasePeriod,
+    prop: SubstituteProposal | None,
+    *,
+    hide_reason: bool = False,
+    left: int | None = None,
+    planned: SubstituteProposal | None = None,
+    show_plan: bool = True,
 ) -> PeriodOut:
     mine = left is not None and prop is not None and prop.status in ("assigned", "exemption_requested")
     return PeriodOut(
@@ -271,7 +298,8 @@ def _period(
         subject=p.subject,
         period=p.period,
         status=p.status,
-        held=bool(p.held),
+        held=bool(p.held) and show_plan,
+        planned_teacher_id=planned.teacher_id if planned is not None and show_plan else None,
         makeup_date=p.makeup_date,
         teacher_id=prop.teacher_id if prop else None,
         proposal_id=prop.id if prop else None,
@@ -286,9 +314,29 @@ def _periods_for(session: Session, case: Case, user: CurrentUser, config: Approv
     """Các tiết của ca như `user` được thấy: người xin nghỉ không thấy lý do xin miễn; người thay thấy số lượt còn lại."""
     hide = user.id == case.requester_id
     left = svc.exemptions_left(session, case, user.id, config)
+    show_plan = svc.sees_plan(session, user, case, config)
+    planned = substitutes.planned_proposals(session, case) if show_plan else {}
     return [
-        _period(p, prop, hide_reason=hide, left=left if prop is not None and prop.teacher_id == user.id else None)
+        _period(
+            p,
+            prop,
+            hide_reason=hide,
+            left=left if prop is not None and prop.teacher_id == user.id else None,
+            planned=planned.get(p.id),
+            show_plan=show_plan,
+        )
         for p, prop in svc.period_views(session, case)
+    ]
+
+
+def _proposals_for(session: Session, case: Case, user: CurrentUser, config: ApprovalConfig) -> list[SubstituteOut]:
+    """Bản ghi bố trí như `user` được thấy: phương án dự kiến (`planned`) chỉ hiện với người xem được phương án."""
+    hide = user.id == case.requester_id
+    show_plan = svc.sees_plan(session, user, case, config)
+    return [
+        _substitute(p, hide)
+        for p in substitutes.list_proposals(session, case)
+        if show_plan or p.status != substitutes.PLANNED
     ]
 
 
@@ -297,7 +345,7 @@ def _detail(session: Session, case: Case, user: CurrentUser, config: ApprovalCon
     return CaseDetail(
         **_out(case).model_dump(),
         approval_steps=[_step(s, hide) for s in svc.list_steps(session, case)],
-        substitutes=[_substitute(p, hide) for p in substitutes.list_proposals(session, case)],
+        substitutes=_proposals_for(session, case, user, config),
         periods=_periods_for(session, case, user, config),
     )
 
@@ -348,7 +396,12 @@ def case_audit(
 ) -> list[AuditOut]:
     case = svc.get_case(session, user, case_id, config)
     hide = user.id == case.requester_id
-    return [_audit(a, hide) for a in svc.audit_trail(session, user, case_id, config)]
+    show_plan = svc.sees_plan(session, user, case, config)  # phương án dự kiến chưa báo ai, không lộ qua nhật ký
+    return [
+        _audit(a, hide)
+        for a in svc.audit_trail(session, user, case_id, config)
+        if show_plan or a.action != "case.plan"
+    ]
 
 
 @router.get("/{case_id}/periods", response_model=list[PeriodOut])
@@ -358,7 +411,7 @@ def case_periods(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[PeriodOut]:
-    """Các tiết của ca (sinh khi duyệt) kèm trạng thái, người thay hiện tại và ngày dạy bù. Ai xem được ca thì xem được.
+    """Các tiết của ca (sinh khi gửi duyệt) kèm trạng thái, người thay hiện tại và ngày dạy bù. Ai xem được ca thì xem được.
     Người xin nghỉ không thấy `exemption_reason`; người thay thấy `exemptions_left` ở tiết của mình."""
     return _periods_for(session, svc.get_case(session, user, case_id, config), user, config)
 
@@ -384,9 +437,7 @@ def list_substitutes(
 ) -> list[SubstituteOut]:
     """Các lần bố trí người thay của ca. Chưa có xếp hạng (xem src/services/substitutes.py). Người xin nghỉ (dù là tổ
     trưởng hay BGH) không thấy `exemption_reason`."""
-    case = svc.get_case(session, user, case_id, config)
-    hide = user.id == case.requester_id
-    return [_substitute(p, hide) for p in substitutes.list_proposals(session, case)]
+    return _proposals_for(session, svc.get_case(session, user, case_id, config), user, config)
 
 
 # ---------- người tạo đơn ----------
@@ -491,7 +542,8 @@ def decide_case(
     người đã quyết định. `hold` = duyệt một phần (tiết ngoại lệ chờ tổ trưởng chốt); `return` trả gói cho tổ trưởng."""
     hold = [svc.HoldRef(h.date, h.period) for h in body.hold]
     case = svc.decide(
-        session, user, case_id, action=body.action, version=body.version, note=body.note, hold=hold, config=config
+        session, user, case_id, action=body.action, version=body.version, note=body.note, hold=hold,
+        hold_period_ids=body.hold_period_ids, config=config,
     )
     session.commit()
     return _out(case)
@@ -509,6 +561,29 @@ def resubmit_case(
     case = svc.resubmit(session, user, case_id, body.version, body.note, config)
     session.commit()
     return _out(case)
+
+
+@router.post("/{case_id}/plan", response_model=CaseDetail)
+def plan_case(
+    case_id: str,
+    body: PlanBody,
+    user: CurrentUser = Depends(COORDINATOR),
+    session: Session = Depends(get_session),
+    config: ApprovalConfig = Depends(get_approval_config),
+) -> CaseDetail:
+    """Tổ trưởng chuẩn bị phương án dạy thay khi đơn đang chờ duyệt hoặc bị trả lại. Người được dự kiến CHƯA được báo;
+    Ban Giám hiệu duyệt thì phương án của các tiết không bị giữ lại thành phân công."""
+    items = (
+        None
+        if body.assignments is None
+        else [svc.Assignment(a.period_id, a.teacher_id, None, (a.note or "").strip() or None) for a in body.assignments]
+    )
+    case = svc.plan(
+        session, user, case_id, version=body.version, assignments=items, teacher_id=body.teacher_id,
+        period_ids=body.period_ids, note=body.note, config=config,
+    )
+    session.commit()
+    return _detail(session, case, user, config)
 
 
 # ---------- sau duyệt: bố trí, báo hoàn thành, xin miễn, dạy bù ----------

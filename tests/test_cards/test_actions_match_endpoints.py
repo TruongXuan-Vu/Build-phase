@@ -108,3 +108,40 @@ async def test_the_matrix_exercises_enabled_and_locked_buttons(world, client, au
     assert ("u-teacher2", "assigned_to_me", "report_done") in seen["enabled"]
     assert ("u-admin", "replan", "resolve_replace") in seen["locked"]
     assert ("u-teacher2", "replan", "resolve_replace") not in seen["enabled"]
+
+
+async def _seen(client, auth, case) -> dict[str, set]:
+    seen = {"enabled": set(), "locked": set()}
+    for viewer in sc.VIEWERS:
+        r = await client.get(f"/api/v1/cases/{case['id']}/cards", headers=auth(viewer))
+        if r.status_code != 200:
+            continue
+        for card in r.json():
+            for a in card["actions"]:
+                seen["locked" if a["disabled_reason"] else "enabled"].add((viewer, card["type"], a["id"]))
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("name", "enabled", "locked"),
+    [
+        ("planned", [("u-principal", "pending_approval", "approve_partial"), ("u-bgh-a", "pending_approval", "return"),
+                     ("u-head", "period_plan", "plan_pick")],
+         [("u-head", "pending_approval", "return"), ("u-head", "pending_approval", "approve_partial")]),
+        ("returned", [("u-head", "period_plan", "resubmit")], []),
+        ("partial", [("u-teacher", "own_request", "request_cancel"), ("u-head", "period_plan", "assign_one")], []),
+        ("cancel_requested", [("u-principal", "pending_approval", "approve_cancel"),
+                              ("u-bgh-a", "pending_approval", "deny_cancel")],
+         [("u-teacher", "own_request", "request_cancel"), ("u-head", "pending_approval", "approve_cancel")]),
+        ("cancel_requested_after_done", [("u-principal", "pending_approval", "deny_cancel")],
+         [("u-principal", "pending_approval", "approve_cancel")]),
+    ],
+)  # fmt: skip
+async def test_new_operations_have_buttons_enabled_and_locked_for_the_right_people(
+    name, enabled, locked, world, client, auth
+):
+    """Mọi thao tác mới (trả lại, duyệt một phần, gửi lại, chuẩn bị phương án, xin hủy và quyết định xin hủy) có nút; ma
+    trận ở trên đã đối chiếu từng nút với endpoint theo cả hai chiều (bấm được thì endpoint nhận, khóa thì từ chối)."""
+    seen = await _seen(client, auth, await sc.SCENARIOS[name](world))
+    assert set(enabled) <= seen["enabled"], seen
+    assert set(locked) <= seen["locked"], seen

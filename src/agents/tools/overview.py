@@ -76,6 +76,21 @@ def _approvable(s, ctx: ToolContext) -> list:
     return out
 
 
+def _cancel_requests(s, ctx: ToolContext) -> list:
+    """Đơn đã duyệt có yêu cầu xin hủy nghỉ đang chờ mà CHÍNH người hỏi quyết định được (đúng luật của FSM)."""
+    actor = case_svc._actor(s, ctx.user, ctx.cfg)
+    out = []
+    for case in case_svc.list_cases(s, ctx.user, config=ctx.cfg):
+        if case.cancel_requested_at is None or case.state not in fsm.CANCEL_REQUESTABLE_STATES:
+            continue
+        try:
+            fsm._approval_authority(case_svc._facts(s, case, ctx.cfg), actor, ctx.cfg)
+        except Forbidden:
+            continue
+        out.append(case)
+    return out
+
+
 def _open_periods_i_coordinate(s, ctx: ToolContext, day: date | None = None) -> list[tuple]:
     """(ca, [tiết chưa có người]) cho các ca người hỏi ĐƯỢC bố trí (đúng quyền như nút trên thẻ)."""
     if ctx.cfg.coordinator_scope(ctx.user.role) is None:
@@ -121,16 +136,26 @@ def cases_to_approve(ctx: ToolContext, _: NoArgs) -> ToolResult:
                 )
             return ToolResult(text, card_refs=[f"case:{c.id}" for c, _ in todo[:MAX_CASES]])
         cases = _approvable(s, ctx)
-        if not cases:
+        cancels = _cancel_requests(s, ctx)
+        if not cases and not cancels:
             return ToolResult("Hiện không có đơn nào chờ bạn duyệt.")
         names = _leave_names(ctx)
+        parts: list[str] = []
         shown = cases[:MAX_CASES]
-        more = f" (và {len(cases) - len(shown)} đơn khác)" if len(cases) > len(shown) else ""
-        lines = [_case_brief(s, c, names, with_name=True) for c in shown]
-        return ToolResult(
-            f"Có {len(cases)} đơn chờ bạn duyệt{more}; duyệt bằng nút trên thẻ của từng đơn:\n- " + "\n- ".join(lines),
-            card_refs=[f"case:{c.id}" for c in shown],
-        )
+        if cases:
+            more = f" (và {len(cases) - len(shown)} đơn khác)" if len(cases) > len(shown) else ""
+            lines = [_case_brief(s, c, names, with_name=True) for c in shown]
+            parts.append(
+                f"Có {len(cases)} đơn chờ bạn duyệt{more}; duyệt bằng nút trên thẻ của từng đơn:\n- " + "\n- ".join(lines)
+            )
+        shown_cancels = cancels[: max(MAX_CASES - len(shown), 0)]
+        if cancels:
+            lines = [_case_brief(s, c, names, with_name=True) for c in shown_cancels]
+            parts.append(
+                f"Có {len(cancels)} yêu cầu xin hủy nghỉ chờ bạn quyết định (đồng ý hoặc không, bằng nút trên thẻ)"
+                + (":\n- " + "\n- ".join(lines) if lines else ".")
+            )
+        return ToolResult("\n".join(parts), card_refs=[f"case:{c.id}" for c in [*shown, *shown_cancels]])
 
 
 class DayArgs(_Args):

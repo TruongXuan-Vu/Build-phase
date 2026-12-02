@@ -556,27 +556,28 @@ def test_two_writers_flipping_the_same_period_status_only_one_succeeds(session):
     assert period.status == "assigned"
 
 
-def test_approving_generates_periods_from_the_timetable_in_the_same_transaction(session):
+def test_submitting_generates_periods_from_the_timetable_in_the_same_transaction(session):
     session.add_all(
         [_slot("u-teacher", 1, 1), _slot("u-teacher", 1, 3, "7A"), _slot("u-teacher", 3, 2), _slot("u-teacher2", 2, 1)]
     )
     session.commit()
     c = draft(session, date_to=FRI)
+    assert periods.list_periods(session, c) == []  # nháp: chưa có tiết
     svc.submit(session, TEACHER, c.id, 1)
-    session.commit()
-    assert periods.list_periods(session, c) == []  # chưa duyệt: chưa có tiết
-    svc.decide(session, PRINCIPAL, c.id, action="approve", version=2)
-    ps = periods.list_periods(session, c)
+    ps = periods.list_periods(session, c)  # gửi duyệt: có tiết để tổ trưởng chuẩn bị phương án
     assert [(p.date, p.period, p.class_id, p.status) for p in ps] == [
         (MON, 1, "6A", "open"),
         (MON, 3, "7A", "open"),
         (WED, 2, "6A", "open"),
     ]  # tiết của giáo viên khác không vào ca này
-    approve = svc.audit_trail(session, PRINCIPAL, c.id)[-1].tool_result
-    assert approve["to"] == "awaiting_substitute" and [e["period_id"] for e in approve["periods"]] == [p.id for p in ps]
     session.rollback()  # chưa commit: sinh tiết và chuyển trạng thái cùng một giao dịch nên rollback mất cả hai
     session.refresh(c)
-    assert (c.state, periods.list_periods(session, c)) == ("awaiting_approval", [])
+    assert (c.state, periods.list_periods(session, c)) == ("draft", [])
+    svc.submit(session, TEACHER, c.id, 1)
+    svc.decide(session, PRINCIPAL, c.id, action="approve", version=2)
+    approve = svc.audit_trail(session, PRINCIPAL, c.id)[-1].tool_result
+    ps = periods.list_periods(session, c)
+    assert approve["to"] == "awaiting_substitute" and [e["period_id"] for e in approve["periods"]] == [p.id for p in ps]
 
 
 def test_generating_twice_does_not_duplicate_periods(session):
@@ -595,7 +596,7 @@ def test_period_actions_need_an_approved_case(session):
     svc.submit(session, TEACHER, c.id, 1)
     with pytest.raises(InvalidTransition):
         svc.schedule_makeup(session, PRINCIPAL, c.id, version=2)
-    assert periods.list_periods(session, c) == []
+    assert [p.status for p in periods.list_periods(session, c)] == ["open"]  # tiết có sẵn nhưng chưa bố trí được
 
 
 def test_case_state_follows_the_periods_through_a_full_cycle(session):

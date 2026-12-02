@@ -19,7 +19,8 @@ Luồng (docs/ontology.md §2, theo Quy trình v2):
                           makeup_pending --report_done (người điều phối)--> completed
     (cancel = rút đơn: người tạo rút được trước khi duyệt xong, kể cả khi đơn đang bị trả lại cho tổ trưởng)
     (sau duyệt: người tạo xin hủy nghỉ `request_cancel` kèm lý do -> BGH `approve_cancel` (ca -> cancelled) hoặc
-     `deny_cancel` (ca giữ nguyên); xin hủy là cờ trên ca, không phải trạng thái)
+     `deny_cancel` (ca giữ nguyên); xin hủy là cờ trên ca, không phải trạng thái; có tiết dạy xong trong lúc chờ thì
+     chỉ còn `deny_cancel`)
 
 Duyệt MỘT bước bởi Ban Giám hiệu: hiệu trưởng hoặc phó hiệu trưởng (`co_approver_role`), cùng quyền, KHÔNG có ủy
 quyền, một cơ sở. Ai duyệt trước thì người kia nhận 409 (ca không còn chờ duyệt). Đơn của chính phó hiệu trưởng chỉ
@@ -231,6 +232,12 @@ def _decide_cancel(facts: CaseFacts, act: Action, actor: Actor, config: Approval
     if not facts.cancel_requested or facts.state not in CANCEL_REQUESTABLE_STATES:
         raise InvalidTransition("Đơn không có yêu cầu xin hủy nghỉ nào đang chờ (có thể người khác đã xử lý)")
     _approval_authority(facts, actor, config)
+    if act is Action.APPROVE_CANCEL and facts.any_period_done:
+        # Tiết vẫn chạy trong lúc yêu cầu chờ: có người đã dạy thay/dạy bù xong thì không hủy ca được nữa, chỉ từ chối
+        raise InvalidTransition(
+            "Đã có tiết được dạy thay hoặc dạy bù xong trong lúc chờ, không đồng ý hủy nghỉ được nữa; hãy chọn "
+            "không đồng ý"
+        )
     to_state = CANCELLED if act is Action.APPROVE_CANCEL else facts.state
     return Transition(act, facts.state, to_state, actor.id)
 

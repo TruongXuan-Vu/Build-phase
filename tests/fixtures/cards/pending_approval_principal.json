@@ -100,6 +100,34 @@
           "disabled_reason": null
         },
         {
+          "id": "return",
+          "label": "Trả lại cho tổ trưởng",
+          "kind": "secondary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/decision",
+          "headers": null,
+          "body_template": {
+            "action": "return",
+            "note": "{{note}}",
+            "version": 3
+          },
+          "inputs": [
+            {
+              "name": "note",
+              "kind": "note",
+              "label": "Lý do trả lại (tổ trưởng sẽ thấy)",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
+          "confirm": null,
+          "disabled_reason": null
+        },
+        {
           "id": "request_changes",
           "label": "Yêu cầu sửa",
           "kind": "secondary",
