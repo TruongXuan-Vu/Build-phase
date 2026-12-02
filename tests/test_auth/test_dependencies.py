@@ -116,9 +116,19 @@ def test_require_roles_needs_at_least_one_valid_name():
         require_roles("")
 
 
-def test_require_roles_exposes_declared_roles_and_accepts_any_string():
-    dep = require_roles("registrar", "vai_tro_moi")
-    assert dep.allowed_roles == {"registrar", "vai_tro_moi"}
+async def test_require_roles_accepts_a_role_name_only_the_pack_knows(http, make_app, bearer, engine):
+    def setup(app):
+        @app.get("/new-role")
+        def new_role(user: CurrentUser = Depends(require_roles("registrar", "vai_tro_moi"))):
+            return {"role": user.role}
+
+    with Session(engine) as s:
+        s.get(User, "u-teacher").extra_roles = ["vai_tro_moi"]
+        s.commit()
+    async with http(make_app(setup)) as c:
+        allowed = await c.get("/new-role", headers=bearer(role="vai_tro_moi"))
+        other = await c.get("/new-role", headers=bearer())
+    assert (allowed.status_code, other.status_code) == (200, 403)
 
 
 async def test_require_roles_denied_gives_a_specific_reason_for_that_role(http, make_app, bearer):

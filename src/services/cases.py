@@ -730,17 +730,14 @@ def _period_action(
                 f"Không có tiết nào ở trạng thái {sorted(pf.APPLICABLE_STATUSES[act])} để '{act.value}'"
             )
         ok: list[tuple[CasePeriod, pf.PeriodTransition]] = []
-        denied: Forbidden | None = None
-        too_early: InvalidTransition | None = None
+        refusals: list[Forbidden | InvalidTransition] = []
         for p in candidates:
             try:
                 ok.append((p, run(p, act)))
-            except Forbidden as exc:
-                denied = denied or exc
-            except InvalidTransition as exc:
-                too_early = too_early or exc
+            except (Forbidden, InvalidTransition) as exc:
+                refusals.append(exc)
         if not ok:
-            raise denied or too_early
+            raise next((e for e in refusals if isinstance(e, Forbidden)), refusals[0])
         return ok
 
     steps: list[_Step] = []

@@ -56,6 +56,13 @@ class User(Base):
         return list(dict.fromkeys([self.role, *(r for r in (self.extra_roles or []) if isinstance(r, str) and r)]))
 
 
+class RevokedLogin(Base):
+    __tablename__ = "revoked_logins"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Case(Base):
     __tablename__ = "cases"
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -209,6 +210,10 @@ class Replay:
     ranked_by_pack: bool
 
 
+def _one_less[K](counts: Mapping[K, int], key: K) -> dict[K, int]:
+    return {**counts, key: max(counts.get(key, 0) - 1, 0)}
+
+
 def replay_for_period(
     session: Session, case: Case, period: CasePeriod, chosen_id: str, counted: bool, cfg: ApprovalConfig, pack: Pack | None
 ) -> Replay | None:
@@ -217,15 +222,11 @@ def replay_for_period(
     rule = pack.substitute
     world = build_world(session, case, [period], cfg, exclude={})
     if counted:
-        d, wk, ym = period.date, ranking.iso_week(period.date), (period.date.year, period.date.month)
-        for counter, key in (
-            (world.year_substitutes, chosen_id),
-            (world.month_substitutes, (chosen_id, ym)),
-            (world.day_load, (chosen_id, d)),
-            (world.week_load, (chosen_id, wk)),
-        ):
-            if counter.get(key, 0) > 0:
-                counter[key] -= 1
+        d = period.date
+        world.year_substitutes = _one_less(world.year_substitutes, chosen_id)
+        world.month_substitutes = _one_less(world.month_substitutes, (chosen_id, (d.year, d.month)))
+        world.day_load = _one_less(world.day_load, (chosen_id, d))
+        world.week_load = _one_less(world.week_load, (chosen_id, ranking.iso_week(d)))
         world.busy = world.busy - {(chosen_id, d, period.period)}
     if rule.warn_on_exam:
         world.exams = exam_slots(session, case.tenant_id, [period.date])

@@ -1,7 +1,10 @@
-.PHONY: run test lint format typecheck eval check clean
+.PHONY: run dev test lint format typecheck eval check clean
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
+
+dev:
+	scripts/dev.sh
 
 test:
 	pytest tests/ -v

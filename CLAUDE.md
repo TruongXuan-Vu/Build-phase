@@ -31,6 +31,7 @@
 ## Commands hay dùng
 
 ```bash
+make dev           # cả hệ thống trên máy: Postgres, database p069_v2, dữ liệu mẫu, API :8000, giao diện v2 :5273
 make test          # pytest
 make lint          # ruff check
 make run           # uvicorn

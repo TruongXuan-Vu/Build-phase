@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from src.core.errors import register_error_handlers
-from src.core.security import create_access_token, hash_password
+from src.core.security import create_access_token, hash_password, new_login
 from src.db.base import Base, get_session
 from src.db.models import User
 
@@ -56,8 +56,8 @@ def make_app(engine):
 
 @pytest.fixture
 def token_for():
-    def _token(user_id="u-teacher", tenant_id="t1", role="teacher", **kw) -> str:
-        return create_access_token(user_id=user_id, tenant_id=tenant_id, role=role, **kw)
+    def _token(user_id="u-teacher", tenant_id="t1", role="teacher", now=None) -> str:
+        return create_access_token(user_id=user_id, tenant_id=tenant_id, role=role, login=new_login(now), now=now)
 
     return _token
 

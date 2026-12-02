@@ -13,6 +13,7 @@ from src.core.security import (
     create_refresh_token,
     decode_access_token,
     decode_refresh_token,
+    new_login,
     refresh_lifetime,
 )
 from src.db.models import User
@@ -82,8 +83,8 @@ async def test_refresh_without_a_cookie_is_401_and_without_the_app_header_is_403
 
 async def test_the_two_token_kinds_are_not_interchangeable(http, real_app):
     """Token làm mới không dùng làm Bearer được; access token không dùng làm cookie làm mới được."""
-    refresh = create_refresh_token(user_id="u-teacher", tenant_id="t1", role="teacher")
-    access = create_access_token(user_id="u-teacher", tenant_id="t1", role="teacher")
+    refresh = create_refresh_token(user_id="u-teacher", tenant_id="t1", role="teacher", login=new_login())
+    access = create_access_token(user_id="u-teacher", tenant_id="t1", role="teacher", login=new_login())
     with pytest.raises(Unauthenticated):
         decode_access_token(refresh)
     with pytest.raises(Unauthenticated):
@@ -111,13 +112,13 @@ async def test_switching_role_moves_the_cookie_to_the_new_role_and_keeps_the_ses
         s.commit()
     async with http(real_app) as c:
         login = await _login(c)
-        started = decode_refresh_token(_cookie_attrs(login)["value"]).session_started
+        before = decode_refresh_token(_cookie_attrs(login)["value"])
         token = login.json()["access_token"]
         switched = await c.post(SWITCH, json={"role": "dept_head"}, headers={"Authorization": f"Bearer {token}"})
         r = await c.post(REFRESH, headers=APP)
     assert switched.status_code == 200
     moved = decode_refresh_token(_cookie_attrs(switched)["value"])
-    assert moved.role == "dept_head" and moved.session_started == started
+    assert moved.role == "dept_head" and moved.login == before.login
     assert r.status_code == 200 and r.json()["user"]["role"] == "dept_head"  # tải lại trang vẫn ở vai trò vừa chọn
 
 
@@ -134,7 +135,7 @@ async def test_refresh_stops_working_when_the_role_or_account_is_gone(http, real
         lost_role = await c.post(REFRESH, headers=APP)
         c.cookies.set(
             REFRESH_COOKIE,
-            create_refresh_token(user_id="u-khong-con", tenant_id="t1", role="teacher"),
+            create_refresh_token(user_id="u-khong-con", tenant_id="t1", role="teacher", login=new_login()),
             domain="test",
             path=REFRESH_COOKIE_PATH,
         )
@@ -144,14 +145,14 @@ async def test_refresh_stops_working_when_the_role_or_account_is_gone(http, real
 
 def test_a_session_has_a_hard_stop_however_often_it_is_refreshed():
     s = get_settings()
-    now = datetime.now(UTC)
-    fresh = refresh_lifetime(now, s, now)
+    now = datetime.now(UTC).replace(microsecond=0)
+    fresh = refresh_lifetime(new_login(now), s, now)
     assert fresh == timedelta(hours=s.refresh_expire_hours)
     # sắp chạm hạn tổng: token mới chỉ sống tới đúng mốc đó, không gia hạn thêm
-    almost = now - timedelta(days=s.refresh_max_days) + timedelta(minutes=30)
+    almost = new_login(now - timedelta(days=s.refresh_max_days) + timedelta(minutes=30))
     assert refresh_lifetime(almost, s, now) == timedelta(minutes=30)
-    token = create_refresh_token(user_id="u", tenant_id="t", role="teacher", session_started=almost, now=now)
-    assert decode_refresh_token(token, now=now).session_started == almost.replace(microsecond=0)
+    token = create_refresh_token(user_id="u", tenant_id="t", role="teacher", login=almost, now=now)
+    assert decode_refresh_token(token, now=now).login == almost
     with pytest.raises(Unauthenticated):
         decode_refresh_token(token, now=now + timedelta(minutes=31))  # quá hạn tổng: đăng nhập lại
 

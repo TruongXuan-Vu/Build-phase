@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 
 from src.core.clock import VN_TZ
+from src.models.cards import Tone
 
 CASE_STATE_LABELS: dict[str, str] = {
     "draft": "Nháp",
@@ -19,7 +20,7 @@ CASE_STATE_LABELS: dict[str, str] = {
     "cancelled": "Đã hủy",
 }
 
-CASE_STATE_TONES: dict[str, str] = {
+CASE_STATE_TONES: dict[str, Tone] = {
     "draft": "neutral",
     "submitted": "info",
     "changes_requested": "warning",
