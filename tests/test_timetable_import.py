@@ -107,13 +107,16 @@ def test_reads_layout_weekdays_periods_and_ignores_title_and_footer(tmp_path, al
 
 
 def test_an_afternoon_block_in_the_same_sheet_continues_the_period_numbers(tmp_path, aliases):
-    """Sáng và chiều chung một sheet, tiết chiều đánh số lại từ 1: tiết chiều nối tiếp tiết lớn nhất buổi sáng (4 -> 5, 6),
-    nên người dạy tiết 1 sáng và tiết 1 chiều không bị coi là hai người trùng tên đứng hai lớp cùng lúc."""
+    """Sáng và chiều chung một sheet, tiết chiều đánh số lại từ 1: tiết chiều đánh số SAU số tiết buổi sáng của giờ chuông
+    (sáng 5 tiết thì tiết 1 chiều là tiết 6) dù sheet buổi sáng chỉ dùng tới tiết 4. Nếu nối tiếp tiết 4 thì tiết 1 chiều
+    thành tiết 5 và bị giờ chuông coi là tiết 5 buổi sáng. Người dạy tiết 1 sáng và tiết 1 chiều không bị coi là hai
+    người trùng tên đứng hai lớp cùng lúc."""
     results, data = run(build(tmp_path / "tkb.xls", afternoon=True), aliases)
     morning_only = run(build(tmp_path / "tkb2.xls"), aliases)[1]
     assert results[0].blocks == 2 and data["report"]["sheets"][0]["blocks"] == 2
-    assert {s["period"] for s in data["slots"] if s["weekday"] == 1} == {1, 2, 3, 5, 6}  # tiết 4 sáng không có giáo viên
-    assert sorted(subject for _, subject in by_class(data, "6B", 1, 5)) == ["Toán"]
+    assert {s["period"] for s in data["slots"] if s["weekday"] == 1} == {1, 2, 3, 6, 7}  # tiết 4 sáng không có giáo viên
+    assert sorted(subject for _, subject in by_class(data, "6B", 1, 6)) == ["Toán"]
+    assert data["report"]["totals"]["periods_outside_bell"] == []
     assert len(data["slots"]) == len(morning_only["slots"]) + 4
     assert data["report"]["totals"]["teachers"] == morning_only["report"]["totals"]["teachers"]  # không sinh người ảo
     assert data["report"]["homonym_splits"] == {"names_split": 0, "extra_identities": 0}

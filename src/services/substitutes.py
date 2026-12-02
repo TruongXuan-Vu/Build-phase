@@ -4,9 +4,11 @@ BỐ TRÍ THEO TỪNG TIẾT: mỗi bản ghi gắn với một tiết của ca 
 tiết chỉ có MỘT bản ghi đang hiệu lực. Trạng thái và quyền của từng tiết nằm ở src/core/period_fsm.py.
 
 HIỆN TẠI: người điều phối (tổ trưởng cùng tổ, hoặc Ban Giám hiệu dự phòng) bố trí tay qua
-POST /cases/{id}/assignment; mỗi lần tạo một bản ghi `assigned`. Người thay KHÔNG từ chối tùy ý: họ báo hoàn thành
-(`done`) hoặc xin miễn kèm lý do (`exemption_requested`); người điều phối xử lý xin miễn bằng giữ phân công
-(`assigned`), đổi người hoặc dạy bù (bản ghi cũ thành `released`). Không có thuật toán xếp hạng.
+POST /cases/{id}/assignment; mỗi lần tạo một bản ghi `assigned` (có hiệu lực ngay). Tiết ngày khác: người được phân công
+xác nhận, hoặc từ chối kèm lý do trước `respond_by` (bản ghi thành `declined`, src/services/cover.py); sau hạn đó họ báo
+hoàn thành (`done`) hoặc xin miễn kèm lý do (`exemption_requested`, hoặc `released` khi xin miễn kiểu mới); người điều
+phối xử lý xin miễn bằng giữ phân công (`assigned`), đổi người hoặc dạy bù (bản ghi cũ thành `released`). Không có thuật
+toán xếp hạng.
 
 `create_proposal` CHỈ được gọi bên trong `_period_action` (src/services/cases.py): hàm đó mới kiểm quyền, khóa `version`
 của ca, trạng thái tiết, trùng lịch và ghi audit; gọi thẳng sẽ bỏ qua các lớp này. Mỗi tiết tối đa MỘT bản ghi hiệu lực
@@ -22,11 +24,13 @@ mục duy nhất ở trên, không ghi chung vào bảng này như bản ghi b�
 from __future__ import annotations
 
 import uuid
+from datetime import UTC
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from src.core import bell, clock
 from src.core.errors import ValidationFailed, VersionConflict
 from src.db.models import Case, CasePeriod, SubstituteProposal
 
@@ -35,6 +39,7 @@ ASSIGNED, EXEMPTION_REQUESTED, DONE, RELEASED = "assigned", "exemption_requested
 # ca. Lúc duyệt, bản ghi của tiết không bị giữ lại thành `assigned`; tiết bị giữ thì bản ghi vẫn `planned` cho tổ trưởng
 # chốt (bố trí hoặc dạy bù làm bản ghi thành `released`).
 PLANNED = "planned"
+DECLINED = "declined"  # người được phân công tiết ngày khác từ chối kèm lý do (src/services/cover.py)
 ACTIVE_STATUSES = (ASSIGNED, EXEMPTION_REQUESTED)
 VISIBLE_STATUSES = (ASSIGNED, EXEMPTION_REQUESTED, DONE)  # người thay còn xem được ca; released thì không
 RANK_CONSTRAINT = "uq_substitute_proposals_period_rank"
@@ -133,8 +138,15 @@ def create_proposal(
     CHỈ gọi từ `_period_action` (xem docstring module): không kiểm quyền, `version` hay trạng thái tiết. Hai bản ghi hiệu
     lực cho một tiết bị chỉ mục duy nhất một phần chặn và báo VersionConflict (409).
 
+    MỘT luật phân công cho mọi đường (POST /cases/{id}/assignment, đổi người khi xử lý xin miễn): phân công có hiệu lực
+    ngay. Tiết còn hơn `COVER_DECLINE_HOURS` mới tới giờ vào thì ghi `respond_by` (hạn người được phân công xác nhận
+    hoặc từ chối kèm lý do, src/services/cover.py); không thì để trống (tiết gấp: chỉ báo, không chờ trả lời).
+
     Trả (bản ghi mới, id các bản ghi bị thay thế; phương án chuẩn bị trước duyệt bị bỏ không tính).
+    Phương án `planned` (trước duyệt) không có hạn trả lời; hạn được tính lúc duyệt biến nó thành `assigned`.
     """
+    deadline = bell.reply_deadline(period.date, period.period, clock.now())
+    respond_by = deadline.astimezone(UTC) if deadline else None  # lưu UTC: SQLite bỏ múi giờ
     superseded = []
     replaces = (PLANNED,) if status == PLANNED else (*ACTIVE_STATUSES, PLANNED)
     for old in list_proposals(session, case):
@@ -154,6 +166,7 @@ def create_proposal(
             reason=reason,
             violations=violations or [],
             status=status,
+            respond_by=respond_by if status == ASSIGNED else None,
         )
         if _insert(session, proposal):
             return proposal, superseded

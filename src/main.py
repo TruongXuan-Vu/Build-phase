@@ -38,7 +38,17 @@ async def lifespan(app: FastAPI):
     from src.services import policy_index
 
     asyncio.get_running_loop().run_in_executor(None, policy_index.active_index)
+    # Giờ chuông sai cấu hình thì dừng ngay; rồi chạy việc nền tự ghi "đã dạy" / "đã dạy bù" (src/services/cover.py)
+    from src.core import bell, clock
+    from src.services import cover
+
+    bell.bell(clock.today())
+    sweeper = None
+    if settings.cover_sweep_minutes > 0 and settings.app_env != "test":
+        sweeper = asyncio.create_task(cover.sweep_loop(settings.cover_sweep_minutes))
     yield
+    if sweeper is not None:
+        sweeper.cancel()
     print("Shutting down...")
 
 

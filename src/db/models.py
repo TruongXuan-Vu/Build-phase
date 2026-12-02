@@ -202,6 +202,17 @@ class CasePeriod(Base):
     __table_args__ = (
         UniqueConstraint("case_id", "date", "slot_id", name="uq_case_periods_case_date_slot"),
         Index("ix_case_periods_date_period", "date", "period"),
+        # Một lớp không thể có hai giờ dạy bù đã hẹn cùng lúc (hai người hẹn đồng thời: một người thua), cover_0014
+        Index(
+            "uq_case_periods_class_makeup_slot",
+            "tenant_id",
+            "class_id",
+            "makeup_date",
+            "makeup_period",
+            unique=True,
+            postgresql_where=text("status = 'makeup' AND makeup_period IS NOT NULL"),
+            sqlite_where=text("status = 'makeup' AND makeup_period IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -219,39 +230,6 @@ class CasePeriod(Base):
     # Duyệt một phần: tiết ngoại lệ BGH giữ lại chờ tổ trưởng chốt (bỏ cờ khi tổ trưởng bố trí hoặc xếp dạy bù);
     # migration approval_0001
     held: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-
-
-class CoverRequest(Base):
-    """Lời nhờ dạy thay một tiết CHƯA GẤP (không phải hôm nay), tổ trưởng gửi cho một giáo viên (src/services/cover.py).
-
-    `status`: pending -> accepted (người được nhờ nhận: tiết thành assigned) | declined (không nhận, bắt buộc `reason`) |
-    expired (quá `deadline_at`). Tiết vẫn `open` khi lời nhờ đang chờ; mỗi tiết tối đa MỘT lời nhờ đang chờ (chỉ mục duy
-    nhất một phần). Migration cover_0012.
-    """
-
-    __tablename__ = "cover_requests"
-    __table_args__ = (
-        Index(
-            "uq_cover_requests_one_pending_per_period",
-            "case_period_id",
-            unique=True,
-            postgresql_where=text("status = 'pending'"),
-            sqlite_where=text("status = 'pending'"),
-        ),
-        Index("ix_cover_requests_teacher_status", "tenant_id", "teacher_id", "status"),
-    )
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(String(64), index=True)
-    case_id: Mapped[str] = mapped_column(String(64), ForeignKey("cases.id"), index=True)
-    case_period_id: Mapped[str] = mapped_column(String(64), ForeignKey("case_periods.id"), index=True)
-    teacher_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
-    requested_by: Mapped[str] = mapped_column(String(64), ForeignKey("users.id"))
-    status: Mapped[str] = mapped_column(String(16), default="pending")
-    reason: Mapped[str | None] = mapped_column(Text)  # lý do không nhận
-    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
-    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class LessonHandover(Base):
@@ -288,7 +266,8 @@ class SubstituteProposal(Base):
     dành cho thuật toán xếp hạng (chưa có), người bố trí chốt tay thì để trống.
     `status` (Quy trình v2, người thay không được từ chối tùy ý):
     assigned -> done (báo hoàn thành) | exemption_requested (xin miễn/đổi, kèm `exemption_reason`);
-    exemption_requested -> assigned (giữ phân công) | released (được miễn: đổi người hoặc dạy bù).
+    exemption_requested -> assigned (giữ phân công) | released (được miễn: đổi người hoặc dạy bù);
+    assigned -> declined (người được phân công tiết ngày khác từ chối kèm lý do trước `respond_by`).
     `planned`: phương án tổ trưởng chuẩn bị trước duyệt, chưa báo ai; duyệt thì thành assigned (tiết bị giữ thì không).
     """
 
@@ -318,6 +297,11 @@ class SubstituteProposal(Base):
     status: Mapped[str] = mapped_column(String(24), default="assigned")
     exemption_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Phân công tiết ngày khác (src/services/cover.py, cover_0014): hạn xác nhận/từ chối (trống = có hiệu lực ngay,
+    # không chờ trả lời), lúc người được phân công xác nhận, và lý do từ chối (chỉ người điều phối xem được).
+    respond_by: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decline_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class AuditLog(Base):

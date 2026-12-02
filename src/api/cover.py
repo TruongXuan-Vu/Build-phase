@@ -1,8 +1,10 @@
-"""Endpoint dạy thay theo giờ cho giao diện v2 (src/services/cover.py): lời nhờ, xin miễn, báo vắng, lớp tự học, hẹn
-dạy bù, "Việc cần trả lời" của giáo viên và "Tiết cần người" của tổ trưởng.
+"""Endpoint dạy thay theo giờ cho giao diện v2 (src/services/cover.py): người được phân công xác nhận / từ chối, xin
+miễn, báo vắng, lớp tự học, hẹn dạy bù, "Việc cần trả lời" của giáo viên và "Tiết cần người" của tổ trưởng.
 
-Mỗi request chạy `sweep` trước (tự ghi đã dạy / đã dạy bù / lời nhờ quá hạn) và commit riêng phần đó, rồi mới làm việc
-của request. `tenant_id` luôn lấy từ token.
+Phân công (gấp hay không) vẫn là MỘT endpoint: POST /cases/{id}/assignment.
+
+Mỗi request chạy `sweep` trước (tự ghi đã dạy / đã dạy bù) và commit riêng phần đó, rồi mới làm việc của request.
+`tenant_id` luôn lấy từ token.
 """
 
 from __future__ import annotations
@@ -17,15 +19,10 @@ from src.api.cases import COORDINATOR, CaseDetail, _detail
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user, require_roles
 from src.db.base import get_session
-from src.db.models import CasePeriod, CoverRequest
+from src.db.models import CasePeriod, SubstituteProposal
 from src.services import cover as svc
 
 router = APIRouter(prefix="/cover", tags=["cover"])
-
-
-class AskBody(BaseModel):
-    period_id: str = Field(min_length=1, max_length=64)
-    teacher_id: str = Field(min_length=1, max_length=64)
 
 
 class ReasonBody(BaseModel):
@@ -49,29 +46,24 @@ class PeriodBrief(BaseModel):
     makeup_period: int | None
 
 
-class RequestOut(BaseModel):
-    id: str
-    case_id: str
-    case_period_id: str
+class AssignmentOut(BaseModel):
+    proposal_id: str
     teacher_id: str
-    requested_by: str
-    status: str  # pending | accepted | declined | expired
-    reason: str | None
-    deadline_at: datetime
-    created_at: datetime
-    responded_at: datetime | None
+    respond_by: datetime | None  # trống = tiết gấp, có hiệu lực ngay, không cần trả lời
+    confirmed_at: datetime | None
+    needs_reply: bool  # còn hạn xác nhận / từ chối
 
 
 class TodoOut(BaseModel):
-    kind: str  # cover_request | makeup_unscheduled | handover_missing
+    kind: str  # cover_assignment | makeup_unscheduled | handover_missing
     case_id: str
     period: PeriodBrief
-    request: RequestOut | None = None
+    assignment: AssignmentOut | None = None
 
 
 class ReopenedOut(BaseModel):
-    kind: str  # declined | expired | withdrawn | no_show
-    reason: str | None  # lý do không nhận / xin miễn
+    kind: str  # declined | withdrawn | no_show
+    reason: str | None  # lý do từ chối / xin miễn (chỉ người điều phối gọi được endpoint này)
     by: str | None
     at: datetime
 
@@ -82,10 +74,9 @@ class OpenPeriodOut(BaseModel):
     requester_id: str
     period: PeriodBrief
     phase: str  # upcoming | in_progress | finished
-    urgent: bool  # tiết hôm nay chưa qua: phân công thẳng
+    urgent: bool  # tiết hôm nay chưa qua: phân công có hiệu lực ngay, không chờ xác nhận
     passed: bool  # tiết đã qua: ghi nhận lớp tự học
     starts_at: datetime
-    pending_request: RequestOut | None
     reopened: ReopenedOut | None
 
 
@@ -111,11 +102,11 @@ def _brief(p: CasePeriod) -> PeriodBrief:
     )  # fmt: skip
 
 
-def _request(r: CoverRequest) -> RequestOut:
-    return RequestOut(
-        id=r.id, case_id=r.case_id, case_period_id=r.case_period_id, teacher_id=r.teacher_id,
-        requested_by=r.requested_by, status=r.status, reason=r.reason, deadline_at=svc._aware(r.deadline_at),
-        created_at=svc._aware(r.created_at), responded_at=svc._aware(r.responded_at) if r.responded_at else None,
+def _assignment(prop: SubstituteProposal, needs_reply: bool) -> AssignmentOut:
+    return AssignmentOut(
+        proposal_id=prop.id, teacher_id=prop.teacher_id,
+        respond_by=svc._aware(prop.respond_by) if prop.respond_by else None,
+        confirmed_at=svc._aware(prop.confirmed_at) if prop.confirmed_at else None, needs_reply=needs_reply,
     )  # fmt: skip
 
 
@@ -133,12 +124,15 @@ def my_todo(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> list[TodoOut]:
-    """ "Việc cần trả lời" của giáo viên: lời nhờ dạy thay chờ trả lời, tiết chưa hẹn dạy bù, tiết chưa có ghi chú
-    bàn giao."""
+    """ "Việc cần trả lời" của giáo viên: tiết được phân công dạy thay (ngày khác: còn hạn xác nhận / từ chối; hôm
+    nay: báo ngay), tiết chưa hẹn dạy bù, tiết chưa có ghi chú bàn giao."""
     _swept(session, user, config)
     return [
         TodoOut(
-            kind=i.kind, case_id=i.case_id, period=_brief(i.period), request=_request(i.request) if i.request else None
+            kind=i.kind,
+            case_id=i.case_id,
+            period=_brief(i.period),
+            assignment=_assignment(i.assignment, i.needs_reply) if i.assignment else None,
         )
         for i in svc.todo(session, user)
     ]
@@ -162,7 +156,6 @@ def open_periods(
             urgent=o.urgency == svc.URGENT_TODAY,
             passed=o.urgency == svc.PASSED,
             starts_at=o.start,
-            pending_request=_request(o.request) if o.request else None,
             reopened=ReopenedOut(**{**o.reopened, "at": svc._aware(o.reopened["at"])}) if o.reopened else None,
         )  # fmt: skip
         for o in svc.open_periods(session, user, config)
@@ -206,47 +199,34 @@ def makeup_options(
 # ---------- ghi ----------
 
 
-@router.post("/requests", response_model=RequestOut, status_code=201)
-def ask(
-    body: AskBody,
-    user: CurrentUser = Depends(COORDINATOR),
-    session: Session = Depends(get_session),
-    config: ApprovalConfig = Depends(get_approval_config),
-) -> RequestOut:
-    """Tổ trưởng gửi lời nhờ dạy thay một tiết chưa gấp (tiết hôm nay thì phân công thẳng qua /cases/{id}/assignment)."""
-    _swept(session, user, config)
-    req = svc.ask(session, user, body.period_id, body.teacher_id, config)
-    session.commit()
-    return _request(req)
-
-
-@router.post("/requests/{request_id}/accept", response_model=CaseDetail)
-def accept(
-    request_id: str,
+@router.post("/periods/{period_id}/confirm", response_model=CaseDetail)
+def confirm(
+    period_id: str,
     user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Người được nhờ nhận dạy thay tiết đó."""
+    """Người được phân công tiết ngày khác xác nhận sẽ dạy (trước hạn `respond_by`)."""
     _swept(session, user, config)
-    case = svc.accept(session, user, request_id, config)
+    case = svc.confirm(session, user, period_id, config)
     session.commit()
     return _detail(session, case, user, config)
 
 
-@router.post("/requests/{request_id}/decline", response_model=RequestOut)
+@router.post("/periods/{period_id}/decline", response_model=CaseDetail)
 def decline(
-    request_id: str,
+    period_id: str,
     body: ReasonBody,
     user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
-) -> RequestOut:
-    """Người được nhờ không nhận, kèm lý do; tiết quay lại "Tiết cần người"."""
+) -> CaseDetail:
+    """Người được phân công tiết ngày khác từ chối kèm lý do (trước hạn `respond_by`); tiết quay lại "Tiết cần người",
+    lý do chỉ người điều phối thấy."""
     _swept(session, user, config)
-    req = svc.decline(session, user, request_id, body.reason)
+    case = svc.decline(session, user, period_id, body.reason, config)
     session.commit()
-    return _request(req)
+    return _detail(session, case, user, config)
 
 
 @router.post("/periods/{period_id}/withdraw", response_model=CaseDetail)
@@ -257,7 +237,8 @@ def withdraw(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> CaseDetail:
-    """Người đã nhận dạy thay xin miễn kèm lý do; tiết quay lại "Tiết cần người" của tổ trưởng."""
+    """Người đã nhận dạy thay xin miễn ("có việc đột xuất") kèm lý do, trước giờ vào tiết; tiết quay lại "Tiết cần
+    người" của tổ trưởng."""
     _swept(session, user, config)
     case = svc.withdraw(session, user, period_id, body.reason, config)
     session.commit()
@@ -313,7 +294,7 @@ def run_sweep(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> dict:
-    """Cho lịch chạy nền (cron) gọi định kỳ: tự ghi đã dạy / đã dạy bù / lời nhờ quá hạn."""
+    """Chạy tay việc tự ghi đã dạy / đã dạy bù (việc nền trong src/main.py đã chạy định kỳ; tắt nó thì cron gọi đây)."""
     result = svc.sweep(session, user.tenant_id, config=config)
     session.commit()
     return result
