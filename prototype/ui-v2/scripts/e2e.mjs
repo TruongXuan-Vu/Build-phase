@@ -4,6 +4,7 @@ import { fillLogin, launch, newPage, open, PHONE, signIn } from './browser.mjs'
 
 const LLM_MS = 120_000
 const ACCOUNT = { 'u-gv21': 'teacher', 'u-gv18': 'dept_head' }
+const HANDOVER = 'Ôn tập chương 1'
 const REQUESTER = 'Phan Mỹ Hiền'
 const SHOTS = process.env.SHOTS
 const problems = []
@@ -78,6 +79,17 @@ try {
     await own.getByText('Chờ duyệt', { exact: true }).first().waitFor()
     return id
   })
+  await step(teacher, 'Viết ghi chú bàn giao ngay khi đơn còn chờ duyệt', async () => {
+    const notes = teacher.locator(`[data-card=handover_notes][data-case="${caseId}"]`).last()
+    const edits = notes.locator('[data-action^=handover_edit_]')
+    await edits.first().waitFor()
+    for (let i = 0; i < (await edits.count()); i++) {
+      await edits.nth(i).click()
+      await teacher.getByRole('dialog').last().getByLabel(/Tên bài/).fill(HANDOVER)
+      await confirmDialog(teacher)
+      await notes.getByText(`Đã ghi ${i + 1}/`).waitFor()
+    }
+  })
   const request = `leave/${encodeURIComponent(`case:${caseId}`)}`
 
   const head = await person('dept_head')
@@ -122,6 +134,7 @@ try {
     const mine = substitute.locator(`[data-card=assigned_to_me][data-case="${caseId}"]`)
     const confirms = mine.locator('[data-action^=cover_confirm]')
     await confirms.first().waitFor()
+    await mine.getByText(HANDOVER).first().waitFor()
     for (let left = await confirms.count(); left > 0; left--) {
       await confirms.first().click()
       await confirmDialog(substitute)
