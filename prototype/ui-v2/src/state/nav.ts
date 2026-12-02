@@ -1,0 +1,41 @@
+import { useMemo, useSyncExternalStore } from 'react'
+
+export type View = 'overview' | 'timetable' | 'leave' | 'mine' | 'todo' | 'history' | 'report' | 'data' | 'audit'
+export interface NavItem { v: View; l: string; short: string; i: string }
+
+const item = (v: View, l: string, short: string, i: string): NavItem => ({ v, l, short, i })
+const overview = item('overview', 'Tổng quan', 'Tổng quan', 'home')
+const timetable = item('timetable', 'Thời khóa biểu', 'Lịch', 'calendar')
+const mine = item('mine', 'Đơn của tôi', 'Đơn', 'file')
+const todo = item('todo', 'Việc cần trả lời', 'Trả lời', 'check')
+const history = item('history', 'Lịch sử', 'Lịch sử', 'clock')
+const report = item('report', 'Báo cáo', 'Báo cáo', 'chart')
+const audit = item('audit', 'Nhật ký', 'Nhật ký', 'eye')
+const approver = [overview, timetable, item('leave', 'Đơn cần duyệt', 'Cần duyệt', 'inbox'), mine, history, report, audit]
+
+const NAV: Record<string, NavItem[]> = {
+  teacher: [overview, timetable, mine, todo, history],
+  dept_head: [overview, timetable, item('leave', 'Đơn trong tổ', 'Trong tổ', 'inbox'), mine, todo, history, report],
+  bgh: approver,
+  principal: approver.filter((x) => x !== mine),
+  admin: [item('data', 'Dữ liệu trường', 'Dữ liệu', 'upload'), timetable, report, audit],
+}
+export const navFor = (role: string): NavItem[] => NAV[role] ?? [overview, timetable]
+export const rolesWith = (v: View): string[] => Object.keys(NAV).filter((r) => NAV[r].some((x) => x.v === v))
+
+const subscribe = (f: () => void) => {
+  addEventListener('hashchange', f)
+  return () => removeEventListener('hashchange', f)
+}
+
+export const go = (view: View, id?: string) => {
+  location.hash = `/${view}${id ? `/${encodeURIComponent(id)}` : ''}`
+}
+
+export function useRoute(): { view: View | null; id: string | null } {
+  const hash = useSyncExternalStore(subscribe, () => location.hash)
+  return useMemo(() => {
+    const [view, id] = hash.replace(/^#\/?/, '').split('/')
+    return { view: (view || null) as View | null, id: id ? decodeURIComponent(id) : null }
+  }, [hash])
+}

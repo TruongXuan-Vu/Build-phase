@@ -1,70 +1,74 @@
 import { useState } from 'react'
-import { Badge, Button, Dialog, EmptyState, Skeleton } from '../ui/kit'
-import { Icon } from '../ui/Icon'
-import { fx, tLabel, T } from '../data/school'
-import { num1 } from '../data/dates'
-import { useStore } from '../state/store'
+import { useApi } from '../api/queries.ts'
+import type { WorkloadRow } from '../api/types.ts'
+import { saveBlob, toCsv } from '../data/csv'
+import { fmtDate } from '../data/dates'
+import { useNow } from '../state/school'
+import { Badge, Button, EmptyState } from '../ui/kit'
+import { Loaded } from '../ui/Query'
 
-const h = (id: string, m: number) => [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % m
-export const REPORT = fx.teachers.filter((t) => t.inAssignment).map((t) => {
-  const sub = h(t.id, 6)
-  return { t, sub, swap: h(t.id + 'x', 3), leaveDays: h(t.id + 'y', 3) === 0 ? 1 : 0, real: Math.round((t.total + sub * 0.25) * 10) / 10 }
-}).map((r) => ({ ...r, overMonth: Math.max(0, Math.round((r.real - 19) * 10) / 10) }))
+const HEAD = ['Giáo viên', 'Tổ', 'Tiết theo thời khóa biểu mỗi tuần', 'Định mức mỗi tuần', 'Đã dạy thay', 'Sắp dạy thay', 'Vượt định mức'] as const
+const over = (r: WorkloadRow) => Math.max(0, (r.timetable_periods_per_week ?? 0) - (r.standard_periods_per_week ?? Infinity))
+const SELECT = 'min-h-11 rounded-xl border border-line bg-white px-3 text-sm font-semibold'
 
-export function csv() {
-  const head = 'Giáo viên;Tổ;Tiết dạy mỗi tuần;Định mức;Dạy thay trong tháng;Đổi tiết;Ngày nghỉ;Vượt định mức'
-  const rows = REPORT.map((r) => [tLabel(r.t.id), r.t.dept ?? '', num1(r.t.total), '19', r.sub, r.swap, r.leaveDays, num1(r.t.over)].join(';'))
-  return '﻿' + [head, ...rows].join('\n')
-}
+const Stat = ({ label, value, hint }: { label: string; value: number; hint?: string }) => (
+  <li className="rounded-xl bg-white p-3 ring-1 ring-line"><p className="text-[13px] font-semibold text-ink-2">{label}</p><p className="text-[28px] font-semibold leading-tight">{value}</p>{hint && <p className="text-[13px] text-ink-2">{hint}</p>}</li>
+)
 
-export function ReportView() {
-  const { s } = useStore()
-  const [dlg, setDlg] = useState(false)
-  if (s.ui === 'loading') return <Skeleton className="h-[600px]" />
-  if (s.ui === 'empty') return <EmptyState icon="chart" title="Chưa có số liệu tháng này" text="Báo cáo sẽ có sau khi có ít nhất một tiết dạy thay được chốt trong tháng." />
-  const over = REPORT.filter((r) => r.t.over > 0)
-  const totSub = REPORT.reduce((a, r) => a + r.sub, 0)
-  const download = () => {
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' }))
-    a.download = 'bao-cao-thang-11-2026.csv'
-    a.click()
-    setDlg(false)
-  }
+export function ReportPage({ mobile }: { mobile?: boolean }) {
+  const { iso } = useNow()
+  const thisYear = Number(iso.slice(0, 4))
+  const [year, setYear] = useState(thisYear)
+  const [dept, setDept] = useState('')
+  const q = useApi('/api/v1/stats/substitutes', { query: { year } })
   return (
-    <section className="surface space-y-3 p-4" aria-label="Báo cáo tháng">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-auto"><h2 className="text-xl font-extrabold">Báo cáo tháng 11/2026</h2><p className="text-ink-2">Dạy thay và vượt định mức 19 tiết mỗi tuần</p></div>
-        <Button v="primary" icon="download" onClick={() => setDlg(true)}>Xuất báo cáo</Button>
-      </div>
-      <ul className="grid gap-2 sm:grid-cols-3">
-        <li className="rounded-xl bg-white p-3 ring-1 ring-line"><p className="text-[13px] font-semibold text-ink-2">Tiết dạy thay trong tháng</p><p className="text-[28px] font-semibold leading-tight">{totSub}</p></li>
-        <li className="rounded-xl bg-white p-3 ring-1 ring-line"><p className="text-[13px] font-semibold text-ink-2">Giáo viên vượt định mức</p><p className="text-[28px] font-semibold leading-tight">{over.length}</p><p className="text-[13px] text-ink-2">Cao nhất {num1(Math.max(...over.map((r) => r.t.over)))} tiết trên 19</p></li>
-        <li className="rounded-xl bg-white p-3 ring-1 ring-line"><p className="text-[13px] font-semibold text-ink-2">Tiết dạy bù chưa xếp</p><p className="text-[28px] font-semibold leading-tight">1</p></li>
-      </ul>
-      <div className="max-h-[520px] overflow-auto rounded-xl border border-line bg-white">
-        <table className="w-full min-w-[760px] text-left text-[14px]">
-          <caption className="sr-only">Dạy thay và vượt định mức theo giáo viên</caption>
-          <thead className="sticky top-0 bg-neutral-bg text-[13px] text-ink-2"><tr>{['Giáo viên', 'Tổ', 'Tiết mỗi tuần', 'Định mức', 'Dạy thay', 'Đổi tiết', 'Ngày nghỉ', 'Vượt định mức'].map((x) => <th key={x} scope="col" className="px-3 py-2">{x}</th>)}</tr></thead>
-          <tbody>
-            {REPORT.map((r) => (
-              <tr key={r.t.id} className="border-t border-line">
-                <th scope="row" className="px-3 py-2 font-semibold">{tLabel(r.t.id)}</th><td className="px-3 py-2 text-ink-2">{T.get(r.t.id)?.dept}</td>
-                <td className="px-3 py-2">{num1(r.t.total)} tiết</td><td className="px-3 py-2">19 tiết</td><td className="px-3 py-2">{r.sub}</td><td className="px-3 py-2">{r.swap}</td><td className="px-3 py-2">{r.leaveDays}</td>
-                <td className="px-3 py-2">{r.t.over > 0 ? <Badge tone="pending">+{num1(r.t.over)} tiết</Badge> : <span className="text-ink-3">Không</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-[13px] text-ink-2">Tiết mỗi tuần, định mức và vượt định mức lấy từ bảng phân công. Số dạy thay, đổi tiết và ngày nghỉ trong tháng là dữ liệu mẫu để xem bố cục.</p>
-      {dlg && (
-        <Dialog title="Xuất báo cáo tháng 11/2026" onClose={() => setDlg(false)} actions={<><Button onClick={() => setDlg(false)}>Hủy</Button><Button v="primary" icon="download" onClick={download}>Tải về</Button></>}>
-          <p>Tệp gồm {REPORT.length} giáo viên, mở được bằng Excel. Bản thử tải về dạng CSV.</p>
-          <label className="mt-3 flex min-h-11 items-center gap-2"><input type="checkbox" defaultChecked /> Chỉ giáo viên có dạy thay hoặc vượt định mức</label>
-          <Icon n="file" className="hidden" />
-        </Dialog>
-      )}
+    <section className="surface flex flex-col gap-3 p-4" aria-label="Báo cáo dạy thay">
+      <Loaded q={q} label="báo cáo" height="h-[600px]">{(data) => {
+        const depts = [...new Set(data.rows.flatMap((r) => r.department ?? []))].sort((a, b) => a.localeCompare(b, 'vi'))
+        const rows = data.rows.filter((r) => !dept || r.department === dept).sort((a, b) => b.substitute_done + b.substitute_pending - a.substitute_done - a.substitute_pending || a.name.localeCompare(b.name, 'vi'))
+        const sum = (f: (r: WorkloadRow) => number) => rows.reduce((n, r) => n + f(r), 0)
+        const line = (r: WorkloadRow) => [r.name, r.department ?? '', r.timetable_periods_per_week ?? '', r.standard_periods_per_week ?? '', r.substitute_done, r.substitute_pending, over(r)]
+        const exportCsv = () => saveBlob(`bao-cao-day-thay-${data.year_from}-${data.year_to}.csv`, new Blob([toCsv([[...HEAD], ...rows.map(line)])], { type: 'text/csv;charset=utf-8' }))
+        return (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="mr-auto"><h2 className="text-xl font-extrabold">Dạy thay và định mức</h2><p className="text-ink-2">Từ {fmtDate(data.year_from)} đến {fmtDate(data.year_to)}</p></div>
+              <select aria-label="Chọn năm" className={SELECT} value={year} onChange={(e) => setYear(Number(e.target.value))}>{[thisYear, thisYear - 1].map((y) => <option key={y} value={y}>{y === thisYear ? 'Năm học này' : 'Năm học trước'}</option>)}</select>
+              <select aria-label="Chọn tổ" className={SELECT} value={dept} onChange={(e) => setDept(e.target.value)}><option value="">Mọi tổ</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>
+              <Button v="primary" icon="download" data-action="report_csv" disabled={!rows.length} onClick={exportCsv}>Xuất CSV</Button>
+            </div>
+            {!rows.length ? <EmptyState icon="chart" title="Chưa có số liệu" text="Báo cáo sẽ có khi trường có giáo viên trong thời khóa biểu." /> : (
+              <>
+                <ul className="grid gap-2 sm:grid-cols-3">
+                  <Stat label="Tiết đã dạy thay" value={sum((r) => r.substitute_done)} />
+                  <Stat label="Tiết sắp dạy thay" value={sum((r) => r.substitute_pending)} />
+                  <Stat label="Giáo viên vượt định mức" value={rows.filter((r) => over(r) > 0).length} hint="So thời khóa biểu với định mức mỗi tuần" />
+                </ul>
+                {mobile ? (
+                  <ul className="space-y-2">
+                    {rows.map((r) => <li key={r.teacher_id} className="rounded-xl bg-white p-3 ring-1 ring-line"><p className="font-semibold text-ink">{r.name}<span className="ml-2 text-[13px] font-medium text-ink-2">{r.department}</span></p><p className="text-[14px] text-ink-2">{r.timetable_periods_per_week}/{r.standard_periods_per_week} tiết mỗi tuần · dạy thay {r.substitute_done} · sắp dạy {r.substitute_pending}</p>{over(r) > 0 && <Badge tone="pending">Vượt {over(r)} tiết</Badge>}</li>)}
+                  </ul>
+                ) : (
+                  <div className="scroll-thin max-h-[620px] overflow-auto rounded-xl border border-line bg-white" tabIndex={0} role="region" aria-label="Bảng dạy thay theo giáo viên">
+                    <table className="w-full min-w-[760px] text-left text-[14px]">
+                      <caption className="sr-only">Dạy thay và định mức theo giáo viên</caption>
+                      <thead className="sticky top-0 bg-neutral-bg text-[13px] text-ink-2"><tr>{['Giáo viên', 'Tổ', 'Tiết mỗi tuần', 'Định mức', 'Đã dạy thay', 'Sắp dạy thay', 'Vượt định mức'].map((x) => <th key={x} scope="col" className="px-3 py-2">{x}</th>)}</tr></thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.teacher_id} className="border-t border-line">
+                            <th scope="row" className="px-3 py-2 font-semibold">{r.name}</th><td className="px-3 py-2 text-ink-2">{r.department}</td><td className="px-3 py-2">{r.timetable_periods_per_week}</td><td className="px-3 py-2">{r.standard_periods_per_week}</td><td className="px-3 py-2">{r.substitute_done}</td><td className="px-3 py-2">{r.substitute_pending}</td>
+                            <td className="px-3 py-2">{over(r) > 0 ? <Badge tone="pending">+{over(r)} tiết</Badge> : <span className="text-ink-2">Không</span>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )
+      }}</Loaded>
     </section>
   )
 }

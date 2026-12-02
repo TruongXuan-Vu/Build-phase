@@ -1,23 +1,20 @@
-import type { SubjectId } from './types.ts'
-export const SUBJECTS: Record<SubjectId, { name: string; short: string; bg: string; fg: string }> = {
-  toan: { name: 'Toán', short: 'Toán', bg: '#8EB8FF', fg: '#0A1F4D' },
-  van: { name: 'Ngữ văn', short: 'Văn', bg: '#FF9EB5', fg: '#4A0720' },
-  anh: { name: 'Tiếng Anh', short: 'Anh', bg: '#FFD25E', fg: '#3D2A00' },
-  khtn: { name: 'Khoa học tự nhiên', short: 'KHTN', bg: '#5FE0B0', fg: '#00362A' },
-  sudia: { name: 'Lịch sử và Địa lí', short: 'Sử–Địa', bg: '#FFB07A', fg: '#4A1C00' },
-  gdcd: { name: 'Giáo dục công dân', short: 'GDCD', bg: '#C4A8FF', fg: '#2A0F66' },
-  gdtc: { name: 'Giáo dục thể chất', short: 'Thể dục', bg: '#9CE24F', fg: '#1C3300' },
-  nt: { name: 'Nghệ thuật', short: 'N.thuật', bg: '#F59AF0', fg: '#4A0847' },
-  cn: { name: 'Công nghệ', short: 'C.nghệ', bg: '#5FD3F0', fg: '#00323F' },
-  tin: { name: 'Tin học', short: 'Tin', bg: '#7FA0FF', fg: '#0C1B5C' },
-  hdtn: { name: 'Hoạt động trải nghiệm, hướng nghiệp', short: 'HĐTN', bg: '#E9D26B', fg: '#3A3000' },
-  shdc: { name: 'Sinh hoạt dưới cờ', short: 'Chào cờ', bg: '#D5DBE6', fg: '#1B2433' },
-  ndgd: { name: 'Nội dung giáo dục địa phương', short: 'NDGDĐP', bg: '#FFA9A0', fg: '#4D0F08' },
-}
-export const NONLESSON = {
-  selfstudy: { label: 'Tự học', bg: '#E6EAF2', fg: '#1B2433' },
-  review: { label: 'Ôn HSG', bg: '#E6EAF2', fg: '#1B2433' },
-  sinh_hoat: { label: 'Chào cờ', bg: '#D5DBE6', fg: '#1B2433' },
-  other: { label: 'Hoạt động', bg: '#E6EAF2', fg: '#1B2433' },
-  free: { label: '', bg: 'transparent', fg: '#1B2433' },
+const COLORS: [test: RegExp, short: string, bg: string][] = [
+  [/^toán/, 'Toán', '#8EB8FF'],
+  [/văn/, 'Văn', '#FF9EB5'],
+  [/anh/, 'Anh', '#FFD25E'],
+  [/khoa học tự nhiên|khtn/, 'KHTN', '#5FE0B0'],
+  [/lịch sử|địa lí|địa lý/, 'Sử–Địa', '#FFB07A'],
+  [/công dân|gdcd/, 'GDCD', '#C4A8FF'],
+  [/thể chất|thể dục|gdtc/, 'Thể dục', '#9CE24F'],
+  [/nghệ thuật|âm nhạc|mĩ thuật/, 'N.thuật', '#F59AF0'],
+  [/công nghệ/, 'C.nghệ', '#5FD3F0'],
+  [/tin học|^tin/, 'Tin', '#7FA0FF'],
+  [/trải nghiệm|hđtn/, 'HĐTN', '#E9D26B'],
+  [/dưới cờ|chào cờ/, 'Chào cờ', '#D5DBE6'],
+  [/địa phương/, 'GDĐP', '#FFA9A0'],
+]
+
+export function subjectLook(name: string): { short: string; dot: string } {
+  const hit = COLORS.find(([re]) => re.test(name.trim().toLowerCase()))
+  return hit ? { short: hit[1], dot: hit[2] } : { short: name, dot: '#B9C0BC' }
 }
