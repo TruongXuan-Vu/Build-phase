@@ -1,3 +1,5 @@
+from argon2 import PasswordHasher, extract_parameters
+
 from src.core.security import decode_access_token
 from tests.test_auth.conftest import PASSWORD
 
@@ -47,6 +49,24 @@ async def test_login_unknown_email_gives_same_error_as_wrong_password(http, real
         unknown = await _login(c, email="khong-co@t1.vn")
     assert unknown.status_code == 401
     assert unknown.json() == wrong_pw.json()
+
+
+async def test_unknown_email_costs_the_same_password_check_as_a_wrong_password(http, real_app, monkeypatch):
+    """Bỏ bước băm giả thì email không tồn tại trả lời nhanh hơn hẳn, đủ để dò ai có tài khoản."""
+    real_verify = PasswordHasher.verify
+    costs = []
+
+    def counting_verify(self, hash, password):
+        costs.append(extract_parameters(hash))
+        return real_verify(self, hash, password)
+
+    monkeypatch.setattr(PasswordHasher, "verify", counting_verify)
+    async with http(real_app) as c:
+        await _login(c, password="sai-mat-khau")
+        wrong_password = list(costs)
+        costs.clear()
+        await _login(c, email="khong-co@t1.vn", password="sai-mat-khau")
+    assert len(wrong_password) == 1 and costs == wrong_password
 
 
 async def test_login_missing_fields_is_400_validation_failed(http, real_app):
