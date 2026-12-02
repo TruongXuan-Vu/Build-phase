@@ -301,6 +301,41 @@ def test_rule_summary_keeps_school_facts_and_only_converts_the_user_pronoun(text
     assert memo.rule_summarize([AssistantMessage(role="user", text=text)], []) == [kept]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tôi hay nghỉ vì vợ sinh",  # sự kiện gia đình
+        "Tôi thường về sớm vì mẹ già yếu",  # chăm người nhà
+        "Tôi hay xin về sớm vì chồng đi công tác",
+        "Hãy nhớ là ông tôi mới mất",
+        "Tôi thường nghỉ để đi đám giỗ",
+        "Tôi hay bị cảm khi trời lạnh",  # sức khỏe
+        "Tôi thường bị cúm vào mùa đông",
+        "toi hay nghi vi vo sinh",  # không dấu
+        "toi thuong bi cam khi troi lanh",
+    ],
+)
+def test_rule_summary_blocks_family_events_care_and_sickness(text):
+    assert memo.rule_summarize([AssistantMessage(role="user", text=text)], []) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("Tôi dạy lớp 10A1", "Bạn dạy lớp 10A1"),
+        ("Tôi thích nhận thông báo buổi sáng", "Bạn thích nhận thông báo buổi sáng"),
+        ("Tôi thường công bố điểm vào thứ Sáu", "Bạn thường công bố điểm vào thứ Sáu"),  # "bố" trong "công bố"
+        ("Tôi thích bố trí lớp học theo nhóm", "Bạn thích bố trí lớp học theo nhóm"),
+        ("Tôi không muốn lịch dạy chồng chéo", "Bạn không muốn lịch dạy chồng chéo"),
+        ("Tôi thường họp cha mẹ học sinh vào thứ Bảy", "Bạn thường họp cha mẹ học sinh vào thứ Bảy"),
+        ("Tôi luôn cảm ơn học sinh sau tiết học", "Bạn luôn cảm ơn học sinh sau tiết học"),
+        ("Tôi dạy môn Sinh học khối 9", "Bạn dạy môn Sinh học khối 9"),
+    ],
+)
+def test_rule_summary_keeps_teaching_facts_that_look_like_family_words(text, kept):
+    assert memo.rule_summarize([AssistantMessage(role="user", text=text)], []) == [kept]
+
+
 def test_rule_summary_converts_every_first_person_pronoun():
     rows = [AssistantMessage(role="user", text="Tôi thường dạy bù cho lớp của tôi vào buổi chiều.")]
     assert memo.rule_summarize(rows, []) == ["Bạn thường dạy bù cho lớp của bạn vào buổi chiều"]

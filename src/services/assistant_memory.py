@@ -208,12 +208,18 @@ _PRIVATE = re.compile(
     r"uong thuoc|bac si|suc khoe|gia dinh|vo toi|chong toi|vo minh|chong minh|bo me|me toi|bo toi|me chong|bo chong|"
     r"ong ba|dam hieu|con nho|con toi|con minh|con gai|con trai|con be|cac con|chau toi|chau minh|cham con|cham bo|"
     r"cham me|ly hon|tram cam|ung thu|dieu tri|huyet ap|da day|benh vien|nam vien|di vien|xet nghiem|cap cuu|"
-    r"tieu duong|be nha|chau nha|dua don|dua be|don be|dua con|don con)\b"
+    r"tieu duong|be nha|chau nha|dua don|dua be|don be|dua con|don con|"
+    r"dam gio|dam cuoi|dam tang|dam ma|ma chay|qua doi|gia yeu|om dau|cam cum|cam lanh)\b"
 )
 # Từ mà bỏ dấu thì lẫn với từ thường ("đau" ~ "đầu" trong "tiết đầu", "mệt" ~ "mét", "cháu" ~ "Châu"): so trên chữ CÓ
 # dấu; câu viết không dấu hẳn thì so chữ không dấu (thà bỏ sót điều nên nhớ còn hơn nhớ nhầm điều riêng tư)
-_PRIVATE_ACCENTED = re.compile(r"\b(?:đau|sốt|mệt|viện|cháu|bé|thuốc)\b", re.IGNORECASE)
-_PRIVATE_ASCII = re.compile(r"\b(?:dau|sot|met|vien|chau|be|thuoc)\b")
+# Người nhà ("vợ sinh", "mẹ già yếu", "ông tôi mới mất") cũng so chữ có dấu: "vo" ~ "vở", "bo" ~ "bộ", "ba" ~ "ba".
+_PRIVATE_ACCENTED = re.compile(
+    r"\b(?:đau|sốt|mệt|viện|cháu|bé|thuốc|cúm|bị cảm|vợ|chồng(?! chéo)|(?<!công )bố(?! trí| cục)|mẹ(?! học sinh)"
+    r"|(?:ông|bà)(?:\s+\w+){0,2}?\s+(?:mất|ốm|yếu|nội|ngoại))\b",
+    re.IGNORECASE,
+)
+_PRIVATE_ASCII = re.compile(r"\b(?:dau|sot|met|vien|chau|be|thuoc|cum|bi cam|vo sinh|chong(?! cheo)|me(?! hoc sinh))\b")
 # Câu có danh xưng người khác ("cô lan", "thầy Bình", "đ/c ...") là nói về người khác. So trên chữ có dấu: "co" ~ "có"
 _OTHER_TITLE = re.compile(r"(?<!\w)(?:cô|thầy|đồng chí|đ/c)\s+\w", re.IGNORECASE)
 # Chữ viết hoa giữa câu mà không phải thứ/tháng/buổi, lớp/khối/tiết, môn học, chức vụ hay đại từ: coi là tên riêng của
