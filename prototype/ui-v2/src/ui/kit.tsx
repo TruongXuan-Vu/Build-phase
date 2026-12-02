@@ -42,15 +42,17 @@ export function Dialog({ title, onClose, children, actions, sheet, wide, aside }
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const root = document.getElementById('root')!
+    const outermost = !root.hasAttribute('data-dialog-open')
     root.setAttribute('data-dialog-open', 'true')
     const prev = document.activeElement as HTMLElement | null
     ref.current?.focus()
     return () => {
-      root.removeAttribute('data-dialog-open')
+      if (outermost) root.removeAttribute('data-dialog-open')
       prev?.focus()
     }
   }, [])
   const onKey = (e: React.KeyboardEvent) => {
+    e.stopPropagation()
     if (e.key === 'Escape') onClose()
     if (e.key === 'Tab') {
       const f = ref.current!.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')

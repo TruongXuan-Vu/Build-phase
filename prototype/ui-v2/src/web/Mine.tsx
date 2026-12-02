@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api/client.ts'
 import { useApi } from '../api/queries.ts'
@@ -7,10 +7,12 @@ import { FIELD } from '../cards/Inputs'
 import { useWrite } from '../cards/useWrite'
 import { fmtRange } from '../data/dates'
 import { go } from '../state/nav'
-import { useNow, useSchool } from '../state/school'
+import { useNow, usePeriodLabel, useSchool } from '../state/school'
 import { useMe } from '../state/session'
 import { useSetViewing } from '../state/viewing'
-import { Badge, Button, Dialog, EmptyState, type Tone } from '../ui/kit'
+import { CoverFlow } from '../ui/CoverFlow'
+import { Icon } from '../ui/Icon'
+import { Badge, Button, Dialog, EmptyState, Skeleton, type Tone } from '../ui/kit'
 import { Loaded } from '../ui/Query'
 import { ThreadCards } from './History'
 
@@ -50,47 +52,126 @@ export function NewLeave({ onClose }: { onClose: () => void }) {
     </Dialog>, document.body)
 }
 
+const STEPS = ['Nháp', 'Đã gửi', 'Đã duyệt', 'Đã có người dạy']
+const STEP_OF: Record<string, number> = { draft: 0, changes_requested: 0, awaiting_approval: 1, returned: 1, awaiting_substitute: 2, exemption_requested: 2, substitute_assigned: 3, makeup_pending: 3, completed: 3 }
+
+function Stepper({ state }: { state: string }) {
+  const at = STEP_OF[state]
+  if (at === undefined) return null
+  return (
+    <ol className="flex flex-wrap items-center gap-1" aria-label="Tiến trình đơn">
+      {STEPS.map((l, i) => {
+        const done = i < at || at === STEPS.length - 1
+        return (
+          <li key={l} className="flex items-center gap-1" aria-current={i === at ? 'step' : undefined}>
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-bold ${done ? 'bg-ok-bg text-ok-fg' : i === at ? 'bg-btn-primary text-white' : 'bg-neutral-bg text-neutral-fg'}`}>{done ? <Icon n="check" size={13} /> : <span className="text-xs">{i + 1}</span>}{l}</span>
+            {i < STEPS.length - 1 && <Icon n="right" size={14} className="text-ink-3" />}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+const badgeOf = (c: CaseOut): readonly [string, Tone] => (c.cancel_requested_at ? ['Chờ đồng ý hủy', 'pending'] : (STATE[c.state] ?? [c.state, 'neutral']))
+const threadOf = (c: CaseOut) => `case:${c.id}`
+
+function Periods({ c }: { c: CaseOut }) {
+  const period = usePeriodLabel()
+  const q = useApi('/api/v1/threads/{thread_id}', { path: { thread_id: threadOf(c) } })
+  if (!q.data) return q.error ? null : <div className="space-y-2"><Skeleton className="h-4" /><Skeleton className="h-4 w-2/3" /></div>
+  const rows = q.data.cards.find((x) => x.type === 'own_request')?.blocks.flatMap((b) => (b.type === 'period_rows' ? b.rows : [])) ?? []
+  return (
+    <ul className="space-y-2 text-[15px] text-ink-2" aria-label="Các tiết">
+      {rows.slice(0, 5).map((r) => <li key={r.period_id} className="flex items-baseline gap-2"><span className="size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-ink-2" aria-hidden="true" /><span>{[r.period && period(r.period), r.class_name && `Lớp ${r.class_name}`, r.current_teacher?.name].filter(Boolean).join(' · ')}</span></li>)}
+      {rows.length > 5 && <li>và {rows.length - 5} tiết nữa</li>}
+    </ul>
+  )
+}
+
+function LeaveFace({ c, type, near }: { c: CaseOut; type: string; near: boolean }) {
+  const [label, tone] = badgeOf(c)
+  return (
+    <span className="flex h-full flex-col gap-2 overflow-hidden rounded-2xl bg-white p-6 text-left ring-1 ring-line">
+      <span><Badge tone={tone}>{label}</Badge></span>
+      <span className="text-xs font-semibold uppercase tracking-wide text-ink-2">{type}</span>
+      <span className="text-[26px] font-semibold leading-tight text-ink">{fmtRange(c.date_from, c.date_to)}</span>
+      <span className="line-clamp-2 text-[15px] text-ink-2">Lý do: {c.reason}</span>
+      <span className="mt-2 block min-h-0 flex-1 overflow-hidden">{near && <Periods c={c} />}</span>
+      <span className="flex items-center gap-1 border-t border-divider pt-3 text-[15px] font-semibold text-ink">Xem chi tiết<Icon n="right" size={14} /></span>
+    </span>
+  )
+}
+
+function LeaveFlow({ items, openId, typeName, create }: { items: CaseOut[]; openId: string | null; typeName: (c: CaseOut) => string; create: ReactNode }) {
+  const [at, setAt] = useState(openId)
+  useEffect(() => { if (openId) setAt(openId) }, [openId])
+  const found = items.findIndex((c) => c.id === at)
+  const idx = found < 0 ? items.length - 1 : found
+  const cur = items[idx]
+  const opened = items.find((c) => c.id === openId)
+  useSetViewing(threadOf(cur), `đơn nghỉ ${fmtRange(cur.date_from, cur.date_to)}`)
+  return (
+    <section className="surface flex flex-1 flex-col p-3" aria-label="Các đơn nghỉ của bạn">
+      <div className="flex flex-1 flex-col justify-center rounded-2xl bg-neutral-bg p-3">
+        <CoverFlow items={items} idx={idx} setIdx={(n) => setAt(items[n].id)} keyOf={(c) => c.id} labelOf={(c) => `${typeName(c)} ${fmtRange(c.date_from, c.date_to)}`} label="Các đơn nghỉ của bạn" height="clamp(400px, calc(100dvh - 400px), 640px)" width={480}
+          render={(c, i) => (
+            <button type="button" data-mine={c.id} onClick={() => go('mine', c.id)} aria-label={`${typeName(c)} ${fmtRange(c.date_from, c.date_to)}, ${badgeOf(c)[0]}. Mở chi tiết`} className="block h-full w-full rounded-2xl text-left"><LeaveFace c={c} type={typeName(c)} near={Math.abs(i - idx) <= 1} /></button>
+          )} />
+      </div>
+      <div className="mt-3 flex justify-center">{create}</div>
+      {opened && createPortal(
+        <Dialog wide title={`${typeName(opened)} · ${fmtRange(opened.date_from, opened.date_to)}`} onClose={() => go('mine')} actions={<Button onClick={() => go('mine')}>Đóng</Button>}>
+          <div className="space-y-3"><Stepper state={opened.state} /><ThreadCards key={opened.id} threadId={threadOf(opened)} /></div>
+        </Dialog>, document.body)}
+    </section>
+  )
+}
+
 function MyCase({ c }: { c: CaseOut }) {
-  useSetViewing(`case:${c.id}`, `đơn nghỉ ${fmtRange(c.date_from, c.date_to)}`)
-  return <ThreadCards threadId={`case:${c.id}`} />
+  useSetViewing(threadOf(c), `đơn nghỉ ${fmtRange(c.date_from, c.date_to)}`)
+  return <div className="space-y-3"><Stepper state={c.state} /><ThreadCards threadId={threadOf(c)} /></div>
+}
+
+function LeaveList({ items, typeName, create }: { items: CaseOut[]; typeName: (c: CaseOut) => string; create: ReactNode }) {
+  return (
+    <section className="surface space-y-2 p-3" aria-label="Các đơn nghỉ của bạn">
+      {create}
+      <ul className="space-y-1.5">
+        {items.toReversed().map((c) => {
+          const [label, tone] = badgeOf(c)
+          return (
+            <li key={c.id}>
+              <button type="button" data-mine={c.id} onClick={() => go('mine', c.id)} className="w-full rounded-xl bg-white p-3 text-left ring-1 ring-line">
+                <span className="block text-[13px] font-semibold text-ink-2">{typeName(c)}</span>
+                <span className="block text-[18px] font-semibold leading-snug text-ink">{fmtRange(c.date_from, c.date_to)}</span>
+                <span className="mb-1.5 block truncate text-[13.5px] text-ink-2">{c.reason}</span>
+                <Badge tone={tone}>{label}</Badge>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
 }
 
 export function MinePage({ id, mobile }: { id: string | null; mobile?: boolean }) {
   const me = useMe()
   const q = useApi('/api/v1/cases')
   const types = useSchool().data?.leave_types
+  const typeName = (c: CaseOut) => types?.find((t) => t.code === c.leave_type)?.name ?? 'Đơn nghỉ'
   const [creating, setCreating] = useState(false)
   const create = <Button v="primary" icon="edit" data-action="new_leave" onClick={() => setCreating(true)}>Tạo đơn</Button>
   return (
     <div className="flex flex-col gap-3">
       <Loaded q={q} label="đơn của bạn" height="h-96">{(all) => {
-        const items = all.filter((c) => c.requester_id === me.id).sort((a, b) => b.date_from.localeCompare(a.date_from) || b.created_at.localeCompare(a.created_at))
+        const items = all.filter((c) => c.requester_id === me.id).sort((a, b) => a.date_from.localeCompare(b.date_from) || a.created_at.localeCompare(b.created_at))
         if (!items.length) return <EmptyState icon="file" title="Bạn chưa có đơn nghỉ nào" text='Nói với Trợ lý một câu, ví dụ "Em xin nghỉ thứ Ba tuần sau vì đi khám bệnh", hoặc tạo đơn ở đây.' action={create} />
-        const sel = items.find((c) => c.id === id) ?? (mobile ? undefined : items[0])
-        if (mobile && sel) return <div className="space-y-3"><Button icon="left" onClick={() => go('mine')}>Về danh sách</Button><MyCase key={sel.id} c={sel} /></div>
-        return (
-          <div className="grid items-start gap-3 min-[1280px]:grid-cols-[340px_minmax(0,1fr)]">
-            <section className="surface space-y-2 p-3" aria-label="Các đơn nghỉ của bạn">
-              {create}
-              <ul className="space-y-1.5">
-                {items.map((c) => {
-                  const [label, tone] = c.cancel_requested_at ? (['Chờ đồng ý hủy', 'pending'] as const) : (STATE[c.state] ?? [c.state, 'neutral'])
-                  return (
-                    <li key={c.id}>
-                      <button type="button" data-mine={c.id} aria-current={c === sel || undefined} onClick={() => go('mine', c.id)} className={`w-full rounded-xl p-3 text-left ${c === sel ? 'bg-neutral-bg ring-[3px] ring-ink' : 'bg-white ring-1 ring-line'}`}>
-                        <span className="block text-[13px] font-semibold text-ink-2">{types?.find((t) => t.code === c.leave_type)?.name ?? 'Đơn nghỉ'}</span>
-                        <span className="block text-[18px] font-semibold leading-snug text-ink">{fmtRange(c.date_from, c.date_to)}</span>
-                        <span className="mb-1.5 block truncate text-[13.5px] text-ink-2">{c.reason}</span>
-                        <Badge tone={tone}>{label}</Badge>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
-            {sel && <MyCase key={sel.id} c={sel} />}
-          </div>
-        )
+        if (!mobile) return <LeaveFlow items={items} openId={id} typeName={typeName} create={create} />
+        const sel = items.find((c) => c.id === id)
+        if (sel) return <div className="space-y-3"><Button icon="left" onClick={() => go('mine')}>Về danh sách</Button><MyCase key={sel.id} c={sel} /></div>
+        return <LeaveList items={items} typeName={typeName} create={create} />
       }}</Loaded>
       {creating && <NewLeave onClose={() => setCreating(false)} />}
     </div>
