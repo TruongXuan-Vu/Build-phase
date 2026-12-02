@@ -5,7 +5,7 @@
 - GET    /data-changes/notices       giáo viên xem các thay đổi đã áp dụng có liên quan tới mình.
 - GET    /data-changes/{id}
 - POST   /data-changes/{id}/apply    quản trị áp dụng (409 nếu trùng giờ, đã xử lý, hoặc ngày hiệu lực đã qua).
-- POST   /data-changes/{id}/revert   quản trị hoàn tác, chỉ trước ngày hiệu lực.
+- POST   /data-changes/{id}/revert   quản trị hoàn tác (đổi lịch: trước ngày hiệu lực, theo thứ tự ngược).
 - POST   /data-changes/{id}/discard  quản trị bỏ đề xuất.
 Quyền đọc từ src/core/role_rules.py.
 """
@@ -75,8 +75,6 @@ class DataChangeOut(BaseModel):
 
 
 def _out(c: DataChange) -> DataChangeOut:
-    from src.core import clock
-
     return DataChangeOut(
         id=c.id,
         kind=c.kind,
@@ -87,7 +85,7 @@ def _out(c: DataChange) -> DataChangeOut:
         diff=c.diff or [],
         checks=c.checks or {},
         notified=c.notified or [],
-        can_revert=c.status == "applied" and clock.today() < c.effective_from,
+        can_revert=svc.can_revert(c),
         version=c.version,
         created_by=c.created_by,
         created_at=c.created_at,
