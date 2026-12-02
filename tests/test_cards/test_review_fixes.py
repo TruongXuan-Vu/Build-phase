@@ -107,6 +107,13 @@ async def test_per_row_reason_why_a_period_cannot_be_reported_yet(world, client,
     assert all(not re.search(r"\d{4}-\d{2}-\d{2}", r["done_disabled_reason"]) for r in rows)
 
 
+async def test_the_substitutes_card_counts_only_the_periods_given_to_them(world, client, auth):
+    case, _ = await dual_role_case(world)
+    mine = (await cards_of(client, auth, case, "u-teacher2"))["assigned_to_me"]
+    assert mine["subtitle"].startswith("1 tiết")
+    assert "đã bố trí bạn dạy thay 1 tiết" in mine["stamp"]["text"]
+
+
 # ---------- ngày dd/mm trong lý do khóa ----------
 
 

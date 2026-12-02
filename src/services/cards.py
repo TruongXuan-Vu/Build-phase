@@ -1390,18 +1390,20 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
         if (note := inp.extras.handovers.get(p.id)) is not None:
             blocks.append(_note_block(p, note, title=f"Bài dạy {_lc(_period_text(p))}, người nghỉ dặn"))
 
-    def assigned_me(entry: AuditLog) -> bool:
-        return any(
+    def given_to_me(entry: AuditLog) -> int:
+        return sum(
             e.get("teacher_id") == inp.viewer.id and e.get("period_id") in mine_ids
             for e in (entry.tool_result or {}).get("periods", [])
         )
 
-    stamp = _stamp(inp, {"case.assign", "case.resolve_exemption", "case.approve"}, predicate=assigned_me)
+    assigning = {"case.assign", "case.resolve_exemption", "case.approve"}
+    stamp = _stamp(inp, assigning, predicate=lambda e: given_to_me(e) > 0)
     if stamp is not None:
+        n_given = next(n for e in reversed(inp.audit) if e.action in assigning and (n := given_to_me(e)))
         stamp = Stamp(
-            text=stamp.text.replace(" đã bố trí người dạy thay", " đã bố trí bạn dạy thay").replace(
-                " đã duyệt đơn", " đã duyệt phương án có bạn dạy thay"
-            ),
+            text=re.sub(
+                r" đã bố trí người dạy thay \d+ tiết", f" đã bố trí bạn dạy thay {n_given} tiết", stamp.text
+            ).replace(" đã duyệt đơn", " đã duyệt phương án có bạn dạy thay"),
             at=stamp.at,
             actor_id=stamp.actor_id,
         )
