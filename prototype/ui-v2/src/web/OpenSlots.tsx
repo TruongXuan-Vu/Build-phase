@@ -1,0 +1,80 @@
+import { useState } from 'react'
+import { Icon } from '../ui/Icon'
+import { Badge, Banner, Button, Dialog } from '../ui/kit'
+import { openSlots, type OpenSlot } from '../data/scenario'
+import { BELL, DAY_NAMES, periodLabel } from '../data/dates'
+import { useNow } from '../ui/useNow'
+import { SUBJECTS } from '../data/subjects'
+import { tLabel } from '../data/school'
+import { useStore } from '../state/store'
+
+/** Trang "Đơn trong tổ" của tổ trưởng, nằm TRÊN CÙNG vì gấp nhất: tiết cần người.
+ *  Quy tắc: tiết hôm nay (gấp) thì PHÂN CÔNG thẳng; tiết ngày khác thì GỬI LỜI NHỜ, người được nhờ nhận / không nhận.
+ *  Việc CHỌN người làm ở đây; Lịch sử chỉ xem lại và dẫn tới đây. */
+function countdown(period: number, now: number) {
+  const [a, b] = BELL[period]
+  if (now >= b) return { text: 'Tiết đã qua', late: true }
+  if (now >= a) return { text: `Đang diễn ra, còn ${b - now} phút`, late: true }
+  const m = a - now
+  return { text: m < 60 ? `Còn ${m} phút nữa vào tiết` : `Còn ${Math.floor(m / 60)} giờ ${m % 60} phút nữa vào tiết`, late: m <= 30 }
+}
+export function OpenSlots() {
+  const { s, d } = useStore()
+  const slots = s.ui === 'empty' ? [] : openSlots(s.cover.reply === 'declined')
+  const [open, setOpen] = useState<OpenSlot | null>(null)
+  const [who, setWho] = useState('')
+  if (!slots.length) return null
+  const conflict = s.ui === 'conflict'
+  const now = useNow()
+  const done = (k: string) => !!s.picks[k] || !!s.asks[k]
+  const left = slots.filter((x) => !done(x.key)).length
+  const firstOpen = slots.find((x) => !done(x.key))?.key // chỉ MỘT nút đen trên màn
+  return (
+    <section className="surface p-4" aria-labelledby="os-h">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h2 id="os-h" className="mr-auto text-lg font-semibold">Tiết cần người</h2>
+        <Badge tone={left ? 'pending' : 'committed'} icon={left ? 'warn' : 'check'}>{left ? `${left} tiết chưa có người` : 'Đã đủ người'}</Badge>
+      </div>
+      {conflict && <Banner tone="pending" title="Người khác đã xử lý trước bạn">Tổ trưởng khác đã chọn người cho tiết hôm nay lúc 07:20. Các nút đã khóa.</Banner>}
+      <ul className="mt-2 space-y-2">
+        {slots.map((x) => {
+          const pk = s.picks[x.key], ask = s.asks[x.key]
+          const cd = x.urgent ? countdown(x.cell.period, now) : null
+          const subj = x.cell.subject ? SUBJECTS[x.cell.subject] : null
+          return (
+            <li key={x.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5" style={{ borderLeft: `6px solid ${subj?.bg ?? '#c4c9c6'}` }}>
+              <div className="min-w-[220px] flex-1">
+                <p className="text-[15px] font-semibold text-ink">Lớp {x.cell.class} · {subj?.name} · {periodLabel(x.cell.period)} {x.date} ({DAY_NAMES[x.cell.day]})</p>
+                <p className="text-[13.5px] text-ink-2">{x.key === 'coverReq' ? `${tLabel(x.absent)} nghỉ; giáo viên được nhờ đã báo không nhận` : `${tLabel(x.absent)} nghỉ ốm`}</p>
+                {cd && !pk && <p className={`mt-0.5 flex items-center gap-1 text-[13.5px] font-semibold ${cd.late ? 'text-danger' : 'text-pending'}`}><Icon n="clock" size={14} />{cd.text}</p>}
+              </div>
+              {pk ? <Badge tone="committed" icon="check">Đã phân công: {tLabel(pk)}</Badge> : ask ? <Badge tone="pending" icon="clock">Đã nhờ {tLabel(ask)}, chờ trả lời</Badge> : null}
+              <Button v={!done(x.key) && x.key === firstOpen ? 'primary' : 'secondary'} icon="users" className="!min-h-11" disabled={conflict} onClick={() => { setOpen(x); setWho(pk ?? ask ?? x.candidates[0]?.id ?? '') }}>{pk || ask ? 'Đổi người' : x.urgent ? 'Phân công (gấp)' : 'Chọn người để nhờ'}</Button>
+            </li>
+          )
+        })}
+      </ul>
+      {open && (
+        <Dialog wide title={`${open.urgent ? 'Phân công dạy thay' : 'Nhờ dạy thay'} · lớp ${open.cell.class} · ${periodLabel(open.cell.period)} ${open.date}`} onClose={() => setOpen(null)}
+          actions={<><Button v="secondary" onClick={() => setOpen(null)}>Hủy</Button>{open.urgent
+            ? <Button v="primary" icon="check" disabled={!who} onClick={() => { d({ t: 'patch', v: { picks: { ...s.picks, [open.key]: who } } }); setOpen(null) }}>Phân công và báo giáo viên</Button>
+            : <Button v="primary" icon="send" disabled={!who} onClick={() => { d({ t: 'patch', v: { asks: { ...s.asks, [open.key]: who } } }); setOpen(null) }}>Gửi lời nhờ</Button>}</>}>
+          <p className="mb-2 text-[14px] text-ink-2">{open.urgent
+            ? 'Tiết hôm nay, không kịp chờ trả lời: người được chọn được phân công luôn và nhận thông báo ngay.'
+            : 'Tiết chưa gấp: người được chọn nhận lời nhờ và trả lời nhận hoặc không nhận (kèm lý do). Không nhận thì tiết quay lại đây.'} Trợ lý xếp theo: trống tiết, đúng chuyên môn, còn dưới định mức 19 tiết, cùng cơ sở. Người đầu danh sách là gợi ý.</p>
+          <fieldset><legend className="sr-only">Người dạy thay</legend>
+            <div className="grid gap-1.5 md:grid-cols-2">{open.candidates.map((c, i) => (
+              <label key={c.id} className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${who === c.id ? 'border-ink bg-neutral-bg ring-2 ring-ink' : 'border-line bg-white'}`}>
+                <input type="radio" name="os-who" className="mt-1" checked={who === c.id} onChange={() => setWho(c.id)} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-1.5 font-semibold text-ink">{tLabel(c.id)}{i === 0 && <Badge tone="proposed" icon="spark">Gợi ý</Badge>}</span>
+                  <span className="block text-[13px] text-ink-2">{c.reasons.slice(0, 3).join(' · ')}</span>
+                  {c.warnings.map((w) => <span key={w} className="mt-0.5 flex gap-1 text-[13px] font-semibold text-warn-fg"><Icon n="warn" size={14} className="mt-0.5 shrink-0" />{w}</span>)}
+                </span>
+              </label>))}</div>
+          </fieldset>
+        </Dialog>
+      )}
+    </section>
+  )
+}

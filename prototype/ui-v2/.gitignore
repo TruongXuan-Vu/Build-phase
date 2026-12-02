@@ -1,0 +1,7 @@
+node_modules
+dist
+
+# log của hook ghi prompt (gốc repo cũng bỏ qua .ai-log/*.jsonl)
+.ai-log/
+# ảnh và báo cáo sinh lại bằng npm run shots / npm run a11y
+screenshots/
