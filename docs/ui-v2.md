@@ -38,6 +38,7 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 - **Tràn màn hình**: không có khung nổi, không lề ngoài, không bo góc ngoài. Nền pastel cố định phía sau mọi thứ.
 - **Vừa một màn hình** (từ 1100px): cửa sổ không cuộn. Tổng quan và Thời khóa biểu co hàng theo chiều cao còn lại; danh sách và bảng dài cuộn trong khung của chúng. `npm run fit` đo ở 1280x720, 1366x768, 1440x900, 1920x1080.
 - **Bản nháp Trợ lý soạn** mở ở thẻ giữa băng chuyền Đơn của tôi; popup sửa ngay loại nghỉ, ngày, lý do và có một nút "Tạo đơn nháp". Trong hội thoại chỉ có một dòng dẫn tới đơn.
+- **Thẻ nghiệp vụ không nằm trong chat.** Câu trả lời có đơn hay tiết nào thì chat hiện dòng dẫn (tối đa 3, thêm "Xem cả n mục"), nút bấm chỉ có ở trang. Mọi kết quả cùng thuộc một trang thì trang đó tự mở khi trả lời xong, trừ khi người dùng đã tự chuyển trang (`src/chat/places.ts`).
 - **Thanh trên cùng** (trước đây là sidebar): chỉ còn logo, tên trường, chuông, người dùng; **không điều hướng trang**. Dưới 1280px chỉ còn avatar (tên vẫn đọc được qua `title` và chữ ẩn cho trình đọc màn hình).
 - **Thanh chọn trang** nằm trên cùng vùng nội dung của mọi trang; trang không có tiêu đề lớn vì tên trang đã ở thanh này: thẻ trắng chứa các trang của vai trò (danh sách ở `src/state/nav.ts`). Trang đang chọn: nền xám nhạt, chữ đậm, gạch dưới tối, `aria-current="page"`; quá hẹp thì cuộn ngang.
 - **Khung chat đổi độ rộng được**: kéo thanh chia, hoặc focus vào nó rồi dùng ← → (Shift: bước 64px), Home/End; bấm đúp để về 340px. Độ rộng lưu trong `localStorage`. Thanh chia có `role="separator"` với `aria-valuenow`. Dưới 1100px chat nằm trên nội dung, không có thanh chia.
@@ -56,7 +57,7 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 | Giáo viên | Nhắn Trợ lý một câu, hoặc bấm "Tạo đơn" ở **Đơn của tôi**, rồi gửi duyệt. Trước khi duyệt không thấy ai dạy thay; duyệt rồi thì thấy tên từng tiết và viết ghi chú bàn giao |
 | Tổ trưởng | **Đơn trong tổ**: chọn người dự kiến cho từng tiết của đơn đang chờ; phân công tiết chưa có người |
 | Phó hiệu trưởng, Hiệu trưởng | **Đơn cần duyệt**: xem đơn và người dạy thay đề xuất cạnh nhau (hệ thống gợi ý, tổ trưởng chọn), thời khóa biểu ở dưới; duyệt cả đơn, duyệt phần đã ổn, trả lại cho tổ trưởng, yêu cầu sửa hoặc từ chối |
-| Người được phân công dạy thay | **Việc cần trả lời**: xác nhận, hoặc từ chối kèm lý do trước hạn; không trả lời thì coi như nhận |
+| Người được phân công dạy thay | **Việc cần trả lời**: xác nhận, hoặc từ chối kèm lý do trước hạn; không trả lời thì coi như nhận. Tiết trùng đơn nghỉ đang chờ duyệt nằm ở nhóm "Chờ kết quả đơn nghỉ của bạn" |
 | Quản trị | **Dữ liệu trường**: viết một câu hoặc điền form, xem trước, áp dụng, hoàn tác |
 
 Nút nào bấm được do server quyết định; nút khóa kèm lý do. Người khác xử lý trước thì màn báo ai đã làm và tự tải lại. Màn tự lấy dữ liệu mới mỗi 15 giây và khi quay lại tab.
