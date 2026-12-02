@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 
 from src.db.base import Base
 from src.db.models import Case, CasePeriod, TimetableSlot, User
-from src.services import datachange, periods
-from src.services.timetable_lock import lock_key
+from src.services import periods
+from src.services.timetable_lock import lock_key, lock_timetable
 
 PG_URL = os.environ.get("P069_TEST_PG_URL")
 pytestmark = pytest.mark.skipif(not PG_URL, reason="cần P069_TEST_PG_URL trỏ tới Postgres thử")
@@ -33,7 +33,7 @@ def pg():
 
 def test_a_second_transaction_waits_for_the_first_one(pg):
     with Session(pg) as first, Session(pg) as other:
-        datachange._lock_tenant(first, "t1")
+        lock_timetable(first, "t1")
         assert other.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": lock_key("t1")}) is False
         assert other.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": lock_key("t2")}) is True  # trường khác
         other.rollback()
@@ -85,7 +85,7 @@ def test_leave_periods_wait_for_a_revert_and_never_point_at_a_deleted_row(pg):
         done.set()
 
     with Session(pg) as admin:  # "hoàn tác": lấy khóa, xóa dòng mới, mở lại dòng cũ
-        datachange._lock_tenant(admin, "t1")
+        lock_timetable(admin, "t1")
         worker = threading.Thread(target=submit)
         worker.start()
         time.sleep(0.5)

@@ -16,6 +16,7 @@ from src.db.datachange_models import DataChange
 from src.db.models import TimetableSlot, User
 from src.packs.loader import get_pack
 from src.services import datachange as svc
+from src.services.timetable_lock import lock_timetable
 
 API = "/api/v1"
 DC = f"{API}/data-changes"
@@ -389,8 +390,8 @@ def test_apply_takes_a_tenant_lock_on_postgres():
         def execute(self, stmt, params):
             seen.append((str(stmt), params))
 
-    svc._lock_tenant(FakeSession(), "t1")
-    svc._lock_tenant(FakeSession(), "t1")
+    lock_timetable(FakeSession(), "t1")
+    lock_timetable(FakeSession(), "t1")
     assert seen[0][0] == "SELECT pg_advisory_xact_lock(:k)" and seen[0] == seen[1]
 
 

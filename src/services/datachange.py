@@ -614,11 +614,6 @@ def notices_for(session: Session, user: CurrentUser) -> list[DataChange]:
     return sorted((c for c in rows if user.id in (c.notified or [])), key=lambda c: c.effective_from)
 
 
-# Áp dụng và hoàn tác lấy khóa thời khóa biểu của trường (cùng khóa với sinh tiết của đơn nghỉ và nạp thời khóa biểu).
-# Preview chạy SAU khi có khóa nên thấy mọi thay đổi đã commit trước đó (READ COMMITTED).
-_lock_tenant = lock_timetable
-
-
 def can_revert(change: DataChange, today: date | None = None) -> bool:
     """Thêm giáo viên: hoàn tác được tới khi giáo viên mới được dùng (kiểm lúc hoàn tác). Đổi lịch: chỉ trước ngày hiệu
     lực (thứ tự phụ thuộc giữa các thay đổi được kiểm lúc hoàn tác)."""
@@ -640,7 +635,7 @@ def _claim(session: Session, change: DataChange, frm: str, to: str, **values: An
 
 
 def apply(session: Session, user: CurrentUser, pack: Any, change_id: str) -> DataChange:
-    _lock_tenant(session, user.tenant_id)
+    lock_timetable(session, user.tenant_id)  # preview chạy sau khi có khóa: thấy mọi thay đổi đã commit trước đó
     change = get(session, user, change_id)
     if change.status != "proposed":
         raise InvalidTransition("Chỉ áp dụng được thay đổi đang chờ xem")
@@ -689,7 +684,7 @@ def apply(session: Session, user: CurrentUser, pack: Any, change_id: str) -> Dat
 
 
 def revert(session: Session, user: CurrentUser, change_id: str) -> DataChange:
-    _lock_tenant(session, user.tenant_id)
+    lock_timetable(session, user.tenant_id)
     change = get(session, user, change_id)
     if change.status != "applied":
         raise InvalidTransition("Chỉ hoàn tác được thay đổi đã áp dụng")

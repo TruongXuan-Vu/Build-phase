@@ -23,6 +23,7 @@ from src.config import get_settings  # noqa: E402
 from src.core.security import hash_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
 from src.db.models import Campus, ExamSlot, TimetableSlot, User  # noqa: E402
+from src.services.timetable_lock import lock_timetable  # noqa: E402
 
 DEV_TENANT_ID = "demo-school"
 DEV_PASSWORD = "dev-only-password"  # dữ liệu dev, ai cũng đọc được trong repo
@@ -123,6 +124,7 @@ def seed_dev_exams(session: Session) -> int:
 
 def seed_dev_timetable(session: Session) -> int:
     """Thêm thời khóa biểu mẫu chưa có; trả về số tiết vừa thêm. Chạy lặp lại an toàn. Không tự commit."""
+    lock_timetable(session, DEV_TENANT_ID)
     added = 0
     for user_id, class_id, subject, weekday, period, room in DEV_TIMETABLE:
         slot_id = f"slot-{user_id}-{weekday}-{period}"
