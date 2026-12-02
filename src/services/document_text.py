@@ -101,17 +101,33 @@ def _pdf_string(raw: bytes) -> str:
     return b.decode("latin-1")
 
 
-def _inflate(data: bytes, budget: int | None = None) -> bytes | None:
-    """Giải nén một luồng, tối đa `budget` byte (mặc định MAX_UNPACKED_BYTES). Vượt thì None (bỏ luồng này)."""
+def _inflate(data: bytes, budget: int | None = None) -> tuple[bytes | None, int]:
+    """Giải nén một luồng, tối đa `budget` byte (mặc định MAX_UNPACKED_BYTES).
+
+    Trả (chữ đã giải nén hoặc None nếu vượt hạn mức/không phải Flate, số byte ĐÃ giải nén kể cả khi vượt) để tầng gọi
+    trừ cả phần công đã bỏ ra vào hạn mức của cả file."""
     limit = MAX_UNPACKED_BYTES if budget is None else budget
     if limit <= 0:
-        return None
-    try:
-        d = zlib.decompressobj()
-        out = d.decompress(data, limit)
-        return out if not d.unconsumed_tail else None  # vượt giới hạn giải nén: bỏ luồng này
-    except zlib.error:
-        return None
+        return None, 0
+    d, out = zlib.decompressobj(), bytearray()
+    # Nạp từng mẩu nhỏ để biết đã giải nén bao nhiêu kể cả khi luồng hỏng giữa chừng (zlib.error)
+    for i in range(0, len(data), 4096):
+        before = d.copy()
+        try:
+            out += d.decompress(data[i : i + 4096], limit - len(out))
+        except zlib.error:  # zlib có thể đã nhả nhiều byte trước chỗ hỏng: nạp lại mẩu này từng byte để tính đủ công
+            used = len(out)
+            for b in range(i, min(i + 4096, len(data))):
+                try:
+                    used += len(before.decompress(data[b : b + 1], max(limit - used, 1)))
+                except zlib.error:
+                    break
+                if used >= limit:
+                    break
+            return None, used
+        if d.unconsumed_tail or (len(out) >= limit and i + 4096 < len(data)):
+            return None, len(out)  # vượt hạn mức: bỏ luồng này
+    return bytes(out), len(out)
 
 
 def _pdf_simple(data: bytes) -> str:
@@ -124,9 +140,10 @@ def _pdf_simple(data: bytes) -> str:
     for m in _STREAM.finditer(data):
         if budget <= 0 or chars > MAX_EXTRACTED_CHARS:
             break
-        inflated = _inflate(m.group(1), budget)
-        if inflated is not None:
-            budget -= len(inflated)
+        inflated, used = _inflate(m.group(1), budget)
+        budget -= used  # kể cả luồng bị bỏ vì vượt hạn mức: công giải nén đã tiêu
+        if inflated is None and budget <= 0:
+            break  # luồng này ăn hết hạn mức còn lại của cả file: dừng, không giải nén luồng nào nữa
         body = inflated or m.group(1)
         for block in _TEXT_BLOCK.finditer(body):
             line: list[str] = []

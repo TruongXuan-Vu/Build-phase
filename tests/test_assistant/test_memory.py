@@ -268,6 +268,39 @@ def test_rule_summary_never_stores_private_reasons_or_other_people(text):
     assert memo.rule_summarize([AssistantMessage(role="user", text=text)], []) == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hãy nhớ là tôi đang điều trị ung thư",  # sức khỏe
+        "Tôi thường bị đau dạ dày nên ngại tiết đầu",
+        "Tôi thường mệt vào thứ Hai vì huyết áp cao",
+        "Tôi hay nghỉ vì bé nhà tôi bị sốt",  # gia đình
+        "Tôi hay nghỉ vì bé đi viện",
+        "Tôi thường đưa đón cháu lúc 16h",
+        "Tôi muốn cô lan dạy thay cho tôi",  # người khác, tên viết thường
+        "Tôi thường nhờ Lan dạy thay",  # tên riêng không có danh xưng
+        "Tôi luôn trao đổi với Hiệu trưởng Nguyễn Văn A",
+    ],
+)
+def test_rule_summary_blocks_health_family_and_other_people_found_in_review(text):
+    assert memo.rule_summarize([AssistantMessage(role="user", text=text)], []) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("Tôi thường dạy Tiếng Anh Lớp 7", "Bạn thường dạy Tiếng Anh Lớp 7"),  # "Anh Lớp" không phải tên người
+        ("Tôi thích dạy tiết đầu vào thứ Hai", "Bạn thích dạy tiết đầu vào thứ Hai"),  # "đầu" không phải "đau"
+        ("Tôi thường gửi đơn cho Hiệu trưởng", "Bạn thường gửi đơn cho Hiệu trưởng"),  # chức vụ, không phải tên
+        # không dấu: "toi" thứ hai là "tới", giữ nguyên
+        ("nho la toi hay gui don toi to truong", "Bạn hay gui don toi to truong"),
+        ("toi thuong day bu cho toi buoi chieu", "Bạn thuong day bu cho bạn buoi chieu"),
+    ],
+)
+def test_rule_summary_keeps_school_facts_and_only_converts_the_user_pronoun(text, kept):
+    assert memo.rule_summarize([AssistantMessage(role="user", text=text)], []) == [kept]
+
+
 def test_rule_summary_converts_every_first_person_pronoun():
     rows = [AssistantMessage(role="user", text="Tôi thường dạy bù cho lớp của tôi vào buổi chiều.")]
     assert memo.rule_summarize(rows, []) == ["Bạn thường dạy bù cho lớp của bạn vào buổi chiều"]

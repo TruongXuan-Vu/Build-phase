@@ -220,14 +220,33 @@ def absence_args(query: str) -> dict | None:
 
 
 _SUBMIT = re.compile(r"\b(?:gui|nop)\s+(?:giup\s+(?:toi\s+|minh\s+)?)?(?:cai\s+|lai\s+)?don\b|\bgui\s+duyet\b")
-# Phủ định đứng trước động từ gửi/nộp. So trên chữ CÓ dấu: "dung" không dấu lẫn với "đúng"/"dùng" ("Đúng, gửi đơn đi")
-_NEGATIONS = frozenset({"không", "đừng", "chưa", "khỏi", "thôi", "ko", "hông", "khong", "chua", "khoi", "thoi"})
+# Phủ định đứng trước động từ gửi/nộp, trong CÙNG mệnh đề. So trên chữ CÓ dấu: "dung" không dấu lẫn với "đúng"/"dùng"
+# ("Đúng, gửi đơn đi"), nên "dung" chỉ tính là "đừng" khi cả câu viết không dấu ("dung gui don")
+_NEGATIONS = frozenset({"không", "đừng", "chưa", "khỏi", "thôi", "ko", "hông", "hủy", "huỷ"})
+_NEGATIONS_FOLDED = frozenset({"khong", "chua", "khoi", "thoi", "ko", "huy"})
+_NEGATIONS_ASCII_ONLY = frozenset({"dung"})
+_CLAUSE_SPLIT = re.compile(r"[,;.!\n]+|\bnhưng\b")
+_NOT_NEGATION = re.compile(r"\bkhông (?:sao|có gì)\b")  # "Không sao, gửi đơn giúp tôi"
+# Phủ định đứng SAU động từ: "gửi đơn làm gì", "gửi đơn nữa làm gì", "..., không cần nữa", "khỏi cần gửi"
+_AFTER_NEGATION = re.compile(r"\blam gi\b|\bkhoi can\b|\bkhong can(?: phai)?(?: nua| dau)?$")
 
 
 def _negated_submit(query: str) -> bool:
-    words = re.findall(r"\w+", unicodedata.normalize("NFC", query).lower())
-    verb = next((i for i, w in enumerate(words) if fold(w) in ("gui", "nop")), None)
-    return verb is not None and any(w in _NEGATIONS for w in words[:verb])
+    """Người dùng bảo KHÔNG gửi. Xét mệnh đề CUỐI có động từ gửi/nộp ("Tôi chưa gửi đơn, gửi giúp tôi" là yêu cầu gửi):
+    từ phủ định đứng trước động từ trong mệnh đề đó, hoặc cụm phủ định đứng sau động từ (cả các mệnh đề sau)."""
+    text = _NOT_NEGATION.sub(" ", unicodedata.normalize("NFC", query).lower())
+    ascii_only = text.isascii()
+    clauses = [re.findall(r"\w+", c) for c in _CLAUSE_SPLIT.split(text)]
+    last = next((i for i in range(len(clauses) - 1, -1, -1) if any(fold(w) in ("gui", "nop") for w in clauses[i])), None)
+    if last is None:
+        return False
+    words = clauses[last]
+    verb = next(i for i, w in enumerate(words) if fold(w) in ("gui", "nop"))
+    for w in words[:verb]:
+        if w in _NEGATIONS or (w.isascii() and w in _NEGATIONS_FOLDED) or (ascii_only and w in _NEGATIONS_ASCII_ONLY):
+            return True
+    tails = [" ".join(fold(w) for w in words[verb + 1 :])] + [" ".join(fold(w) for w in c) for c in clauses[last + 1 :]]
+    return any(_AFTER_NEGATION.search(t) for t in tails if t)
 
 
 BLOCKED_TEXT = "Đã hủy theo lựa chọn của bạn, chưa gửi gì cho ai."

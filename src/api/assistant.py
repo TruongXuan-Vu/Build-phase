@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -37,6 +38,7 @@ from src.services import document_text
 from src.services import handover as handover_svc
 from src.services.chat_threads import chat_threads
 
+logger = logging.getLogger("ai20k.assistant")
 router = APIRouter(tags=["assistant"])
 
 
@@ -85,7 +87,11 @@ async def conversation(
         return msgs, memo.memory_count(session, user)
 
     messages, count = await run_in_threadpool(load)
-    pending = await routes.pending_confirmation(session_id)
+    try:
+        pending = await routes.pending_confirmation(session_id)
+    except Exception:  # noqa: BLE001  checkpointer lỗi: lịch sử và trí nhớ vẫn tải được, chỉ không hiện nút xác nhận
+        logger.exception("FAILED đọc câu hỏi xác nhận còn chờ user=%s", user.id)
+        pending = None
     return ConversationOut(session_id=session_id, messages=messages, memory_count=count, pending=pending)
 
 

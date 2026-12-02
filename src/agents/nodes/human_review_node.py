@@ -31,6 +31,7 @@ async def human_review_node(state: AgentState, config: RunnableConfig | None = N
             "question": pending.get("question") or "Phê duyệt hành động rủi ro này của agent?",
             "tool": pending["tool"],
             "args": pending["args"],
+            "action": pending.get("action"),
         }
     )
 

@@ -97,19 +97,15 @@ class NothingPendingError(ApiError):
     code = "nothing_pending"
 
 
-# Một lượt chạy tại một thời điểm trên mỗi thread (hai tab, bấm "Đồng ý" hai lần): kiểm tra "còn chờ xác nhận" và chạy
-# graph nằm trong cùng một khóa, nên lần bấm thứ hai thấy đã hết chờ. Một tiến trình; nhiều worker cần khóa dùng chung.
+# Một lượt chạy tại một thời điểm trên mỗi thread (hai tab, bấm "Đồng ý" hai lần): kiểm tra "còn chờ xác nhận", chạy
+# graph VÀ ghi câu hỏi/câu trả lời vào cuộc trò chuyện nằm trong cùng một khóa, nên lần bấm thứ hai thấy đã hết chờ và
+# thứ tự lưu luôn là hỏi-đáp của từng lượt. Một tiến trình; nhiều worker cần khóa dùng chung. Mỗi thread một khóa, không
+# dọn (cuộc trò chuyện mặc định là một thread mỗi người dùng).
 _thread_locks: dict[str, asyncio.Lock] = {}
 
 
 def _thread_lock(session_id: str) -> asyncio.Lock:
     return _thread_locks.setdefault(session_id, asyncio.Lock())
-
-
-async def _serialized(lock: asyncio.Lock, events: AsyncIterator) -> AsyncIterator:
-    async with lock:
-        async for event in events:
-            yield event
 
 
 async def pending_confirmation(session_id: str) -> PendingConfirmation | None:
@@ -142,15 +138,15 @@ async def chat(
     session_id = _session_for(request, user)
     bind = session.get_bind()
     try:
-        memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
         viewing = _viewing(request.viewing_thread_id, session, user, config)
         async with _thread_lock(session_id):
+            memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
             result = await agent.ainvoke(
                 _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
                 config=_config(session_id, ctx),
             )
-        response = _to_chat_response(result, session_id)
-        await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, response.response)
+            response = _to_chat_response(result, session_id)
+            await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, response.response)
         return response
     except Exception as exc:
         logger.error("FAILED /chat — %s", exc)
@@ -171,7 +167,6 @@ async def chat_stream_endpoint(
     session_id = _session_for(request, user)
     viewing = _viewing(request.viewing_thread_id, session, user, config)
     bind = session.get_bind()
-    memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
 
     def build_cards(refs: list[str], draft: dict | None = None) -> list:
         cards = []
@@ -186,15 +181,28 @@ async def chat_stream_endpoint(
             cards.append(card_svc.leave_draft_card(user, config, draft, session_id))
         return cards
 
-    events = chat_stream.stream_events(
-        agent,
-        _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
-        _config(session_id, ctx),
-        session_id,
-        build_cards,
-    )
-    events = chat_stream.recorded(events, lambda text: run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, text))
-    events = _serialized(_thread_lock(session_id), events)
+    async def turn() -> AsyncIterator:
+        # Ghi câu của người dùng trong khóa của thread: lượt khác đang chạy (vd đang gửi đơn sau "Đồng ý") lưu xong
+        # cặp hỏi-đáp của nó trước
+        async with _thread_lock(session_id):
+            try:
+                memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
+            except Exception:  # noqa: BLE001  stream đã bắt đầu: báo lỗi chung như lỗi giữa chừng
+                logger.exception("FAILED /chat/stream start_turn session=%s", session_id)
+                yield "error", {"code": "llm_unavailable", "message": chat_stream.ERROR_MESSAGE}
+                return
+            events = chat_stream.stream_events(
+                agent,
+                _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
+                _config(session_id, ctx),
+                session_id,
+                build_cards,
+            )
+            save = lambda text: run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, text)  # noqa: E731
+            async for event in chat_stream.recorded(events, save):
+                yield event
+
+    events = turn()
     return StreamingResponse(
         chat_stream.with_keepalive(chat_stream.encoded(events)),
         media_type="text/event-stream",
@@ -230,9 +238,9 @@ async def chat_resume(
         except Exception as exc:
             logger.error("FAILED /chat/resume — %s", exc)
             raise HTTPException(status_code=500, detail="Trợ lý chưa xử lý được lựa chọn này") from exc
-    response = _to_chat_response(result, request.session_id)
-    await run_in_threadpool(memo.record, bind, user, memo.USER, memo.RESUME_TEXT[request.resume])
-    await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, response.response)
+        response = _to_chat_response(result, request.session_id)
+        await run_in_threadpool(memo.record, bind, user, memo.USER, memo.RESUME_TEXT[request.resume])
+        await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, response.response)
     return response
 
 
