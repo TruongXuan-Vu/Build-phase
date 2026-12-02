@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from src.api import routes  # agent và checkpoint của Trợ lý (câu hỏi xác nhận còn chờ)
 from src.api.cases import REQUESTER
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user
@@ -29,6 +30,7 @@ from src.core.errors import ValidationFailed
 from src.db import assistant_models  # noqa: F401  (đăng ký bảng vào metadata)
 from src.db.base import get_session
 from src.models.cards import Card
+from src.models.schemas import PendingConfirmation
 from src.services import assistant_memory as memo
 from src.services import cards as card_svc
 from src.services import document_text
@@ -59,6 +61,9 @@ class ConversationOut(BaseModel):
     session_id: str
     messages: list[MessageOut]
     memory_count: int
+    # Câu hỏi xác nhận còn chờ (vd gửi đơn): mở lại khung trợ lý vẫn hiện được nút Đồng ý / Không. Hết khi người dùng trả
+    # lời qua resume_path hoặc nhắn tin mới.
+    pending: PendingConfirmation | None = None
 
 
 class ForgetAllOut(BaseModel):
@@ -66,18 +71,22 @@ class ForgetAllOut(BaseModel):
 
 
 @router.get("/assistant/conversation", response_model=ConversationOut)
-def conversation(
+async def conversation(
     limit: int = Query(default=100, ge=1, le=500),
     user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> ConversationOut:
     """Mở lại khung trợ lý: cùng một cuộc trò chuyện, không có "phiên mới"."""
-    rows = memo.history(session, user, limit)
-    return ConversationOut(
-        session_id=chat_threads.for_user(user.tenant_id, user.id),
-        messages=[MessageOut(id=m.id, role=m.role, text=m.text, created_at=_utc(m.created_at)) for m in rows],
-        memory_count=memo.memory_count(session, user),
-    )
+    session_id = chat_threads.for_user(user.tenant_id, user.id)
+
+    def load() -> tuple[list[MessageOut], int]:
+        rows = memo.history(session, user, limit)
+        msgs = [MessageOut(id=m.id, role=m.role, text=m.text, created_at=_utc(m.created_at)) for m in rows]
+        return msgs, memo.memory_count(session, user)
+
+    messages, count = await run_in_threadpool(load)
+    pending = await routes.pending_confirmation(session_id)
+    return ConversationOut(session_id=session_id, messages=messages, memory_count=count, pending=pending)
 
 
 @router.get("/assistant/memory", response_model=list[MemoryOut])
@@ -105,7 +114,7 @@ def forget_all(user: CurrentUser = Depends(get_current_user), session: Session =
 def _draft_from_file(
     session: Session, user: CurrentUser, case_id: str, filename: str, data: bytes, cfg: ApprovalConfig
 ) -> Card:
-    handover_svc._require_author(session, user, case_id, cfg)  # quyền trước, đọc file sau
+    handover_svc._require_author(session, user, case_id, cfg)  # kiểm lại (đơn có thể đổi trạng thái lúc đang tải file)
     text = document_text.extract_text(filename, data)
     truncated = len(text) > handover_svc.MAX_TEXT
     draft = handover_svc.draft_from_text(session, user, case_id, text[: handover_svc.MAX_TEXT], cfg)
@@ -128,6 +137,8 @@ async def draft_handover_from_file(
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > document_text.MAX_UPLOAD_BYTES:
         raise ValidationFailed("File lớn quá 5 MB", fields=["file"])
+    # Quyền trước, đọc file sau: người không có quyền không bắt server nhận (tới 5 MB) rồi mới bị từ chối
+    await run_in_threadpool(handover_svc._require_author, session, user, case_id, config)
     data = bytearray()
     async for chunk in request.stream():
         data += chunk

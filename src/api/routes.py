@@ -13,7 +13,10 @@ phiên mới). Tin nhắn được lưu (GET /api/v1/assistant/conversation), tr
 đưa vào ngữ cảnh mỗi lượt (src/services/assistant_memory.py).
 """
 
+import asyncio
 import logging
+from collections.abc import AsyncIterator
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -27,9 +30,9 @@ from src.agents.tools.context import ToolContext
 from src.agents.tools.overview import describe_asker
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user
-from src.core.errors import NotFound
+from src.core.errors import ApiError, NotFound
 from src.db.base import get_session
-from src.models.schemas import ChatRequest, ChatResponse
+from src.models.schemas import ChatRequest, ChatResponse, PendingConfirmation
 from src.packs import get_pack
 from src.services import assistant_memory as memo
 from src.services import cards as card_svc
@@ -89,33 +92,40 @@ def _session_for(request: ChatRequest, user: CurrentUser) -> str:
     return request.session_id
 
 
-def _interrupt_payload(result: dict) -> object | None:
-    if "__interrupt__" not in result:
-        return None
-    interrupts = result["__interrupt__"]
-    return getattr(interrupts[0], "value", interrupts[0])
+class NothingPendingError(ApiError):
+    status_code = 409
+    code = "nothing_pending"
 
 
-def _reply_text(result: dict, response: ChatResponse) -> str:
-    """Chữ lưu vào cuộc trò chuyện: câu hỏi xác nhận nếu dừng ở interrupt, không thì câu trả lời."""
-    payload = _interrupt_payload(result)
-    if isinstance(payload, dict) and isinstance(payload.get("question"), str):
-        return payload["question"]
-    return response.response
+# Một lượt chạy tại một thời điểm trên mỗi thread (hai tab, bấm "Đồng ý" hai lần): kiểm tra "còn chờ xác nhận" và chạy
+# graph nằm trong cùng một khóa, nên lần bấm thứ hai thấy đã hết chờ. Một tiến trình; nhiều worker cần khóa dùng chung.
+_thread_locks: dict[str, asyncio.Lock] = {}
+
+
+def _thread_lock(session_id: str) -> asyncio.Lock:
+    return _thread_locks.setdefault(session_id, asyncio.Lock())
+
+
+async def _serialized(lock: asyncio.Lock, events: AsyncIterator) -> AsyncIterator:
+    async with lock:
+        async for event in events:
+            yield event
+
+
+async def pending_confirmation(session_id: str) -> PendingConfirmation | None:
+    """Câu hỏi xác nhận còn chờ trên thread (GET /assistant/conversation dùng để hiện lại nút Đồng ý / Không)."""
+    pending = await chat_stream.pending_confirmation(agent, session_id)
+    return PendingConfirmation(**pending) if pending else None
 
 
 def _to_chat_response(result: dict, session_id: str) -> ChatResponse:
-    # Cả /chat lẫn /chat/resume đều có thể dừng ở interrupt (vd agent muốn gửi email thứ 2)
+    # Cả /chat lẫn /chat/resume đều có thể dừng ở interrupt. Chỉ trả câu hỏi và nhãn, KHÔNG lộ tên công cụ hay tham số.
     if "__interrupt__" in result:
-        interrupts = result["__interrupt__"]
-        payload = getattr(interrupts[0], "value", interrupts[0])
+        pending = PendingConfirmation(**chat_stream.confirmation(result["__interrupt__"]))
         return ChatResponse(
-            response=f"[CẦN PHÊ DUYỆT] {payload}. POST /chat/resume với resume='approve' hoặc 'reject'.",
-            analysis="HITL interrupt",
-            session_id=session_id,
+            response=pending.question, analysis="Chờ bạn xác nhận", session_id=session_id, confirmation=pending
         )
-    trace = result.get("tool_trace", [])
-    analysis = "; ".join(f"{t['tool']}({t['args']}) -> {str(t['output'])[:60]}" for t in trace)
+    analysis = "; ".join(chat_stream.step_text(t) for t in result.get("tool_trace", []))
     return ChatResponse(response=result.get("response", ""), analysis=analysis, session_id=session_id)
 
 
@@ -134,12 +144,13 @@ async def chat(
     try:
         memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
         viewing = _viewing(request.viewing_thread_id, session, user, config)
-        result = await agent.ainvoke(
-            _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
-            config=_config(session_id, ctx),
-        )
+        async with _thread_lock(session_id):
+            result = await agent.ainvoke(
+                _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
+                config=_config(session_id, ctx),
+            )
         response = _to_chat_response(result, session_id)
-        await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, _reply_text(result, response))
+        await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, response.response)
         return response
     except Exception as exc:
         logger.error("FAILED /chat — %s", exc)
@@ -183,6 +194,7 @@ async def chat_stream_endpoint(
         build_cards,
     )
     events = chat_stream.recorded(events, lambda text: run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, text))
+    events = _serialized(_thread_lock(session_id), events)
     return StreamingResponse(
         chat_stream.with_keepalive(chat_stream.encoded(events)),
         media_type="text/event-stream",
@@ -192,7 +204,7 @@ async def chat_stream_endpoint(
 
 class ResumeRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=64)  # bắt buộc — lấy từ ChatResponse.session_id của /chat
-    resume: str  # "approve" | "reject"
+    resume: Literal["approve", "reject"]
 
 
 @router.post("/chat/resume", response_model=ChatResponse)
@@ -202,20 +214,26 @@ async def chat_resume(
     session: Session = Depends(get_session),
     config: ApprovalConfig = Depends(get_approval_config),
 ) -> ChatResponse:
-    """Resume sau HITL interrupt — phê duyệt hoặc từ chối hành động rủi ro. Chỉ chủ của thread; ngược lại 404."""
+    """Resume sau HITL interrupt — phê duyệt hoặc từ chối hành động rủi ro. Chỉ chủ của thread; ngược lại 404.
+
+    Thread không còn câu hỏi chờ (đã trả lời rồi, đã có tin mới thay thế, hoặc chưa từng hỏi) thì 409 `nothing_pending`,
+    không chạy gì và không ghi gì vào cuộc trò chuyện: người dùng không bị báo nhầm là đã gửi."""
     _require_own_thread(request.session_id, user)
     bind = session.get_bind()
-    try:
-        result = await agent.ainvoke(
-            Command(resume=request.resume), config=_config(request.session_id, _tool_ctx(user, session, config))
-        )
-        response = _to_chat_response(result, request.session_id)
-        await run_in_threadpool(memo.record, bind, user, memo.USER, memo.RESUME_TEXT.get(request.resume, request.resume))
-        await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, _reply_text(result, response))
-        return response
-    except Exception as exc:
-        logger.error("FAILED /chat/resume — %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    async with _thread_lock(request.session_id):
+        if await chat_stream.pending_confirmation(agent, request.session_id) is None:
+            raise NothingPendingError("Không còn việc nào chờ xác nhận")
+        try:
+            result = await agent.ainvoke(
+                Command(resume=request.resume), config=_config(request.session_id, _tool_ctx(user, session, config))
+            )
+        except Exception as exc:
+            logger.error("FAILED /chat/resume — %s", exc)
+            raise HTTPException(status_code=500, detail="Trợ lý chưa xử lý được lựa chọn này") from exc
+    response = _to_chat_response(result, request.session_id)
+    await run_in_threadpool(memo.record, bind, user, memo.USER, memo.RESUME_TEXT[request.resume])
+    await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, response.response)
+    return response
 
 
 @router.get("/status")

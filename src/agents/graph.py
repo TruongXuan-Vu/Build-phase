@@ -143,12 +143,12 @@ async def verify_node(state: AgentState) -> dict:
         return {"verification": {"ok": True, "issues": []}}
     looked_up = any(t.get("tool") == "lookup_policy" for t in state.get("tool_trace", []))
     approved = {d["tool"] for d in state.get("human_decisions", []) if d.get("decision") == "approve"}
-    wrote = any(t.get("tool") in approved and t.get("ok") for t in state.get("tool_trace", []))
+    performed = {t["tool"] for t in state.get("tool_trace", []) if t.get("tool") in approved and t.get("ok")}
     verdict = verify(
         state.get("response", ""),
         citation_ids={c["id"] for c in state.get("citations", [])},
         looked_up_policy=looked_up,
-        performed_write=wrote,
+        performed=performed,
     )
     if verdict.issues:
         logger.warning("verify — sửa câu trả lời: %s", verdict.issues)

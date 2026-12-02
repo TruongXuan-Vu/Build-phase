@@ -33,10 +33,21 @@ class ChatRequest(BaseModel):
     )
 
 
+class PendingConfirmation(BaseModel):
+    """Việc trợ lý đang chờ người dùng xác nhận (Đồng ý / Không). Không chứa tên công cụ hay tham số nội bộ."""
+
+    question: str = Field(..., description="Câu hỏi xác nhận, viết cho người dùng")
+    action: str = Field(..., description='Nhãn hành động cho nút, vd "Gửi đơn tới Ban Giám hiệu"')
+    resume_path: str = Field(..., description="POST tới đây với session_id và resume='approve' | 'reject'")
+
+
 class ChatResponse(BaseModel):
-    response: str = Field(..., description="Phản hồi từ agent")
-    analysis: str = Field(default="", description="Phân tích nội bộ (tool trace tóm tắt)")
+    response: str = Field(..., description="Phản hồi từ agent (khi chờ xác nhận: chính câu hỏi xác nhận)")
+    analysis: str = Field(default="", description="Các bước trợ lý đã làm, viết cho người đọc")
     session_id: str = Field(default="", description="Thread ID để gửi lại khi resume / chat tiếp")
+    confirmation: PendingConfirmation | None = Field(
+        default=None, description="Có khi trợ lý dừng chờ xác nhận; trả lời bằng POST resume_path"
+    )
 
 
 class AgentDecision(BaseModel):

@@ -105,16 +105,31 @@ def encode(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def _interrupt_event(session_id: str, interrupts: Any) -> Event:
-    payload = getattr(interrupts[0], "value", interrupts[0]) if interrupts else {}
+def confirmation(interrupts: Any) -> dict[str, str]:
+    """Câu hỏi xác nhận cho người dùng từ interrupt của graph: câu hỏi, nhãn hành động, đường resume. Bỏ tên công cụ và
+    tham số nội bộ (case_id, version) ở lại server."""
+    first = interrupts[0] if isinstance(interrupts, list | tuple) and interrupts else interrupts
+    payload = getattr(first, "value", first)
     tool = payload.get("tool") if isinstance(payload, dict) else None
     question = payload.get("question") if isinstance(payload, dict) else None
-    return "interrupt", {
-        "session_id": session_id,
+    return {
         "question": question if isinstance(question, str) and question else DEFAULT_QUESTION,
         "action": ACTION_LABELS.get(tool, DEFAULT_ACTION_LABEL),
         "resume_path": RESUME_PATH,
     }
+
+
+async def pending_confirmation(agent: Any, session_id: str) -> dict[str, str] | None:
+    """Câu hỏi xác nhận còn đang chờ trên thread (đọc checkpoint), hoặc None. Tin mới hay resume đều làm nó hết chờ."""
+    snapshot = await agent.aget_state({"configurable": {"thread_id": session_id}})
+    for task in getattr(snapshot, "tasks", None) or ():
+        if task.interrupts:
+            return confirmation(task.interrupts)
+    return None
+
+
+def _interrupt_event(session_id: str, interrupts: Any) -> Event:
+    return "interrupt", {"session_id": session_id, **confirmation(interrupts)}
 
 
 async def stream_events(

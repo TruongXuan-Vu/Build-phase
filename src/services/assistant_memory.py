@@ -155,16 +155,22 @@ def _safe_item(text: str) -> str | None:
 
 
 def remember(session: Session, user: CurrentUser, items: list[str], max_items: int) -> list[AssistantMemory]:
-    """Thêm các điều mới (bỏ trùng theo chữ không dấu), giữ tối đa `max_items` điều (bỏ điều cũ nhất). Chỉ flush."""
+    """Thêm các điều mới (bỏ trùng theo chữ không dấu), giữ tối đa `max_items` điều tính cả cũ lẫn mới (bỏ điều cũ nhất;
+    một lần thêm đã quá `max_items` thì chỉ giữ các điều mới nhất). Chỉ flush."""
     existing = memory_items(session, user)
     seen = {fold(m.text) for m in existing}
-    now = clock.now()
-    added: list[AssistantMemory] = []
-    for i, raw in enumerate(items):
+    fresh: list[str] = []
+    for raw in items:
         text = _safe_item(raw)
         if text is None or fold(text) in seen:
             continue
         seen.add(fold(text))
+        fresh.append(text)
+    max_items = max(max_items, 0)
+    fresh = fresh[len(fresh) - max_items :] if len(fresh) > max_items else fresh
+    now = clock.now()
+    added: list[AssistantMemory] = []
+    for i, text in enumerate(fresh):
         row = AssistantMemory(
             id=str(uuid.uuid4()),
             tenant_id=user.tenant_id,
@@ -195,6 +201,28 @@ _ONE_OFF = ("xin nghi", "nghi om", "nghi phep", "hom nay", "ngay mai", "tuan sau
 _DAY = re.compile(r"(?<!lớp )(?<!lop )(?<!\d)\d{1,2}\s*/\s*\d{1,2}", re.IGNORECASE)  # "lớp 6/2" là tên lớp
 _REMEMBER = re.compile(r"^\s*(?:hãy\s+|hay\s+|ghi\s+|làm ơn\s+)?nhớ\s+(?:giúp\s+(?:tôi|mình)\s+)?(?:là|rằng|giùm)?\s*(.+)$", re.I)
 _SENTENCES = re.compile(r"(?<=[.!?;\n])\s+")
+# Luật chung với prompts/memory_summary.md: KHÔNG nhớ sức khỏe, lý do riêng tư/gia đình, hay điều về người khác.
+# So trên chữ không dấu, theo từ (\b): "con nhỏ", "khám thai", "bố mẹ"...
+_PRIVATE = re.compile(
+    r"\b(?:benh|om|kham|mang thai|co thai|thai san|thai ky|sinh con|sinh de|sau sinh|nhap vien|phau thuat|"
+    r"uong thuoc|bac si|suc khoe|gia dinh|vo toi|chong toi|vo minh|chong minh|bo me|me toi|bo toi|me chong|bo chong|"
+    r"ong ba|dam hieu|con nho|con toi|con minh|con gai|con trai|con be|cac con|chau toi|chau minh|cham con|cham bo|"
+    r"cham me|ly hon|tram cam)\b"
+)
+# Người khác được gọi bằng danh xưng + tên riêng viết hoa ("cô Lan", "thầy Bình"): câu đó nói về người khác, không nhớ
+_TITLES = r"(?:cô|thầy|anh|chị|ông|bà|em|bạn|đồng chí|đ/c|co|thay|chi|ong|ba)"
+_OTHER_PERSON = re.compile(rf"\b{_TITLES}\s+([^\W\d_])", re.IGNORECASE)
+_FIRST_PERSON = re.compile(r"\b(?:tôi|toi|mình)\b", re.IGNORECASE)  # không có "minh": "thông minh", tên "Minh"
+
+
+def _about_other_person(sentence: str) -> bool:
+    return any(m.group(1).isupper() for m in _OTHER_PERSON.finditer(sentence))
+
+
+def _as_you(body: str) -> str:
+    """Đổi MỌI "tôi/mình" trong câu thành "bạn" (chữ đầu câu viết hoa)."""
+    body = _FIRST_PERSON.sub("bạn", body)
+    return body[:1].upper() + body[1:]
 
 
 def rule_summarize(messages: list[AssistantMessage], existing: list[str]) -> list[str]:
@@ -208,12 +236,12 @@ def rule_summarize(messages: list[AssistantMessage], existing: list[str]) -> lis
             s = sentence.strip()
             if not s or s.endswith("?") or _DAY.search(s) or any(w in fold(s) for w in _ONE_OFF):
                 continue
+            if _PRIVATE.search(fold(s)) or _about_other_person(s):
+                continue
             if r := _REMEMBER.match(s):
-                body = r.group(1).strip()
-                body = re.sub(rf"^{_PRONOUN}\b", "Bạn", body, flags=re.IGNORECASE)
-                out.append(body[:1].upper() + body[1:])
+                out.append(_as_you(r.group(1).strip()))
             elif h := _HABIT.search(s):
-                out.append("Bạn " + h.group(1).strip())
+                out.append(_as_you("tôi " + h.group(1).strip()))
     return [x.rstrip(" .") for x in out]
 
 
@@ -261,6 +289,22 @@ def due_for_summary(rows: list[AssistantMessage], policy: HistoryPolicy, now: da
     return [m for m in talk if m.id in old]
 
 
+class CompactionRacedError(Exception):
+    """Lượt khác đã tóm tắt một phần các tin này cùng lúc: bỏ lần tóm tắt này (tầng gọi rollback)."""
+
+
+def _delete_messages(session: Session, user: CurrentUser, ids: set[str]) -> int:
+    if not ids:
+        return 0
+    result = session.execute(
+        delete(AssistantMessage)
+        .where(AssistantMessage.tenant_id == user.tenant_id, AssistantMessage.user_id == user.id)
+        .where(AssistantMessage.id.in_(ids))
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount or 0
+
+
 def compact(
     session: Session,
     user: CurrentUser,
@@ -269,7 +313,13 @@ def compact(
     summarizer: Summarizer | None = None,
     now: datetime | None = None,
 ) -> int:
-    """Tóm tắt trao đổi cũ vào trí nhớ nếu tới ngưỡng. Trả số tin đã tóm tắt (0 = chưa cần). Chỉ flush; tầng gọi commit."""
+    """Tóm tắt trao đổi cũ vào trí nhớ nếu tới ngưỡng. Trả số tin đã tóm tắt (0 = chưa cần, hoặc lượt khác đã tóm tắt
+    xong trước). Chỉ flush; tầng gọi commit.
+
+    Hai tab/hai máy cùng tóm tắt một lúc: bước tóm tắt (có thể là LLM chậm) chạy ngoài khóa, rồi lượt này GIÀNH các tin
+    cũ bằng một câu DELETE trước mọi ghi khác. DELETE khóa các dòng đó (Postgres: lượt kia chờ tới khi lượt này commit
+    rồi thấy 0 dòng; SQLite: khóa ghi cả file), nên chỉ lượt xóa được đủ tin mới ghi trí nhớ và tin "Đã tóm tắt...".
+    Lượt xóa được 0 dòng thì bỏ, không ghi gì; xóa được một phần (hiếm) thì ném CompactionRacedError để tầng gọi rollback."""
     policy = policy or HistoryPolicy.from_settings()
     now = now or clock.now()
     rows = list(
@@ -279,14 +329,18 @@ def compact(
     if not old:
         return 0
     items = (summarizer or default_summarizer())(old, memory_texts(session, user))
-    remember(session, user, items, policy.max_items)
     old_ids = {m.id for m in old}
+    claimed = _delete_messages(session, user, old_ids)
+    if claimed == 0:
+        logger.info("bỏ tóm tắt trí nhớ: lượt khác đã tóm tắt các tin này user=%s", user.id)
+        return 0
+    if claimed != len(old_ids):
+        raise CompactionRacedError("lượt khác đang tóm tắt cùng các tin này")
+    remember(session, user, items, policy.max_items)
     kept = [m for m in rows if m.role != SUMMARY and m.id not in old_ids]
     boundary = _aware(kept[0].created_at) if kept else now
-    for m in rows:
-        if m.id in old_ids or m.role == SUMMARY:  # tin tóm tắt cũ được thay bằng một tin mới bao trùm
-            session.delete(m)
-    session.flush()
+    # tin tóm tắt cũ được thay bằng một tin mới bao trùm
+    _delete_messages(session, user, {m.id for m in rows if m.role == SUMMARY})
     day = boundary.astimezone(clock.VN_TZ).date()
     add_message(session, user, SUMMARY, SUMMARY_TEXT.format(day=fmt_date(day)), at=_aware(old[-1].created_at))
     return len(old)
@@ -303,7 +357,10 @@ def start_turn(bind, user: CurrentUser, message: str) -> list[str]:
     Lỗi lưu trữ không làm hỏng lượt chat (trợ lý vẫn trả lời, chỉ không nhớ được): ghi log, trả trí nhớ rỗng."""
     try:
         with Session(bind=bind, expire_on_commit=False) as s:
-            compact(s, user)
+            try:
+                compact(s, user)
+            except CompactionRacedError:  # lượt khác đã/đang tóm tắt: bỏ phần của lượt này, vẫn ghi câu người dùng
+                s.rollback()
             add_message(s, user, USER, message)
             items = memory_texts(s, user)
             s.commit()

@@ -117,6 +117,46 @@ async def test_only_the_requester_can_upload_and_the_file_is_checked(client, aut
     assert too_big.status_code == 400
 
 
+def test_many_small_flate_streams_cannot_inflate_past_the_whole_file_limit(monkeypatch):
+    """Giới hạn giải nén tính trên CẢ file, không phải từng luồng: nhiều luồng nhỏ nén cao không làm phình RAM/CPU."""
+    monkeypatch.setattr(dt, "MAX_UNPACKED_BYTES", 200_000)
+    ops = b"BT (" + b"A" * 50_000 + b") Tj ET"  # mỗi luồng ~50 KB sau giải nén, dưới giới hạn của một luồng
+    body = zlib.compress(ops)
+    one = b"1 0 obj << /Length " + str(len(body)).encode() + b" /Filter /FlateDecode >>\nstream\n" + body + b"\nendstream\nendobj\n"
+    data = b"%PDF-1.4\n" + one * 40 + b"%%EOF"  # 40 luồng: ~2 MB nếu giải nén hết
+    inflated: list[int] = []
+    real = dt._inflate
+
+    def counting(raw, budget=None):
+        out = real(raw, budget) if budget is not None else real(raw)
+        inflated.append(len(out or b""))
+        return out
+
+    monkeypatch.setattr(dt, "_inflate", counting)
+    monkeypatch.setattr(dt, "MAX_EXTRACTED_CHARS", 10**9)  # chỉ hạn mức giải nén (tính cả file) chặn được
+    text = dt._pdf_simple(data)
+    assert sum(inflated) <= dt.MAX_UNPACKED_BYTES and len(text) <= dt.MAX_UNPACKED_BYTES
+    monkeypatch.setattr(dt, "MAX_EXTRACTED_CHARS", 60_000)  # và tổng chữ lấy ra cũng có trần
+    assert len(dt._pdf_simple(data)) <= 60_000
+
+
+async def test_no_permission_means_the_file_body_is_not_read(client, auth, approved, llm_off):  # noqa: F811
+    case, *_ = approved
+    read = []
+
+    async def body():
+        read.append(True)
+        yield make_docx(PLAN.split("\n"))
+
+    r = await client.post(
+        f"{API}/{case['id']}/handover/draft-file",
+        params={"filename": "giao-an.docx"},
+        content=body(),
+        headers=auth("u-teacher2"),
+    )
+    assert r.status_code in (403, 404) and read == []
+
+
 async def test_upload_before_approval_is_refused(client, auth, new_case):
     case = await new_case()
     r = await upload(client, auth, case, PLAN.encode(), filename="giao-an.txt")

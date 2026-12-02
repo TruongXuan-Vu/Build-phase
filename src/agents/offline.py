@@ -10,6 +10,7 @@ của một tiết, hỏi quy chế, gửi đơn nháp (hỏi xác nhận trư�
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, timedelta
 
 from src.agents.state import AgentState
@@ -219,6 +220,16 @@ def absence_args(query: str) -> dict | None:
 
 
 _SUBMIT = re.compile(r"\b(?:gui|nop)\s+(?:giup\s+(?:toi\s+|minh\s+)?)?(?:cai\s+|lai\s+)?don\b|\bgui\s+duyet\b")
+# Phủ định đứng trước động từ gửi/nộp. So trên chữ CÓ dấu: "dung" không dấu lẫn với "đúng"/"dùng" ("Đúng, gửi đơn đi")
+_NEGATIONS = frozenset({"không", "đừng", "chưa", "khỏi", "thôi", "ko", "hông", "khong", "chua", "khoi", "thoi"})
+
+
+def _negated_submit(query: str) -> bool:
+    words = re.findall(r"\w+", unicodedata.normalize("NFC", query).lower())
+    verb = next((i for i, w in enumerate(words) if fold(w) in ("gui", "nop")), None)
+    return verb is not None and any(w in _NEGATIONS for w in words[:verb])
+
+
 BLOCKED_TEXT = "Đã hủy theo lựa chọn của bạn, chưa gửi gì cho ai."
 
 
@@ -228,7 +239,10 @@ def submit_route(query: str, viewing: dict | None = None) -> AgentDecision | Non
 
     Dùng cho cả chế độ offline và LLM, chạy TRƯỚC `write_refusal`: gửi đơn là việc trợ lý làm được sau khi xác nhận."""
     f = fold(query)
-    if not _SUBMIT.search(f) or "?" in query or _has(f, _POLICY_WORDS) or _has(f, _DRAFT_WORDS) or parse_dates(query):
+    m = _SUBMIT.search(f)
+    if m is None or "?" in query or _has(f, _POLICY_WORDS) or _has(f, _DRAFT_WORDS) or parse_dates(query):
+        return None
+    if _negated_submit(query):  # "không gửi đơn nữa", "đừng gửi đơn": người dùng bảo KHÔNG gửi
         return None
     args: dict = {}
     if m := _CASE_ID.search(query):
