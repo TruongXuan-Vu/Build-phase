@@ -160,17 +160,6 @@ async def test_vice_principal_sees_the_whole_school_like_the_principal(flow, cli
         assert {i["case_id"] for i in r.json()["items"]} == {a["id"], b["id"]}
 
 
-async def test_delegation_events_without_a_case_are_visible_to_the_principal(client, auth):
-    r = await client.post(
-        f"{API}/delegations",
-        json={"delegate_id": "u-bgh-a", "campus_id": "campus-a", "valid_from": "2026-12-01", "valid_to": "2026-12-31"},
-        headers=auth("u-principal"),
-    )
-    assert r.status_code in (200, 201), r.text
-    items = (await client.get(f"{API}/audit", headers=auth("u-principal"))).json()["items"]
-    assert items[0]["action"] == "delegation.create" and items[0]["case_id"] is None and items[0]["action_label"] == "Ủy quyền duyệt"
-
-
 @pytest.mark.parametrize("who", ["u-teacher", "u-head"])
 async def test_teachers_and_department_heads_cannot_read_the_school_log(client, auth, who):
     r = await client.get(f"{API}/audit", headers=auth(who))

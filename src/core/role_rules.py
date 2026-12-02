@@ -60,8 +60,8 @@ AUDIT_DENIAL = "Nhật ký toàn trường chỉ dành cho Ban Giám hiệu và 
 
 
 def leadership_roles(cfg: ApprovalConfig) -> tuple[str, ...]:
-    """Ban Giám hiệu: Hiệu trưởng (approver_role) và Phó hiệu trưởng (delegate_role); cùng quyền xem toàn trường."""
-    return tuple(dict.fromkeys(r for r in (cfg.approver_role, cfg.delegate_role, *cfg.deciding_roles) if r))
+    """Ban Giám hiệu: Hiệu trưởng (approver_role) và Phó hiệu trưởng (co_approver_role); cùng quyền xem toàn trường."""
+    return tuple(dict.fromkeys(r for r in (cfg.approver_role, cfg.co_approver_role, *cfg.deciding_roles) if r))
 
 
 def audit_roles(cfg: ApprovalConfig) -> tuple[str, ...]:
