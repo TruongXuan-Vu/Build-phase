@@ -11,7 +11,7 @@ có hai phần tách bạch:
 
 - **Lõi nghiệp vụ tất định** (code, không LLM): máy trạng thái ca và tiết, xếp hạng người dạy thay theo thời khóa biểu,
   tính ngày làm việc và số dư phép, dựng thẻ kèm nút theo vai trò, ghi audit. Mọi thao tác ghi (gửi đơn, duyệt, bố trí,
-  xin miễn, dạy bù, ủy quyền) chỉ đi qua REST khi người có quyền bấm nút trên thẻ.
+  xin miễn, dạy bù, phân công) chỉ đi qua REST khi người có quyền bấm nút trên thẻ.
 - **Trợ lý LangGraph chỉ đọc**: vòng ReAct gọi 13 tool tra cứu và một tool soạn nháp đơn, không có tool ghi
   (`RISKY_TOOL_NAMES` rỗng, `src/agents/tools/__init__.py`). Có `OPENAI_API_KEY` thật thì gọi LLM qua endpoint tương
   thích OpenAI; không có key thì chạy luật offline tất định (`src/agents/offline.py`).
@@ -26,13 +26,13 @@ graph TB
     subgraph FE["Frontend (React 19 + Vite + Tailwind 4)"]
         SHELL["Khung Trợ lý: sidebar luồng · hội thoại · panel"]
         CARDS["Thẻ + thanh nút HITL"]
-        PAGES["Đăng nhập/chọn vai trò · Nhật ký · Ủy quyền"]
+        PAGES["Đăng nhập/chọn vai trò · Nhật ký"]
     end
 
     subgraph BE["Backend FastAPI (src/main.py, prefix /api/v1)"]
         AUTH["auth: /auth/login, /auth/switch-role, /me (JWT + RBAC)"]
         CHAT["chat: /chat, /chat/stream (SSE), /chat/resume"]
-        REST["cases · delegations · threads · directory"]
+        REST["cases · cover · threads · directory · data-changes"]
         AGENT["Agent LangGraph chỉ đọc (src/agents/graph.py)"]
         OFFLINE["Luật offline (src/agents/offline.py)"]
         TOOLS["13 tool đọc + 1 tool soạn nháp (src/agents/tools/)"]
@@ -45,7 +45,7 @@ graph TB
     end
 
     subgraph DATA["Dữ liệu"]
-        DB[("PostgreSQL (SQLite khi dev): người dùng · ca · tiết · TKB · ủy quyền · audit")]
+        DB[("PostgreSQL (SQLite khi dev): người dùng · ca · tiết · TKB · audit")]
         CHROMA[("Chroma trên đĩa: vector quy chế")]
         EMB["Embedding cục bộ multilingual-e5-small (fastembed/ONNX)"]
         CORPUS["Văn bản quy chế docs/policies/"]
@@ -103,7 +103,7 @@ graph TB
 
 **Bấm nút trên thẻ** (ví dụ `POST /api/v1/cases/{id}/decision`, `/assignment`):
 
-1. Nút gửi kèm `version` của ca. Backend kiểm tra quyền theo vai trò, cơ sở và ủy quyền.
+1. Nút gửi kèm `version` của ca. Backend kiểm tra quyền theo vai trò.
 2. FSM kiểm tra chuyển trạng thái hợp lệ; trùng `version` (có người xử lý trước) thì trả `409`.
 3. Ghi trạng thái mới và một dòng audit trong cùng giao dịch. Sidebar đọc lại luồng việc qua `GET /api/v1/threads`.
 

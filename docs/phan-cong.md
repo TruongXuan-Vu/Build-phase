@@ -99,8 +99,8 @@ Hạng mục lấy từ `docs/ui-flow.md` (khung Trợ lý: thẻ, panel, màn c
 | Thẻ "Đơn chờ duyệt" | Hiệu trưởng, BGH được ủy quyền | M4 | T-017 | `GET /cases/{id}`, `POST /cases/{id}/decision` |
 | Thẻ "Phương án trọn ca theo tiết" + thẻ "Lập lại phương án" | Tổ trưởng (cùng tổ), hiệu trưởng, BGH được ủy quyền | M3 | T-024 | `GET /cases`, `GET /cases/{id}/periods` (PR #20), `GET /cases/{id}/substitutes`, `POST /cases/{id}/assignment`, `POST /cases/{id}/exemption/resolve`, `POST /cases/{id}/makeup`, `POST /cases/{id}/report-done` (xác nhận dạy bù) |
 | Thẻ "Bạn được bố trí" (điện thoại) | Người thay (giáo viên, tổ trưởng được bố trí) | M3 | T-038 | `GET /cases/{id}/periods` (PR #20, có `exemptions_left`), `POST /cases/{id}/report-done`, `POST /cases/{id}/exemption` |
-| Thẻ "Bản nháp ủy quyền" + panel ủy quyền | Hiệu trưởng (BGH xem của mình) | M3 | T-040 | `POST/GET /delegations`, `DELETE /delegations/{id}` |
-| Panel xem đối tượng (tiến trình ca, thông tin ca, tổng quan) | Tất cả | M4 | T-039 | `GET /cases`, `GET /cases/{id}`, `GET /cases/{id}/periods` (PR #20), `GET /delegations` |
+| Thẻ "Bản nháp ủy quyền" + panel ủy quyền | Hiệu trưởng (BGH xem của mình) | M3 | T-040 | `POST/GET /delegations`, `DELETE /delegations/{id}` (đã bỏ 02/12/2026) |
+| Panel xem đối tượng (tiến trình ca, thông tin ca, tổng quan) | Tất cả | M4 | T-039 | `GET /cases`, `GET /cases/{id}`, `GET /cases/{id}/periods` (PR #20), `GET /delegations` (đã bỏ 02/12/2026) |
 | Màn Nhật ký (khung do M1, nội dung do M4) | Hiệu trưởng, quản trị; BGH theo cơ sở (đề xuất) | M1 (khung, T-046), M4 | T-039, T-046 | `GET /cases/{id}/audit`; nhật ký toàn trường (chưa có, T-044) |
 | API danh sách luồng + schema thẻ; API người dùng/cơ sở; API theo tiết | M2, M3, M4 (người dùng API) | M1 | T-043, T-045, T-042 | chưa có (T-043, T-045); PR #20 (T-042) |
 | Trung tâm thông báo in-app | – | bỏ | – | `GET /notifications` không còn cần cho giao diện (việc cần xem là luồng ở sidebar) |

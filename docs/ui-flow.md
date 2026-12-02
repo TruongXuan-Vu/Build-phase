@@ -1,6 +1,6 @@
 # UI Flow & Wireframe — Trợ lý điều phối vắng mặt & dạy thay
 
-**Đội:** P-069   **Ngày:** 15/11/2026 (cập nhật 18/11/2026: viết lại theo khung "Trợ lý", bỏ kiểu nhiều màn dashboard; cập nhật 19/11/2026: khớp với bản đã triển khai trên `develop` sau PR #27 và quy tắc đã xác nhận với trường ngày 18/11)   **Trạng thái:** Khớp với code (wireframe dạng ASCII; mockup có màu sắc ở liên kết dưới). Khi tài liệu này và code khác nhau thì theo code; hợp đồng chi tiết của thẻ ở `docs/card-schema.md`.
+**Đội:** P-069   **Ngày:** 15/11/2026 (cập nhật 18/11/2026: viết lại theo khung "Trợ lý", bỏ kiểu nhiều màn dashboard; cập nhật 19/11/2026: khớp với bản đã triển khai trên `develop` sau PR #27 và quy tắc đã xác nhận với trường ngày 18/11)   **Trạng thái:** Mô tả giao diện v1 (`frontend/`) ngày 19/11; từ 02/12/2026 backend đã bỏ ủy quyền duyệt và chỉ còn một cơ sở, luồng hiện tại ở `docs/ui-v2.md` (wireframe dạng ASCII; mockup có màu sắc ở liên kết dưới). Khi tài liệu này và code khác nhau thì theo code; hợp đồng chi tiết của thẻ ở `docs/card-schema.md`.
 
 Mockup (Artifact kiểu Design, các artboard `Tro-ly`, `Tro-ly-mobile`, `S1-tao-don`, `Auth`, `Nhat-ky`): https://claude.ai/artifact/85rtmSCuNDEvZAyavRZHr3 . Mockup là dữ liệu mẫu để thống nhất bố cục; khi mockup và tài liệu này khác nhau thì theo tài liệu này (xem "Khác biệt giữa mockup và bản làm thật" ở cuối).
 
@@ -209,7 +209,7 @@ Thẻ và nút ở mỗi vai trò chỉ là **mặc định theo quy trình**; n
 - **Luồng điển hình:** hai nửa việc. (a) Duyệt: đơn của cơ sở được ủy quyền hiện thẻ "Đơn chờ duyệt" với dòng "Duyệt thay hiệu trưởng … (ủy quyền đến dd/mm)"; (b) điều phối dự phòng: như tổ trưởng nhưng theo cơ sở, chỉ khi tổ không có tổ trưởng hoặc tổ trưởng là người xin nghỉ. Khi ủy quyền hết hạn hoặc bị thu hồi, các nút của cơ sở đó biến mất (thẻ chỉ xem) và trợ lý nói rõ lý do; ca của cơ sở đó có thể không còn thấy (`404`) hoặc báo `403` nêu lý do.
 - **Thẻ gặp:** Đơn chờ duyệt (cơ sở được ủy quyền), Phương án trọn ca theo tiết, Lập lại phương án, Chờ dạy bù, Bản nháp ủy quyền (chỉ xem ủy quyền của mình), Đơn của bạn.
 - **Nút theo quyền:** Duyệt đơn, Yêu cầu sửa, Từ chối (đơn cơ sở được ủy quyền, **trừ đơn của BGH khác hoặc của chính mình**: chỉ hiệu trưởng duyệt); các nút điều phối như tổ trưởng. Không có Thu hồi hay tạo ủy quyền.
-- **API:** `POST /cases/{id}/decision`, `GET /delegations` (của mình), cùng nhóm điều phối ở 5.2.
+- **API:** `POST /cases/{id}/decision`, cùng nhóm điều phối ở 5.2 (`GET /delegations` đã bỏ 02/12/2026).
 
 ### 5.4 Người thay (điện thoại)
 - **Luồng điển hình:** có tiết được bố trí → trợ lý mở luồng "Bạn được bố trí dạy thay" → thẻ một cột liệt kê tiết (ngày, tiết, lớp, môn) và số lượt xin miễn còn lại → tới ngày dạy: "Báo xong" cho tiết đã dạy; có lý do chính đáng: "Xin miễn" kèm lý do (có thể chọn từng tiết) → thẻ đổi sang "Xin miễn, chờ xử lý".

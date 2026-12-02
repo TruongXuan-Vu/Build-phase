@@ -4,14 +4,14 @@
 
 Backend và frontend dùng contract này làm chuẩn để làm song song. Khi code đã có, Swagger UI (`/docs`) là nguồn chính thức; file này chỉ chốt hình dạng ban đầu. Khi đổi API, sửa file này trong cùng PR.
 
-**Đã đồng bộ với code theo Quy trình v2** (nhánh `feature/case-fsm`): Xác thực, Ca nghỉ, Duyệt, Bố trí người thay, Ủy quyền và `audit` mô tả đúng những gì server đang làm, kèm ví dụ response thật ở cuối file. Quy trình v2 đã xác nhận với trường (phỏng vấn 18/11/2026). Khi file này và code khác nhau thì theo code.
+**Đã đồng bộ với code theo Quy trình v2** (nhánh `feature/case-fsm`): Xác thực, Ca nghỉ, Duyệt, Bố trí người thay và `audit` mô tả đúng những gì server đang làm, kèm ví dụ response thật ở cuối file. Quy trình v2 đã xác nhận với trường (phỏng vấn 18/11/2026). Khi file này và code khác nhau thì theo code.
 
 ## Quy ước chung
 - Tiền tố `/api/v1`, JSON UTF-8, thời gian ISO 8601, ngày `YYYY-MM-DD`.
 - Xác thực: `Authorization: Bearer <JWT>`. JWT chứa `user_id`, `tenant_id`, `role`.
 - Mọi truy vấn tự lọc theo `tenant_id` trong JWT; client không gửi `tenant_id`.
 - **Vai trò của route đọc từ domain pack** (`PACK_PATH`, mặc định `packs/truong-thcs.yaml`), tại thời điểm request: tạo/sửa/gửi/hủy đơn = `approval.requester_roles`; `/assignment`, `/exemption/resolve`, `/makeup`, `/substitutes` = `approval.coordinator_roles`; `/decision` và `/cancel-request/decision` = `approver_role` và `co_approver_role`; `/plan`, `/resubmit` = `approval.coordinator_roles`. Tên vai trò trong tài liệu này (`teacher`, `dept_head`, `bgh`, `principal`) là của pack Trường mẫu; đổi tên chỉ cần sửa YAML, tên cũ nhận `403`. Pack thiếu khóa vai trò bắt buộc hoặc sai thì server **không khởi động** (lỗi nêu đường dẫn khóa). Pack không có khối `substitute` (vd `packs/bo07.yaml`) thì `coordinator_roles` rỗng: các route bố trí trả `403` cho mọi người.
-- Ca ngoài phạm vi xem (khác tenant, khác tổ với tổ trưởng, khác cơ sở không được ủy quyền với BGH, đơn của người khác với giáo viên) trả `404`, không lộ việc ca có tồn tại. Ngoại lệ: BGH từng được ủy quyền cho cơ sở của ca nay hết hạn hoặc bị thu hồi nhận `403` nêu rõ lý do.
+- Ca ngoài phạm vi xem (khác tenant, khác tổ với tổ trưởng, đơn của người khác với giáo viên) trả `404`, không lộ việc ca có tồn tại. Ban Giám hiệu (`approver_role`, `co_approver_role`) và admin xem cả trường (một cơ sở).
 - Mọi thao tác ghi thành công trên ca trả về ca mới (có `version` mới); các thao tác sau khi duyệt xong (`assignment`, `report-done`, `exemption`, `exemption/resolve`, `makeup`) trả cả `approval_steps` và `substitutes` như `GET /cases/{id}`.
 - **Mọi** hành động ghi trên `Case` (`PATCH`, `submit`, `decision`, `assignment`, `report-done`, `exemption`, `exemption/resolve`, `makeup`, `DELETE`) gửi kèm `version` (khóa lạc quan): trong body với POST/PATCH, và trong header `If-Match` với DELETE. Lệch `version` thì trả `409 version_conflict`. Mỗi lần ghi thành công tăng `version` và trả về giá trị mới.
 - Chạy lâu (5–20 giây): trả `202` kèm `job_id`, client hỏi lại hoặc nhận qua `/cases/{id}`.
@@ -25,9 +25,9 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 |---|---|---|
 | 400 | `validation_failed` | Thiếu hoặc sai trường |
 | 401 | `unauthenticated` | Chưa đăng nhập hoặc token hết hạn (kể cả `/chat` và `/chat/resume`) |
-| 403 | `forbidden` | Sai vai trò (route), hiệu trưởng cố tạo/gửi đơn, tổ trưởng cố duyệt, BGH từng được ủy quyền cho cơ sở của đơn nhưng nay hết hạn hoặc bị thu hồi, đơn của BGH mà người duyệt không phải hiệu trưởng, tự duyệt hoặc tự bố trí đơn của mình, không phải người tạo đơn khi sửa/gửi/hủy, không phải người thay được bố trí, hoặc token lệch tenant |
-| 404 | `not_found` | Không có ca hoặc không được xem (khác tenant, khác tổ, BGH chưa được ủy quyền cho cơ sở của ca, đơn của người khác); `session_id` của `/chat` hoặc `/chat/resume` không phải thread của chính người gọi (kể cả không tồn tại) |
-| 409 | `version_conflict` / `invalid_transition` | Lệch `version` (kể cả người duyệt thứ hai khi đã có người duyệt trước), hoặc chuyển trạng thái không hợp lệ (kể cả sửa ca không còn ở `draft`/`changes_requested`, hủy ca đã duyệt xong, thao tác sai trạng thái, thu hồi ủy quyền đã được thu hồi, kể cả hai người thu hồi cùng lúc) |
+| 403 | `forbidden` | Sai vai trò (route), hiệu trưởng cố tạo/gửi đơn, tổ trưởng cố duyệt, đơn của BGH mà người duyệt không phải hiệu trưởng, tự duyệt hoặc tự bố trí đơn của mình, không phải người tạo đơn khi sửa/gửi/hủy, không phải người thay được bố trí, hoặc token lệch tenant |
+| 404 | `not_found` | Không có ca hoặc không được xem (khác tenant, khác tổ, đơn của người khác); `session_id` của `/chat` hoặc `/chat/resume` không phải thread của chính người gọi (kể cả không tồn tại) |
+| 409 | `version_conflict` / `invalid_transition` | Lệch `version` (kể cả người duyệt thứ hai khi đã có người duyệt trước), hoặc chuyển trạng thái không hợp lệ (kể cả sửa ca không còn ở `draft`/`changes_requested`, hủy ca đã duyệt xong, thao tác sai trạng thái) |
 | 422 | `citation_unverified` | Verifier chặn trích dẫn không khớp |
 | 503 | `llm_unavailable` | Hết quota và model dự phòng cũng lỗi; ca không mất |
 
@@ -65,13 +65,13 @@ Xác nhận trước việc báo cho người khác: câu "gửi đơn giúp tô
 `parsed_leave` = `{leave_type, date_from, date_to, working_days, reason, urgent}`. `working_days` do code tính, không do LLM (trừ thứ Bảy, Chủ nhật và ngày lễ trong `data/holidays_2026.csv`, `src/services/calendar.py`); chỉ để hiển thị, **không** dùng để định tuyến duyệt. `working_days` luôn là số ngày **T2 đến T6** (hiển thị); danh sách tiết của ca (`periods`) thì theo thời khóa biểu thật, nên có tiết thứ Bảy nếu thời khóa biểu có (xem mục "Bố trí theo từng tiết"). Chủ thread (tenant, người dùng) lưu **trong bộ nhớ** cùng vòng đời với checkpointer của graph: khởi động lại server thì `session_id` cũ nhận `404`.
 
 ### Luồng và thẻ (khung "Trợ lý") — `docs/card-schema.md`
-Chỉ đọc. Hợp đồng đầy đủ ở `docs/card-schema.md`; ví dụ JSON ở `tests/fixtures/cards/`. Agent KHÔNG có tool ghi: mọi thao tác ghi đi qua nút trên thẻ, gọi các endpoint có `version` ở dưới. Thẻ không lưu trong DB mà dựng lại từ trạng thái ca/tiết + vai trò người xem + ủy quyền hiệu lực; nút sinh từ dữ liệu, không do LLM viết, nên vẫn bấm được khi LLM lỗi.
+Chỉ đọc. Hợp đồng đầy đủ ở `docs/card-schema.md`; ví dụ JSON ở `tests/fixtures/cards/`. Agent KHÔNG có tool ghi: mọi thao tác ghi đi qua nút trên thẻ, gọi các endpoint có `version` ở dưới. Thẻ không lưu trong DB mà dựng lại từ trạng thái ca/tiết + vai trò người xem; nút sinh từ dữ liệu, không do LLM viết, nên vẫn bấm được khi LLM lỗi.
 
 | Method | Path | Mô tả |
 |---|---|---|
-| GET | `/threads` | Luồng ở sidebar của người gọi: `[{id, case_id \| delegation_id, title, subtitle, group, unread, urgent, updated_at}]`. `urgent` là cờ nghỉ đột xuất của ca; khi `approval.urgent.pin_to_top` bật, luồng đột xuất trong nhóm `need_action` đứng đầu (C-15). `id` là `case:<id>` hoặc `delegation:<id>`; `group` là `need_action` \| `waiting_others` \| `done`. Lọc `?group=` (sai: `400`), `?limit=` (tối đa 200). Xếp theo nhóm rồi lần thay đổi gần nhất; luồng đã xong chỉ hiện 14 ngày |
-| GET | `/threads/{id}` | `{thread, cards[]}`. Phạm vi xem giống `GET /cases/{id}` (tenant, vai trò, ủy quyền); ngoài phạm vi hoặc không có việc gì với ca: `404`. Luồng ủy quyền chỉ hiệu trưởng (đủ nút) và BGH được ủy quyền (chỉ xem) mở được |
-| GET | `/cases/{id}/cards` | `cards[]` của ca (cùng nội dung với `GET /threads/case:{id}`). Mỗi thẻ: `id`, `type` (`own_request` \| `pending_approval` \| `period_plan` \| `replan` \| `assigned_to_me` \| `makeup_pending` \| `delegation_draft`), `version`, `title`, `subtitle`, `badge {label, tone}`, `blocks[]`, `actions[]`, `stamp`. Mỗi nút: `id`, `label`, `kind`, `method`, `path`, `headers?`, `body_template` (đã có `version`), `inputs[]`, `confirm?`, `disabled_reason` (`null` = bấm được). Nút bấm được thì endpoint thật chấp nhận; nút khóa vẫn được trả về kèm lý do (riêng "Xin miễn" hết lượt thì ẩn). Người xin nghỉ không thấy lý do xin miễn ở bất kỳ thẻ nào |
+| GET | `/threads` | Luồng ở sidebar của người gọi: `[{id, case_id, delegation_id, title, subtitle, group, unread, urgent, updated_at}]`. `urgent` là cờ nghỉ đột xuất của ca; khi `approval.urgent.pin_to_top` bật, luồng đột xuất trong nhóm `need_action` đứng đầu (C-15). `id` là `case:<id>`; `delegation_id` luôn `null` (đã bỏ ủy quyền 02/12/2026, giữ trường cho hợp đồng cũ); `group` là `need_action` \| `waiting_others` \| `done`. Lọc `?group=` (sai: `400`), `?limit=` (tối đa 200). Xếp theo nhóm rồi lần thay đổi gần nhất; luồng đã xong chỉ hiện 14 ngày |
+| GET | `/threads/{id}` | `{thread, cards[]}`. Phạm vi xem giống `GET /cases/{id}` (tenant, vai trò); ngoài phạm vi hoặc không có việc gì với ca: `404` |
+| GET | `/cases/{id}/cards` | `cards[]` của ca (cùng nội dung với `GET /threads/case:{id}`). Mỗi thẻ: `id`, `type` (`own_request` \| `pending_approval` \| `period_plan` \| `replan` \| `assigned_to_me` \| `makeup_pending`), `version`, `title`, `subtitle`, `badge {label, tone}`, `blocks[]`, `actions[]`, `stamp`. Mỗi nút: `id`, `label`, `kind`, `method`, `path`, `headers?`, `body_template` (đã có `version`), `inputs[]`, `confirm?`, `disabled_reason` (`null` = bấm được). Nút bấm được thì endpoint thật chấp nhận; nút khóa vẫn được trả về kèm lý do (riêng "Xin miễn" hết lượt thì ẩn). Người xin nghỉ không thấy lý do xin miễn ở bất kỳ thẻ nào |
 
 ### Ca nghỉ
 Người tạo đơn là `teacher`, `dept_head` hoặc `bgh` (như nhau). `principal` (hiệu trưởng) **không tạo hay gửi đơn** (xin nghỉ ngoài hệ thống): `403` nêu rõ.
@@ -79,7 +79,7 @@ Người tạo đơn là `teacher`, `dept_head` hoặc `bgh` (như nhau). `princ
 | Method | Path | Vai trò | Mô tả |
 |---|---|---|---|
 | POST | `/cases` | teacher, dept_head, bgh | Tạo `draft` từ `parsed_leave` (`leave_type`, `date_from`, `date_to`, `reason`, `urgent`); `201`, `version` = 1; lưu `campus_id` của người tạo. Khoảng ngày không có ngày làm việc nào: `400` |
-| GET | `/cases` | mọi vai trò | Danh sách ca được phép xem, mới nhất trước; lọc `state`, `from`, `to` (ca còn chạm vào khoảng). Mỗi người thấy đơn của mình và ca mình được bố trí dạy thay; tổ trưởng thêm đơn cùng tổ; BGH thêm ca của các cơ sở đang được ủy quyền hiệu lực; hiệu trưởng và admin thấy cả trường. Chưa có lọc `department`, `campus` |
+| GET | `/cases` | mọi vai trò | Danh sách ca được phép xem, mới nhất trước; lọc `state`, `from`, `to` (ca còn chạm vào khoảng). Mỗi người thấy đơn của mình và ca mình được bố trí dạy thay; tổ trưởng thêm đơn cùng tổ; Ban Giám hiệu (hiệu trưởng, phó hiệu trưởng) và admin thấy cả trường. Chưa có lọc `department`, `campus` |
 | GET | `/cases/{id}` | theo quyền xem | Chi tiết: đơn, `approval_steps`, `periods` (các tiết cần dạy thay, sinh khi duyệt), `substitutes` (các lần bố trí người thay, mỗi lần gắn một tiết qua `case_period_id`), `impact` (hiện `null`), `citations` (hiện `[]`) |
 | PATCH | `/cases/{id}` | teacher, dept_head, bgh (người tạo) | Sửa khi `draft` hoặc `changes_requested` (không đổi trạng thái); body có `version` và các trường cần sửa |
 | POST | `/cases/{id}/submit` | teacher, dept_head, bgh (người tạo) | Gửi duyệt hoặc gửi lại sau khi sửa (hành động rủi ro số 1, cần người bấm); body `{version}`. Ca vào `awaiting_approval` ngay (một bước duyệt, định tuyến theo cơ sở). Nghỉ đột xuất (`urgent`) không đổi luồng |
@@ -92,7 +92,7 @@ nêu tên người đã quyết định; nếu ca rời chỗ chờ vì giáo vi
 vòng trước). Đơn của phó hiệu trưởng chỉ hiệu trưởng duyệt; không tự duyệt; tổ trưởng nhận `403`.
 
 **Gói phương án trước duyệt.** Gửi duyệt sinh các tiết của ca (từ thời khóa biểu, như trước đây sinh lúc duyệt). Khi
-đơn chờ duyệt hoặc bị trả lại, tổ trưởng cùng tổ (hoặc BGH điều phối dự phòng) chuẩn bị phương án bằng `POST /plan`:
+đơn chờ duyệt hoặc bị trả lại, tổ trưởng cùng tổ (hoặc BGH điều phối dự phòng) chuẩn bị phương án bằng `POST /cases/{id}/plan`:
 mỗi tiết một người dự kiến (bản ghi `substitute_proposals.status = "planned"`). Người dự kiến CHƯA được báo (không thấy
 ca, không có thẻ); người xin nghỉ không thấy phương án (chi tiết, nhật ký `case.plan`, `/substitutes` đều lọc). Duyệt:
 tiết không bị giữ có phương án hợp lệ thì thành phân công (`assigned`, người thay được báo); tiết bị giữ (`hold`) vẫn
@@ -118,7 +118,7 @@ trưởng cùng tổ. Nút trên thẻ: BGH có `approve`, `approve_partial`, `r
 ### Bố trí người thay, xin miễn, dạy bù THEO TỪNG TIẾT — US-002, US-006
 Khi ca được duyệt (cùng giao dịch với `approve`), hệ thống **sinh các tiết cần dạy thay** từ thời khóa biểu của người xin nghỉ: mọi tiết của người đó rơi vào các ngày trong `[date_from, date_to]` khớp thứ (tính cả thứ Bảy, loại Chủ nhật và ngày lễ). Người xin nghỉ **không có thời khóa biểu**, hoặc không có tiết nào rơi vào khoảng nghỉ, thì ca có **MỘT tiết đại diện cả ca** (`slot_id`, `period`, `class_id`, `subject` là `null`, `date` = `date_from`) để luồng cũ vẫn chạy: bố trí một người cho cả ca.
 
-**Người điều phối** là tổ trưởng cùng tổ với người xin nghỉ. Hiệu trưởng, hoặc BGH có ủy quyền hiệu lực cho cơ sở của đơn, **chỉ điều phối dự phòng**: khi tổ của người xin nghỉ không có tổ trưởng nào khác (không có, hoặc tổ trưởng là người xin nghỉ); ngoài trường hợp đó nhận `403` và nút trên thẻ bị khóa kèm lý do (**đã xác nhận với trường 18/11**, `approval.leadership_backup_only`). Tổ trưởng không duyệt đơn; người xin nghỉ không tự xử lý đơn của mình. **Người thay không được từ chối tùy ý** và chỉ thao tác trên các tiết được bố trí cho chính mình: báo hoàn thành hoặc gửi lý do chính đáng để xin miễn/đổi (không còn `substitute-response`).
+**Người điều phối** là tổ trưởng cùng tổ với người xin nghỉ. Ban Giám hiệu (hiệu trưởng, phó hiệu trưởng) **chỉ điều phối dự phòng**: khi tổ của người xin nghỉ không có tổ trưởng nào khác (không có, hoặc tổ trưởng là người xin nghỉ); ngoài trường hợp đó nhận `403` và nút trên thẻ bị khóa kèm lý do (**đã xác nhận với trường 18/11**, `approval.leadership_backup_only`). Tổ trưởng không duyệt đơn; người xin nghỉ không tự xử lý đơn của mình. **Người thay không được từ chối tùy ý** và chỉ thao tác trên các tiết được bố trí cho chính mình: báo hoàn thành hoặc gửi lý do chính đáng để xin miễn/đổi (không còn `substitute-response`).
 
 **Trạng thái của từng tiết** (`periods[].status`): `open` → `assigned` (bố trí) | `makeup` (xếp dạy bù); `assigned` → `done` (người thay báo xong) | `exemption_requested` (người thay xin miễn, kèm lý do); `exemption_requested` → `assigned` (giữ phân công hoặc đổi người) | `makeup`; `makeup` → `done` (người điều phối xác nhận đã dạy bù).
 
@@ -182,16 +182,16 @@ Chỉ ghi/sửa được tiết chưa diễn ra (`date` ≥ hôm nay giờ Việ
 |---|---|---|
 | GET | `/notifications` | Thông báo in-app của người dùng, lọc `unread`. **Chưa làm** |
 | POST | `/notifications/{id}/read` | Đánh dấu đã đọc. **Chưa làm** |
-| GET | `/audit` | **Nhật ký toàn trường (T-044).** Hiệu trưởng và admin: mọi dòng của trường (kể cả ủy quyền); BGH: dòng của ca thuộc cơ sở đang được ủy quyền và dòng do chính mình làm; vai trò khác `403`. Lọc `case_id`, `actor_id`, `action` (`case` = mọi thao tác trên ca, `case.assign` = đúng một thao tác), `from`, `to` (ngày giờ Việt Nam, tính cả hai đầu), `q` (tên người làm hoặc người xin nghỉ không phân biệt dấu, mã ca, hoặc nhãn thao tác như "duyệt đơn"). Mới nhất trước; `limit` (mặc định 50, tối đa 200) và `before_id` (con trỏ). Trả `{items: [{id, at, action, action_label, actor_id, actor_name, case_id, requester_name, tool_result}], next_before_id}`; `next_before_id` `null` = hết |
-| GET | `/cases/{id}/audit` | Audit trail của ca (chỉ đọc), theo thứ tự thời gian: `id`, `action` (`case.create`, `case.update`, `case.submit`, `case.approve`, `case.reject`, `case.request_changes`, `case.cancel`, `case.assign`, `case.report_done`, `case.request_exemption`, `case.resolve_exemption`, `case.schedule_makeup`), `actor_id`, `tool_result` (`from`, `to`, `version`, `acting_for?`, ...), `pack_version`, `at` |
+| GET | `/audit` | **Nhật ký toàn trường (T-044).** Ban Giám hiệu (hiệu trưởng, phó hiệu trưởng) và admin: mọi dòng của trường; vai trò khác `403`. Lọc `case_id`, `actor_id`, `action` (`case` = mọi thao tác trên ca, `case.assign` = đúng một thao tác), `from`, `to` (ngày giờ Việt Nam, tính cả hai đầu), `q` (tên người làm hoặc người xin nghỉ không phân biệt dấu, mã ca, hoặc nhãn thao tác như "duyệt đơn"). Mới nhất trước; `limit` (mặc định 50, tối đa 200) và `before_id` (con trỏ). Trả `{items: [{id, at, action, action_label, actor_id, actor_name, case_id, requester_name, tool_result}], next_before_id}`; `next_before_id` `null` = hết |
+| GET | `/cases/{id}/audit` | Audit trail của ca (chỉ đọc), theo thứ tự thời gian: `id`, `action` (`case.create`, `case.update`, `case.submit`, `case.approve`, `case.reject`, `case.request_changes`, `case.cancel`, `case.assign`, `case.report_done`, `case.request_exemption`, `case.resolve_exemption`, `case.schedule_makeup`), `actor_id`, `tool_result` (`from`, `to`, `version`, ...), `pack_version`, `at` |
 
 ### Quản trị và số liệu
 | Method | Path | Vai trò | Mô tả |
 |---|---|---|---|
 | GET | `/balances/me` | teacher | Số dư phép theo loại nghỉ (chưa có endpoint; Trợ lý trả số dư qua tool `check_leave_balance`) |
 | GET | `/stats/substitutes?year=` | principal, bgh, dept_head (người cùng tổ), admin | Đã có. Mỗi người thuộc `substitute_roles`: `substitute_done`, `substitute_pending` (tiết dạy thay trong năm học 1/8 đến 31/7), `timetable_periods_per_week`, `standard_periods_per_week`, `standard_periods_per_year` (định mức 19 x 35 của pack; **chỉ thống kê**, đã xác nhận 18/11). Vai trò khác: `403` |
-| GET | `/packs/current` | admin | Pack đang dùng |
-| PUT | `/packs/current` | admin | Nạp pack mới, xác thực schema trước khi áp dụng |
+| GET | `/packs/current` | admin | Pack đang dùng. **Chưa làm** |
+| PUT | `/packs/current` | admin | Nạp pack mới, xác thực schema trước khi áp dụng. **Chưa làm** |
 | GET | `/health` | không | Kiểm tra sống, kèm chế độ Trợ lý: `agent_mode` (`llm` \| `offline`), `llm_provider`, `model_generate`/`model_classify`/`model_judge` (chỉ khi `llm`), `policy_search` (`vector` \| `keyword`), `embedding_model`. Không bao giờ trả key (docs/llm-provider.md) |
 
 ## Ma trận quyền (tóm tắt)
@@ -200,22 +200,20 @@ Tên cột là vai trò của pack Trường mẫu; route thật đọc vai trò
 | Endpoint | teacher | dept_head | bgh | principal | admin |
 |---|---|---|---|---|---|
 | `/chat`, `POST /cases`, `/submit`, `PATCH`, `DELETE /cases/{id}` | có (người tạo) | có (người tạo) | có (người tạo) | **không** (xin nghỉ ngoài hệ thống) | không |
-| `/decision` | không | **không** | có, nếu có ủy quyền hiệu lực cho cơ sở của đơn (không áp dụng đơn của BGH) | có (mọi cơ sở, kể cả đơn của BGH) | không |
-| `/assignment`, `/exemption/resolve`, `/makeup`, `/substitutes` | không | có (đơn cùng tổ) | dự phòng: có ủy quyền hiệu lực cho cơ sở **và** tổ không còn tổ trưởng khác | dự phòng: tổ không còn tổ trưởng khác | không |
+| `/decision` | không | **không** | có (cùng quyền với hiệu trưởng; trừ đơn của BGH) | có (kể cả đơn của BGH) | không |
+| `/assignment`, `/exemption/resolve`, `/makeup`, `/substitutes` | không | có (đơn cùng tổ) | dự phòng: tổ không còn tổ trưởng khác | dự phòng: tổ không còn tổ trưởng khác | không |
 | `/report-done` | có (người thay được bố trí) | có (người thay, hoặc điều phối khi `makeup_pending`) | có (điều phối khi `makeup_pending`) | có (điều phối khi `makeup_pending`) | không |
-| `POST /cases/{id}/handover/draft`, `POST` và `PATCH /cases/{id}/handover…` | có (người xin nghỉ) | có (người xin nghỉ) | có (người xin nghỉ) | không | không |
-| `GET /cases/{id}/handover` | ghi chú của tiết mình được thay; ghi chú của đơn mình | như teacher, cộng đơn cùng tổ | như teacher, cộng cơ sở được ủy quyền | cả trường | cả trường |
+| `POST /cases/{id}/handover/draft`, `POST /cases/{id}/handover`, `PATCH /cases/{id}/handover/{period_id}` | có (người xin nghỉ) | có (người xin nghỉ) | có (người xin nghỉ) | không | không |
+| `GET /cases/{id}/handover` | ghi chú của tiết mình được thay; ghi chú của đơn mình | như teacher, cộng đơn cùng tổ | cả trường | cả trường | cả trường |
 | `/exemption` | có (người thay được bố trí) | có (người thay được bố trí) | không | không | không |
-| `POST`/`DELETE /delegations` | không | không | không | có | không |
-| `GET /delegations` | không | không | có (của mình) | có (tất cả) | không |
-| `GET /cases`, `GET /cases/{id}`, `/audit` | đơn của mình; ca được bố trí | như teacher, cộng đơn cùng tổ | như teacher, cộng cơ sở được ủy quyền hiệu lực | cả trường | cả trường |
-| `GET /audit` (nhật ký toàn trường) | không | không | ca của cơ sở được ủy quyền hiệu lực, và việc của mình | cả trường | cả trường |
+| `GET /cases`, `GET /cases/{id}`, `/audit` | đơn của mình; ca được bố trí | như teacher, cộng đơn cùng tổ | cả trường | cả trường | cả trường |
+| `GET /audit` (nhật ký toàn trường) | không | không | cả trường | cả trường | cả trường |
 | `GET /users` | không | có | có | có | có |
-| `/packs/current` | không | không | không | không | có |
-| `GET /threads`, `GET /threads/{id}`, `GET /cases/{id}/cards` | có (ca của mình, ca được bố trí) | có (ca cùng tổ) | có (ca của cơ sở được ủy quyền) | có (cả trường) | có (chỉ xem) |
+| `/packs/current` (chưa làm) | không | không | không | không | có |
+| `GET /threads`, `GET /threads/{id}`, `GET /cases/{id}/cards` | có (ca của mình, ca được bố trí) | có (ca cùng tổ) | có (cả trường) | có (cả trường) | có (chỉ xem) |
 
 ## Ví dụ (response thật)
-Lấy từ server chạy trên PostgreSQL với tài khoản seed dev (`scripts/seed_dev_users.py`: 2 cơ sở, hiệu trưởng, BGH có ủy quyền cho cơ sở A, tổ trưởng, giáo viên; mật khẩu dev công khai trong repo, không dùng cho production). `id` và thời điểm là giá trị thật của lần chạy; `access_token` rút gọn; vài khối `approval_steps` dài được thay bằng chú thích.
+Lấy từ server chạy trên PostgreSQL với tài khoản seed dev (`scripts/seed_dev_users.py`, bản trước 02/12/2026: 2 cơ sở, hiệu trưởng, BGH, tổ trưởng, giáo viên; mật khẩu dev công khai trong repo, không dùng cho production). `id` và thời điểm là giá trị thật của lần chạy; `access_token` rút gọn; vài khối `approval_steps` dài được thay bằng chú thích.
 
 ### POST /auth/login
 Request: `{"email": "teacher@demo.vn", "password": "dev-only-password"}`. Response `200`:
@@ -325,64 +323,6 @@ Response: ca sang `awaiting_substitute` (một bước là đủ):
   "state": "awaiting_substitute",
   "version": 3,
   "created_at": "2026-11-17T10:58:25.545715Z"
-}
-```
-
-Duyệt bởi BGH có ủy quyền (response cùng hình dạng) và dòng audit tương ứng, có `acting_for`:
-```json
-{
-  "id": 8,
-  "action": "case.approve",
-  "actor_id": "u-bgh",
-  "tool_result": {
-    "from": "awaiting_approval",
-    "to": "awaiting_substitute",
-    "version": 3,
-    "acting_for": "u-principal"
-  },
-  "pack_version": 1,
-  "at": "2026-11-17T10:58:25.688314Z"
-}
-```
-
-### POST /delegations (principal) — `201`
-Request:
-```json
-{
-  "delegate_id": "u-bgh-b",
-  "campus_id": "campus-b",
-  "valid_from": "2026-11-17",
-  "valid_to": "2026-12-17"
-}
-```
-Response:
-```json
-{
-  "id": "ad65c8e30489425288056fd9825af527",
-  "tenant_id": "demo-school",
-  "principal_id": "u-principal",
-  "delegate_id": "u-bgh-b",
-  "campus_id": "campus-b",
-  "valid_from": "2026-11-17",
-  "valid_to": "2026-12-17",
-  "revoked_at": null,
-  "active": true
-}
-```
-
-### DELETE /delegations/{id} (principal)
-Thu hồi: `revoked_at` có giá trị, `active` thành `false`:
-```json
-{
-  "id": "ad65c8e30489425288056fd9825af527",
-  "tenant_id": "demo-school",
-  "principal_id": "u-principal",
-  "delegate_id": "u-bgh-b",
-  "campus_id": "campus-b",
-  "valid_from": "2026-11-17",
-  "valid_to": "2026-12-17",
-  "revoked_at": "2026-11-17T10:58:25.892299Z",
-  "active": false
 }
 ```
 
@@ -763,16 +703,7 @@ Tổ trưởng cố duyệt (`403`):
 {
   "error": {
     "code": "forbidden",
-    "message": "Tổ trưởng không duyệt đơn; chỉ hiệu trưởng hoặc BGH được ủy quyền"
-  }
-}
-```
-BGH có ủy quyền nhưng đã bị thu hồi hoặc hết hạn (`403`):
-```json
-{
-  "error": {
-    "code": "forbidden",
-    "message": "Ủy quyền cho cơ sở của đơn này đã hết hạn hoặc bị thu hồi"
+    "message": "Tổ trưởng chuyên môn không duyệt đơn; chỉ Hiệu trưởng hoặc Phó hiệu trưởng được duyệt"
   }
 }
 ```
@@ -823,7 +754,7 @@ Lệch `version` (`409`):
   }
 }
 ```
-Ca ngoài phạm vi xem, ví dụ BGH chưa có ủy quyền cho cơ sở (`404`):
+Ca ngoài phạm vi xem, ví dụ tổ trưởng mở đơn của tổ khác (`404`):
 ```json
 {
   "error": {
@@ -852,7 +783,7 @@ Ca ngoài phạm vi xem, ví dụ BGH chưa có ủy quyền cho cơ sở (`404`
 
 ## Việc chưa chốt
 - **Hiệu trưởng cấp trường hay theo cơ sở?** Đang giả định cấp trường (`principal` không gắn cơ sở, duyệt mọi cơ sở). Nếu mỗi cơ sở có hiệu trưởng riêng thì phải giới hạn phạm vi duyệt theo cơ sở.
-- Quy trình v2 (một bước duyệt, ủy quyền BGH theo cơ sở, người thay không được từ chối) cần kiểm chứng với trường; code đọc vai trò từ cấu hình nên đổi tên vai trò không cần sửa code.
+- Quy trình v2 (một bước duyệt bởi Ban Giám hiệu, không ủy quyền, một cơ sở) cần kiểm chứng với trường; code đọc vai trò từ cấu hình nên đổi tên vai trò không cần sửa code.
 - Có cần WebSocket hoặc SSE để đẩy tiến độ xử lý không, hay hỏi lại định kỳ? Đề xuất: hỏi lại mỗi 2 giây ở MVP.
 - Nhắc lại sau 24 giờ (S-06) do job nền hay do client? Đề xuất: job nền dùng Redis.
 - S-08 (điều chỉnh TKB) cần endpoint riêng; chốt sau G0.
