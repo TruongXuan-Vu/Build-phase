@@ -49,7 +49,7 @@ class PeriodBrief(BaseModel):
 class AssignmentOut(BaseModel):
     proposal_id: str
     teacher_id: str
-    respond_by: datetime | None  # trống = tiết gấp, có hiệu lực ngay, không cần trả lời
+    respond_by: datetime | None  # trống = có hiệu lực ngay (tiết gấp, tổ trưởng giữ phân công), không cần trả lời
     confirmed_at: datetime | None
     needs_reply: bool  # còn hạn xác nhận / từ chối
 

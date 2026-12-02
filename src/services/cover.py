@@ -276,7 +276,8 @@ def _require_reply_open(p: CasePeriod, prop: SubstituteProposal, now: datetime) 
         raise InvalidTransition("Bạn đã xác nhận dạy thay tiết này; có việc đột xuất thì dùng xin miễn")
     if prop.respond_by is None:
         raise InvalidTransition(
-            f"{periods.period_label(p)} là tiết gấp: phân công có hiệu lực ngay, không cần xác nhận hay từ chối"
+            f"Phân công {periods.period_label(p)} đã có hiệu lực (tiết gấp hoặc tổ trưởng đã giữ phân công): không cần xác nhận "
+            "hay từ chối; có việc đột xuất thì dùng xin miễn"
         )
     if now >= _aware(prop.respond_by):
         raise InvalidTransition(
