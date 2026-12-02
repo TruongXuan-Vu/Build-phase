@@ -55,6 +55,8 @@ from src.db.models import (
 from src.models.cards import (
     ActionConfirm,
     ActionInput,
+    ActionKind,
+    ActionMethod,
     ActionOption,
     Badge,
     Block,
@@ -74,6 +76,7 @@ from src.models.cards import (
     Stamp,
     StatusRef,
     ThreadDetail,
+    ThreadGroup,
     ThreadSummary,
     TimelineBlock,
     TimelineEvent,
@@ -227,10 +230,10 @@ def _action(
     inp: CaseCardInput,
     action_id: str,
     label: str,
-    kind: str,
+    kind: ActionKind,
     *,
     path: str,
-    method: str = "POST",
+    method: ActionMethod = "POST",
     body: dict[str, Any] | None = None,
     inputs: list[ActionInput] | None = None,
     confirm: ActionConfirm | None = None,
@@ -1544,6 +1547,7 @@ def summarize_case_thread(inp: CaseCardInput, cards: list[Card]) -> ThreadSummar
     finished_for_viewer = mine_only and all(
         p.status == pf.DONE for p, prop in inp.periods if prop is not None and prop.teacher_id == inp.viewer.id
     )
+    group: ThreadGroup
     if c.state in TERMINAL_STATES or finished_for_viewer:
         group = "done"
     elif primary is not None:

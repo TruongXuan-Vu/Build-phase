@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from src.core.labels import fmt_day_month
+from src.models.cards import Tone
 
 KNOWN_CRITERIA = ("rotation", "same_subject", "balance_workload", "same_department", "class_continuity", "knows_class")
 CRITERIA_LABELS = {
@@ -280,8 +281,8 @@ def class_changes(suggestions: Sequence[Suggestion]) -> dict[str, int]:
     return dict(changes)
 
 
-def impact_lines(suggestions: Sequence[Suggestion]) -> list[tuple[str, str]]:
-    lines: list[tuple[str, str]] = []
+def impact_lines(suggestions: Sequence[Suggestion]) -> list[tuple[str, Tone]]:
+    lines: list[tuple[str, Tone]] = []
     per_teacher: Counter = Counter()
     names: dict[str, str] = {}
     for s in suggestions:

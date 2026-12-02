@@ -74,7 +74,6 @@ def require_roles(*roles: str, denied: Mapping[str, str] | None = None) -> Calla
             raise Forbidden(reasons.get(user.role, "Vai trò không được phép thực hiện thao tác này"))
         return user
 
-    dependency.allowed_roles = allowed
     return dependency
 
 

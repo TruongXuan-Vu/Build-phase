@@ -19,6 +19,7 @@ CardType = Literal[
 ]
 Tone = Literal["neutral", "info", "success", "warning", "danger"]
 ActionKind = Literal["primary", "secondary", "danger"]
+ActionMethod = Literal["POST", "PATCH", "DELETE"]
 InputKind = Literal["note", "date", "teacher_picker", "period_selection", "choice"]
 ThreadGroup = Literal["need_action", "waiting_others", "done"]
 
@@ -169,7 +170,7 @@ class CardAction(_Model):
     id: str
     label: str
     kind: ActionKind
-    method: Literal["POST", "PATCH", "DELETE"]
+    method: ActionMethod
     path: str
     headers: dict[str, str] | None = None
     body_template: dict[str, Any] | None = None
