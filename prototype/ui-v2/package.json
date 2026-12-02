@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview --port 4174",
-    "a11y": "node --experimental-strip-types scripts/a11y.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "screens": "node scripts/screens.mjs",
     "test:resize": "node scripts/resize-test.mjs",
     "gen:api": "node scripts/gen-api.mjs",
     "test": "node --test \"tests/*.test.ts\""

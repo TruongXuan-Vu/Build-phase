@@ -95,7 +95,7 @@ export function Timetable({ week, who, caption, selected, onSelect, compact, fil
                 const isSel = !!ch && selected === ch.period_id
                 const pick = ch && onSelect
                 return (
-                  <div key={d.date} role="gridcell" data-rc={`${r}-${c}`} data-period={ch?.period_id} data-status={ch?.status ?? ''} tabIndex={pos.r === r && pos.c === c ? 0 : -1}
+                  <div key={d.date} role="gridcell" data-rc={`${r}-${c}`} data-date={d.date} data-period={ch?.period_id} data-status={ch?.status ?? ''} tabIndex={pos.r === r && pos.c === c ? 0 : -1}
                     aria-label={`${fmtDay(d.date)}, ${p.label}${who.mode === 'class' ? `, lớp ${who.id}` : ''}: ${ariaOf(cell, d.holiday)}${isNow ? '. Đang diễn ra' : ''}${pick ? '. Nhấn Enter để mở' : ''}`}
                     aria-selected={onSelect ? isSel : undefined} title={ch?.label}
                     onFocus={() => setPos({ r, c })} onClick={() => pick && onSelect(ch)} onKeyDown={(e) => onKey(e, r, c, ch)}
