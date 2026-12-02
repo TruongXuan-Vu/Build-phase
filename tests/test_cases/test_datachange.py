@@ -164,7 +164,9 @@ async def test_revert_before_the_effective_date_restores_the_old_timetable(clien
     with Session(engine) as s:
         rows = list(s.scalars(select(TimetableSlot).where(TimetableSlot.class_id == "6A")))
     assert sorted((x.teacher_id, x.valid_to) for x in rows) == [("u-teacher", None), ("u-teacher", None)]
-    assert (await client.get(f"{DC}/notices", headers=auth("u-teacher2"))).json() == []
+    # giáo viên đã được báo vẫn thấy thay đổi, đánh dấu đã hoàn tác, để biết lịch trở lại như cũ
+    seen = (await client.get(f"{DC}/notices", headers=auth("u-teacher2"))).json()
+    assert [(n["id"], n["status"]) for n in seen] == [(c["id"], "reverted")]
 
 
 async def test_revert_is_refused_once_the_change_is_in_effect(client, auth, set_today):
@@ -295,3 +297,164 @@ async def test_audit_has_no_write_routes(client, auth):
     for method in ("post", "put", "patch", "delete"):
         r = await getattr(client, method)(f"{API}/audit", headers=auth("u-admin"))
         assert r.status_code == 405
+
+
+async def test_audit_scope_matches_case_scope_for_every_vice_principal(client, auth, flow):
+    """Một cơ sở, không ủy quyền: phó hiệu trưởng nào xem được ca thì cũng xem được nhật ký của ca, và ngược lại."""
+    case = await flow.to_awaiting_substitute()
+    assert (await client.get(f"{API}/cases/{case['id']}", headers=auth("u-bgh-b"))).status_code == 200
+    items = (await client.get(f"{API}/audit", params={"case_id": case["id"]}, headers=auth("u-bgh-b"))).json()["items"]
+    assert items and all(i["case_id"] == case["id"] for i in items)
+
+
+# ---------- sửa lỗi review ----------
+
+
+async def apply_ok(client, auth, change):
+    r = await client.post(f"{DC}/{change['id']}/apply", headers=auth("u-admin"))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+MOVE = {"kind": "move_period", "class_id": "6A", "subject": "Toán", "weekday": 1, "period": 1, "new_weekday": 2,
+        "new_period": 4}  # fmt: skip
+
+
+async def test_revert_is_refused_while_a_later_change_builds_on_its_rows(client, auth, engine):
+    """A chuyển Toán 6A cho Lan từ 14/12; B đổi tiết thứ Hai tiết 1 sang thứ Ba tiết 4 từ 21/12 (đóng dòng A tạo ra).
+    Hoàn tác A lúc này sẽ mở lại dòng gốc chồng lên dòng của B (3 tiết, hai giáo viên): phải 409, lịch giữ nguyên."""
+    a = await apply_ok(client, auth, await propose(client, auth))
+    b = await apply_ok(client, auth, await propose(client, auth, {**MOVE, "effective_from": "2026-12-21"}))
+    after_b = slots_on(engine, date(2026, 12, 21))
+    assert after_b == [("u-teacher2", 2, 4), ("u-teacher2", 3, 2)]
+    r = await client.post(f"{DC}/{a['id']}/revert", headers=auth("u-admin"))
+    assert r.status_code == 409 and "hoàn tác các thay đổi đó trước" in r.json()["error"]["message"]
+    assert slots_on(engine, date(2026, 12, 21)) == after_b
+    # thứ tự ngược thì được, và lịch trở về đúng ban đầu
+    assert (await client.post(f"{DC}/{b['id']}/revert", headers=auth("u-admin"))).status_code == 200
+    assert (await client.post(f"{DC}/{a['id']}/revert", headers=auth("u-admin"))).status_code == 200
+    assert slots_on(engine, date(2026, 12, 21)) == [("u-teacher", 1, 1), ("u-teacher", 3, 2)]
+
+
+async def test_revert_is_refused_when_a_later_change_edited_its_rows_in_place(client, auth, engine):
+    a = await apply_ok(client, auth, await propose(client, auth))
+    await apply_ok(client, auth, await propose(client, auth, {**MOVE, "effective_from": EFF}))  # sửa tại chỗ dòng A tạo
+    assert (await client.post(f"{DC}/{a['id']}/revert", headers=auth("u-admin"))).status_code == 409
+    assert slots_on(engine, date(2026, 12, 14)) == [("u-teacher2", 2, 4), ("u-teacher2", 3, 2)]
+
+
+async def test_two_different_proposals_cannot_both_give_one_teacher_the_same_period(
+    client, auth, engine, timetable, monkeypatch
+):
+    """Hai quản trị áp dụng cùng lúc hai đề xuất khác nhau: bên sau đọc preview cũ (thấy Nam rảnh). Kiểm lại sau khi ghi
+    trong cùng giao dịch phải chặn, Nam không dạy hai lớp cùng tiết."""
+    timetable([("u-teacher-van", "6C", "Văn", 1, 1)])
+    p1 = await propose(client, auth, {"text": "Từ 14/12, Toán lớp 6A chuyển cho Nam"})
+    p2 = await propose(client, auth, {"text": "Từ 14/12, Văn lớp 6C chuyển cho Nam"})
+    assert p1["checks"]["can_apply"] and p2["checks"]["can_apply"], p2["checks"]
+    admin = ctx_for(engine, "u-admin").user
+    with Session(engine) as s:  # preview của bên thứ hai, đọc TRƯỚC khi bên thứ nhất ghi
+        stale = svc.preview(s, admin, get_pack(), svc._from_json(s.get(DataChange, p2["id"]).params))
+    await apply_ok(client, auth, p1)
+    monkeypatch.setattr(svc, "preview", lambda *a, **k: stale)
+    r = await client.post(f"{DC}/{p2['id']}/apply", headers=auth("u-admin"))
+    assert r.status_code == 409 and "trùng giờ" in r.json()["error"]["message"]
+    with Session(engine) as s:
+        rows = s.scalars(select(TimetableSlot).where(TimetableSlot.teacher_id == "u-teacher3"))
+        busy = [(x.weekday, x.period) for x in rows if x.valid_to is None or x.valid_to >= date(2026, 12, 14)]
+        assert busy.count((1, 1)) == 1
+        assert s.get(DataChange, p2["id"]).status == "proposed"
+
+
+def test_apply_takes_a_tenant_lock_on_postgres():
+    seen = []
+
+    class FakeSession:
+        def get_bind(self):
+            return type("B", (), {"dialect": type("D", (), {"name": "postgresql"})()})()
+
+        def execute(self, stmt, params):
+            seen.append((str(stmt), params))
+
+    svc._lock_tenant(FakeSession(), "t1")
+    svc._lock_tenant(FakeSession(), "t1")
+    assert seen[0][0] == "SELECT pg_advisory_xact_lock(:k)" and seen[0] == seen[1]
+
+
+async def test_a_past_day_month_without_year_is_refused_not_pushed_a_year(client, auth):
+    r = await client.post(DC, json={"text": "Từ 01/12, Toán lớp 6A chuyển cho Lan"}, headers=auth("u-admin"))
+    assert r.status_code == 400, r.text
+    assert r.json()["error"]["fields"] == ["effective_from"] and "đã qua" in r.json()["error"]["message"]
+    with pytest.raises(svc.ValidationFailed):
+        svc.parse_text("Từ 15/02, Toán lớp 6A chuyển cho Lan", today=date(2027, 3, 1))  # học kỳ 2, gõ nhầm ngày đã qua
+
+
+async def test_reassign_cannot_take_effect_today(client, auth):
+    body = {"kind": "reassign", "effective_from": "2026-12-02", "class_id": "6A", "subject": "Toán",
+            "to_teacher_id": "u-teacher2"}  # fmt: skip
+    r = await client.post(DC, json=body, headers=auth("u-admin"))
+    assert r.status_code == 400 and r.json()["error"]["fields"] == ["effective_from"]
+
+
+async def test_add_teacher_without_a_date_can_be_reverted_while_unused(client, auth, engine):
+    c = await propose(client, auth, {"kind": "add_teacher", "name": "Lục Thị Mơ"})
+    assert c["effective_from"] == "2026-12-02"
+    applied = await apply_ok(client, auth, c)
+    assert applied["can_revert"] is True
+    r = await client.post(f"{DC}/{c['id']}/revert", headers=auth("u-admin"))
+    assert r.status_code == 200, r.text
+    with Session(engine) as s:
+        assert s.scalar(select(User).where(User.name == "Lục Thị Mơ")) is None
+
+
+async def test_add_teacher_email_is_trimmed_and_checked(client, auth):
+    c = await propose(client, auth, {"kind": "add_teacher", "name": "Lục Thị Mơ", "email": " U-Admin@x.vn "})
+    assert c["checks"]["can_apply"] is False and "Email đã có tài khoản" in c["checks"]["problems"]
+    body = {"kind": "add_teacher", "name": "Lục Thị Mơ", "email": "khong-phai-email"}
+    r = await client.post(DC, json=body, headers=auth("u-admin"))
+    assert r.status_code == 400 and r.json()["error"]["fields"] == ["email"]
+
+
+async def test_to_teacher_id_must_be_a_teacher(client, auth):
+    body = {"kind": "reassign", "effective_from": EFF, "class_id": "6A", "subject": "Toán", "to_teacher_id": "u-admin"}
+    r = await client.post(DC, json=body, headers=auth("u-admin"))
+    assert r.status_code == 400 and r.json()["error"]["fields"] == ["to_teacher_id"]
+
+
+async def test_a_name_is_not_matched_by_substring(client, auth, engine):
+    with Session(engine) as s:
+        s.get(User, "u-teacher3").name = "Trần Văn Hải"
+        s.commit()
+    r = await client.post(DC, json={"text": "Từ 14/12, Toán lớp 6A chuyển cho cô Hà"}, headers=auth("u-admin"))
+    assert r.status_code == 400 and "Không tìm thấy" in r.json()["error"]["message"]
+
+
+async def test_an_approximate_name_match_is_flagged(client, auth):
+    c = await propose(client, auth, {"text": "Từ 14/12, Toán lớp 6A chuyển cho Vũ Lan"})
+    assert c["params"]["to_teacher_id"] == "u-teacher2"
+    assert any(w.startswith("Khớp gần đúng: Vũ Thị Lan") for w in c["checks"]["warnings"])
+    exact = await propose(client, auth)
+    assert not any("Khớp gần đúng" in w for w in exact["checks"]["warnings"])
+
+
+async def test_from_teacher_id_picks_one_of_two_co_teachers(client, auth, engine, timetable):
+    timetable([("u-teacher3", "6A", "Toán", 5, 3)])
+    both = await propose(client, auth)
+    assert both["checks"]["can_apply"] is False and "2 giáo viên" in both["checks"]["problems"][0]
+    body = {"kind": "reassign", "effective_from": EFF, "class_id": "6A", "subject": "Toán",
+            "to_teacher_id": "u-teacher2", "from_teacher_id": "u-teacher3"}  # fmt: skip
+    await apply_ok(client, auth, await propose(client, auth, body))
+    assert slots_on(engine, date(2026, 12, 14)) == [("u-teacher", 1, 1), ("u-teacher", 3, 2), ("u-teacher2", 5, 3)]
+
+
+async def test_move_period_can_be_reverted(client, auth, engine):
+    m = await apply_ok(client, auth, await propose(client, auth, {**MOVE, "effective_from": EFF}))
+    assert (await client.post(f"{DC}/{m['id']}/revert", headers=auth("u-admin"))).status_code == 200
+    assert slots_on(engine, date(2026, 12, 14)) == [("u-teacher", 1, 1), ("u-teacher", 3, 2)]
+
+
+async def test_recipients_own_leave_on_the_new_periods_is_a_warning(client, auth, flow):
+    await flow.to_awaiting_substitute(owner="u-teacher2", date_from=EFF, date_to=EFF)  # Lan nghỉ thứ Hai 14/12
+    c = await propose(client, auth)
+    assert c["checks"]["can_apply"] is True
+    assert any("Vũ Thị Lan có 1 đơn nghỉ" in w for w in c["checks"]["warnings"])
