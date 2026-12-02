@@ -1,17 +1,3 @@
-"""Tool giải trình công bằng dạy thay (hướng A): CHỈ ĐỌC, mọi con số do code tính, LLM không tự tính.
-
-- `my_substitute_summary`: số tiết dạy thay CỦA CHÍNH người hỏi từ đầu năm học (theo tháng) so với trung bình/trung vị của tổ
-  và định mức (src/services/workload_stats.py). Hỏi số của người khác thì bị từ chối; số tổng hợp của tổ ẩn danh (tổ dưới
-  `MIN_GROUP` người thì không công bố).
-- `explain_assignment`: vì sao một tiết được bố trí cho người này. Gọi lại ĐÚNG engine xếp hạng (src/core/ranking.py qua
-  src/services/suggestions.py) để nêu tiêu chí, số người bị loại và vì sao, vị trí trong danh sách; kèm lý do người điều phối
-  đã ghi khi chọn lệch gợi ý và bản ghi nhật ký làm bằng chứng. Giáo viên chỉ giải trình được phân công của chính mình; người
-  điều phối của ca (đúng quyền như nút bố trí) giải trình được cho một người thay cụ thể trong ca của mình.
-
-Không tool nào ghi DB; phạm vi xem dùng đúng hàm của service (`list_cases`, `coordinator_authority`), nên Trợ lý không thấy gì hơn
-người hỏi. Câu trả lời tiếng Việt, ngày dd/mm/yyyy, không in mã trạng thái.
-"""
-
 from __future__ import annotations
 
 from datetime import date
@@ -60,12 +46,10 @@ class ExplainArgs(_Args):
 
 
 def _num(x: float) -> str:
-    """Số kiểu Việt Nam: dấu phẩy thập phân, bỏ ".0"."""
     return str(int(x)) if float(x).is_integer() else f"{x:.1f}".replace(".", ",")
 
 
 def _is_self(user_name: str, asked: str) -> bool:
-    """Tên được hỏi là của chính người hỏi: mọi từ trong tên được hỏi đều nằm trong tên người hỏi (không dấu)."""
     want = set(fold(asked).split())
     return bool(want) and want <= set(fold(user_name).split())
 
@@ -77,9 +61,6 @@ def _citations(ctx: ToolContext, ids: tuple[str, ...]) -> list[dict]:
         if snippet:
             out.append(policy.cite(ctx.pack, snippet))
     return out
-
-
-# ---------- my_substitute_summary ----------
 
 
 def my_substitute_summary(ctx: ToolContext, args: SummaryArgs) -> ToolResult:
@@ -119,9 +100,6 @@ def my_substitute_summary(ctx: ToolContext, args: SummaryArgs) -> ToolResult:
     return ToolResult("\n".join(lines), citations=_citations(ctx, (RANKING_CITE,)))
 
 
-# ---------- explain_assignment ----------
-
-
 def _where(p: CasePeriod) -> str:
     cls = f" lớp {p.class_id}" if p.class_id else ""
     subj = f" môn {p.subject}" if p.subject else ""
@@ -129,7 +107,6 @@ def _where(p: CasePeriod) -> str:
 
 
 def _find_audit(s, case: Case, period: CasePeriod, prop: SubstituteProposal):
-    """Dòng nhật ký bố trí MỚI NHẤT của đúng người này cho tiết này, và mục `periods` tương ứng."""
     for entry in reversed(list_audit(s, tenant_id=case.tenant_id, case_id=case.id)):
         if entry.action not in ("case.assign", "case.resolve_exemption") or not isinstance(entry.tool_result, dict):
             continue
@@ -175,7 +152,7 @@ def explain_assignment(ctx: ToolContext, args: ExplainArgs) -> ToolResult:
             rows = [(p, c) for p, c in rows if want <= set(fold(names.get(p.teacher_id, "")).split())]
             actor = case_svc._actor(s, me_ref, ctx.cfg)
             allowed = []
-            for prop, period in rows:  # quyền đúng như nút bố trí: người điều phối của ca đó
+            for prop, period in rows:
                 try:
                     coordinator_authority(case_svc._facts(s, visible[prop.case_id], ctx.cfg), actor, ctx.cfg)
                 except Forbidden:
@@ -195,7 +172,7 @@ def explain_assignment(ctx: ToolContext, args: ExplainArgs) -> ToolResult:
             )
         today = clock.today()
         upcoming = [r for r in rows if r[1].date >= today]
-        prop, period = (upcoming or rows[-1:])[0]  # tiết sắp tới gần nhất; không còn thì tiết mới nhất
+        prop, period = (upcoming or rows[-1:])[0]
         others = len(rows) - 1
         case = visible[prop.case_id]
         case_id = case.id  # dùng sau khi đóng phiên
@@ -213,7 +190,7 @@ def explain_assignment(ctx: ToolContext, args: ExplainArgs) -> ToolResult:
 
         pos: int | None = None
         # Người dạy thay và người bố trí ở HAI dòng riêng, có nhãn rõ: gộp "Người được bố trí: X, do Y bố trí" thì LLM đọc
-        # nhầm X là người bố trí (test tay MT-02). Người hỏi là chính người dạy thay thì gọi là "bạn", không lặp tên.
+        # nhầm X là người bố trí (test tay MT-02).
         if entry and actor_user:
             by = "bạn" if actor_user.id == me_ref.id else actor_user.name
             assigner = f"Người bố trí (người điều phối): {by}, lúc {fmt_time(entry.at)}."

@@ -1,9 +1,3 @@
-"""Khóa lạc quan: mọi thao tác ghi trên Case mang `version`.
-
-Lệch version -> 409 version_conflict, để hai người thao tác cùng lúc không ghi đè nhau.
-Mỗi lần ghi thành công tăng version thêm 1 (xem docs/api-contract.md, Quy ước chung).
-"""
-
 from __future__ import annotations
 
 from src.core.errors import ValidationFailed, VersionConflict
@@ -19,7 +13,6 @@ def next_version(current: int) -> int:
 
 
 def parse_if_match(header: str | None) -> int:
-    """Đọc header `If-Match` (dùng cho DELETE); chấp nhận `3` hoặc `"3"`."""
     if header is None or not header.strip():
         raise ValidationFailed("Thiếu header If-Match", fields=["If-Match"])
     raw = header.strip().strip('"')

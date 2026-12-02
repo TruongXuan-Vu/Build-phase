@@ -47,7 +47,6 @@ export function inboxItems(s: ReturnType<typeof useStore>['s']): Item[] {
       timeline: [['08:05', `${tLabel(cr.from)} báo nghỉ`], ['08:10', `Tổ trưởng phân công ${tLabel(ABSENT)}`], ...(rep !== 'pending' ? [['08:40', rep === 'accepted' ? `${tLabel(ABSENT)} xác nhận dạy thay` : rep === 'exempt' ? `${tLabel(ABSENT)} xác nhận, sau đó xin miễn${mine ? '' : ': ' + (s.cover.reason || 'Việc gia đình đột xuất')}` : `${tLabel(ABSENT)} từ chối${mine ? '' : ': ' + (s.cover.reason || 'Việc gia đình đột xuất')}`] as [string, string]] : [])] })
   }
   if (s.role !== 'teacher') items.push({ id: 'cover', title: 'Phân công dạy thay lớp 8C · Tiết 1 hôm nay', sub: 'Đã báo giáo viên được phân công', bucket: 'done', tone: 'neutral', status: 'Đã phân công (gấp)', when: '06:50', month: '12/2026', timeline: [['06:48', 'Tổ trưởng chọn người'], ['06:50', 'Trợ lý đã báo giáo viên']] })
-  // Toàn bộ đơn cũ nằm ở đây (Đơn của tôi chỉ giữ vài đơn gần nhất). Dữ liệu mẫu.
   for (const o of PAST_LEAVES) {
     const dm = o.date.match(/(\d\d)\/(\d\d)\/(\d{4})/)!
     items.push({ id: o.id, title: `${o.type} · ${s.role === 'teacher' ? '' : tLabel(ABSENT) + ' · '}${o.date}`, sub: `${o.periods} tiết · ${o.reason} · dữ liệu mẫu`, bucket: 'done', tone: 'committed', status: 'Đã xong', when: `${dm[1]}/${dm[2]}`, month: `${dm[2]}/${dm[3]}`, timeline: o.lines.map((l) => [`${dm[1]}/${dm[2]}`, l] as T2) })
@@ -62,7 +61,7 @@ export function InboxView() {
   const months = [...new Set(all.map((i) => i.month))].sort((a, b) => b.slice(3).localeCompare(a.slice(3)) || b.localeCompare(a))
   const items = month ? all.filter((i) => i.month === month) : all
   const sel = items.find((i) => i.id === s.inboxSel) ?? items[0]
-  const groups: [Item['bucket'], string][] = [['need', 'Đang chờ bạn'], ['wait', 'Đang chờ người khác'], ['done', 'Đã xong']] // Lịch sử: chỉ xem lại và mở đúng trang để xử lý
+  const groups: [Item['bucket'], string][] = [['need', 'Đang chờ bạn'], ['wait', 'Đang chờ người khác'], ['done', 'Đã xong']]
   if (s.ui === 'loading') return <div className="grid gap-3 lg:grid-cols-[380px_1fr]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
   if (!all.length) return <EmptyState icon="clock" title="Chưa có lịch sử" text="Đơn nghỉ, phân công dạy thay và các thay đổi sẽ được ghi lại ở đây." />
   return (

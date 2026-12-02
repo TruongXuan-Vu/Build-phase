@@ -1,14 +1,3 @@
-"""Nhật ký toàn trường (T-044): danh sách AuditLog có lọc, tìm và phạm vi xem.
-
-Phạm vi (giao diện v2: một cơ sở, không ủy quyền duyệt; role_rules.audit_roles):
-- Ban Giám hiệu (Hiệu trưởng, Phó hiệu trưởng) và quản trị: mọi dòng của trường, kể cả dòng không gắn ca.
-- vai trò khác: 403 (xem nhật ký của một ca ở GET /cases/{id}/audit).
-Chỉ đọc: không có đường sửa hay xóa; bảng audit_log còn được trigger DB chặn UPDATE/DELETE (src/db/audit_triggers.py).
-
-Phân trang bằng con trỏ `before_id` (id giảm dần, mới nhất trước): ổn định khi có dòng mới chen vào. Lý do xin miễn
-không bao giờ lộ cho người xin nghỉ: nhật ký toàn trường không dành cho vai trò xin nghỉ, nên không cần ẩn thêm ở đây.
-"""
-
 from __future__ import annotations
 
 import csv
@@ -41,20 +30,19 @@ class FeedEntry:
     action: str
     action_label: str
     actor_id: str | None
-    actor_name: str | None  # None = hệ thống
+    actor_name: str | None
     case_id: str | None
-    requester_name: str | None  # người xin nghỉ của ca (nếu dòng gắn ca)
+    requester_name: str | None
     tool_result: dict[str, Any] | None
 
 
 @dataclass(frozen=True)
 class FeedPage:
     items: list[FeedEntry]
-    next_before_id: int | None  # gửi lại để lấy trang tiếp; None = hết
+    next_before_id: int | None
 
 
 def scope(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> str:
-    """"tenant" cho Ban Giám hiệu và quản trị; vai trò khác thì Forbidden."""
     if user.role in role_rules.audit_roles(cfg):
         return "tenant"
     raise Forbidden(role_rules.AUDIT_DENIAL)
@@ -85,7 +73,6 @@ def list_feed(
     if actor_id:
         stmt = stmt.where(AuditLog.actor_id == actor_id)
     if action:
-        # "case" lọc mọi thao tác trên ca, "case.assign" lọc đúng một thao tác
         stmt = stmt.where(or_(AuditLog.action == action, AuditLog.action.startswith(action.rstrip(".") + ".")))
     if date_from:
         stmt = stmt.where(AuditLog.at >= _day_start(date_from))
@@ -93,7 +80,6 @@ def list_feed(
         stmt = stmt.where(AuditLog.at < _day_start(date_to + timedelta(days=1)))
     if q and q.strip():
         needle = fold(q)
-        # Tìm theo tên (bỏ dấu) của người làm hoặc người xin nghỉ, mã ca, hoặc tên thao tác
         people = [u.id for u in session.scalars(tenant_select(User, user)) if needle and needle in fold(u.name)]
         their_cases = select(Case.id).where(Case.tenant_id == user.tenant_id, Case.requester_id.in_(people))
         labels = [a for a in _known_actions(session, user) if needle and needle in fold(audit_action_label(a))]
@@ -139,8 +125,6 @@ def _known_actions(session: Session, user: CurrentUser) -> list[str]:
     return list(session.scalars(select(AuditLog.action).where(AuditLog.tenant_id == user.tenant_id).distinct()))
 
 
-# ---------- xuất CSV ----------
-
 MAX_EXPORT_ROWS = 10_000
 CSV_HEADER = ("Ngày", "Giờ", "Người làm", "Hành động", "Mã thao tác", "Mã ca", "Người xin nghỉ", "Chi tiết")
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -154,7 +138,7 @@ def _csv_cell(value: Any) -> str:
 
 def export_csv(session: Session, user: CurrentUser, cfg: ApprovalConfig, **filters: Any) -> str:
     """Mọi dòng khớp bộ lọc (như list_feed, mới nhất trước, tối đa MAX_EXPORT_ROWS) thành CSV UTF-8 có BOM để Excel đọc
-    đúng tiếng Việt. Cùng phạm vi quyền với list_feed (vai trò khác nhận Forbidden)."""
+    đúng tiếng Việt."""
     rows: list[FeedEntry] = []
     before_id = None
     while len(rows) < MAX_EXPORT_ROWS:

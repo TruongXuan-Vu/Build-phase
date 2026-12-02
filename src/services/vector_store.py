@@ -1,12 +1,3 @@
-"""Vector store cho kho quy chế, sau một interface nhỏ để thay Chroma bằng pgvector mà không sửa chỗ gọi.
-
-- `ChromaStore`: Chroma persistent (mặc định `data/chroma`, biến `CHROMA_PERSIST_DIR`), khoảng cách cosine.
-- `MemoryStore`: tìm vét cạn trong bộ nhớ, cho test.
-
-Mỗi collection mang `fingerprint` (băm của tên embedder và toàn bộ nội dung đoạn): build lại khi nội dung không đổi
-là bỏ qua; nội dung hay model đổi thì xóa và dựng lại, nên chạy lại script bao nhiêu lần cũng an toàn.
-"""
-
 from __future__ import annotations
 
 import math
@@ -19,21 +10,20 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def setting(env: str, attr: str, default: str) -> str:
-    """Biến môi trường thắng, sau đó tới .env (src/config.py), cuối cùng là mặc định."""
     if os.environ.get(env):
         return os.environ[env]
     try:
         from src.config import get_settings
 
         return str(getattr(get_settings(), attr, default) or default)
-    except Exception:  # cấu hình lỗi không được chặn đường rơi về tìm từ khóa
+    except Exception:
         return default
 
 
 @dataclass(frozen=True)
 class Hit:
     id: str
-    similarity: float  # cosine, 1 là giống hệt
+    similarity: float
 
 
 class VectorStore(Protocol):
@@ -56,7 +46,7 @@ def default_chroma_dir() -> Path:
 
 def _ensure_writable_temp() -> None:
     """Lõi Rust của Chroma (1.x) cần ghi vào TEMP; TEMP không ghi được thì báo "unable to open database file" dù thư mục
-    index ghi được. Khi đó chuyển TEMP/TMP của tiến trình sang data/tmp (đã gitignore)."""
+    index ghi được."""
     import tempfile
     import uuid
 

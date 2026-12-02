@@ -1,10 +1,3 @@
-"""Luồng (thread) của sidebar và thẻ (card): GET /api/v1/threads, GET /api/v1/threads/{id} (docs/card-schema.md).
-
-Chỉ đọc. Mỗi thao tác ghi đi qua nút trên thẻ gọi REST có `version` (src/api/cases.py); agent
-KHÔNG có tool ghi. Phạm vi xem giống `GET /cases/{id}`: tenant + vai trò, ca ngoài phạm vi là 404. Người xin nghỉ không
-thấy lý do xin miễn của người thay (thẻ của họ không có dòng đó).
-"""
-
 from __future__ import annotations
 
 from typing import Literal

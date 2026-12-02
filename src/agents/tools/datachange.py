@@ -1,10 +1,3 @@
-"""Tool của Trợ lý cho quản trị (nhóm datachange): soạn XEM TRƯỚC một thay đổi dữ liệu trường từ câu nói. CHỈ ĐỌC.
-
-Tool đọc câu nói ("Từ 14/12, Toán lớp 6A chuyển cho <tên>"), kiểm tra trùng giờ và định mức trên phiên DB chỉ đọc, rồi
-trả các dòng Trước/Sau. Tool KHÔNG lưu: bản đề xuất được lưu bằng POST /data-changes {"text": câu nói} (cùng parser, cùng
-kiểm tra), và chỉ áp dụng khi quản trị bấm "Áp dụng" (POST /data-changes/{id}/apply).
-"""
-
 from __future__ import annotations
 
 from pydantic import Field

@@ -32,7 +32,7 @@ export function ImportView() {
   const im = s.imp
   const [drag, setDrag] = useState(false)
   const [confirm, setConfirm] = useState(false)
-  const [old, setOld] = useState(false) // sau khi áp dụng: phần đối chiếu lần nạp chỉ mở khi cần xem lại
+  const [old, setOld] = useState(false)
   const inRef = useRef<HTMLInputElement>(null)
   const start = () => {
     d({ t: 'imp', v: { phase: 'reading', progress: 0, files: 3 } })

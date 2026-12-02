@@ -1,18 +1,3 @@
-"""Tool theo VAI TRÒ của Trợ lý (chỉ đọc): đơn chờ người hỏi duyệt, và việc trong ngày của người hỏi.
-
-Vì sao tồn tại: `list_my_cases` chỉ xét đơn do chính người hỏi tạo, nên tổ trưởng hỏi "có đơn nào hôm nay" hay "đơn nào
-cần tôi duyệt" nhận câu "bạn chưa có đơn" dù trong tổ có ca cần bố trí. Hai tool này đọc phạm vi xem như API
-(`case_svc.list_cases`) rồi trả lời theo đúng quyền của vai trò:
-
-- Ban Giám hiệu (hiệu trưởng, phó hiệu trưởng): đơn đang chờ CHÍNH họ duyệt (kiểm bằng luật duyệt của FSM);
-- vai trò không duyệt (tổ trưởng, giáo viên, điều phối viên): nói rõ ai duyệt, rồi chỉ sang việc của vai trò đó;
-- người điều phối (tổ trưởng cùng tổ; lãnh đạo dự phòng): ca trong phạm vi và số tiết chưa có người dạy.
-
-`absences_in_range` trả lời "ai nghỉ tuần này / từ ngày X đến Y" bằng MỘT lần gọi (tuần do code tính, thứ 2 đến chủ nhật).
-
-Mọi con số do code đếm; câu chữ tiếng Việt, ngày dd/mm/yyyy, không in mã trạng thái hay tên tool.
-"""
-
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -30,7 +15,7 @@ from src.core.labels import case_state_label, fmt_date, fmt_range, weekday_label
 from src.db.models import CasePeriod, SubstituteProposal, User
 from src.services import cases as case_svc
 
-_HIDDEN_STATES = frozenset({fsm.DRAFT, fsm.CANCELLED})  # nháp chưa gửi và đơn đã hủy không phải "việc"
+_HIDDEN_STATES = frozenset({fsm.DRAFT, fsm.CANCELLED})
 
 
 def _approver_text(ctx: ToolContext) -> str:
@@ -39,7 +24,6 @@ def _approver_text(ctx: ToolContext) -> str:
 
 
 def describe_asker(ctx: ToolContext | None) -> str:
-    """Một câu mô tả người hỏi cho prompt của LLM: vai trò, có duyệt đơn không, có điều phối người thay không."""
     if ctx is None:
         return "(không rõ người hỏi)"
     cfg, user = ctx.cfg, ctx.user
@@ -64,7 +48,6 @@ def _requester_name(s, case) -> str:
 
 
 def _approvable(s, ctx: ToolContext) -> list:
-    """Đơn đang chờ duyệt mà CHÍNH người hỏi duyệt được (đúng luật duyệt của FSM: không tự duyệt)."""
     actor = case_svc._actor(s, ctx.user, ctx.cfg)
     out = []
     for case in case_svc.list_cases(s, ctx.user, state=fsm.AWAITING_APPROVAL, config=ctx.cfg):
@@ -77,7 +60,6 @@ def _approvable(s, ctx: ToolContext) -> list:
 
 
 def _cancel_requests(s, ctx: ToolContext) -> list:
-    """Đơn đã duyệt có yêu cầu xin hủy nghỉ đang chờ mà CHÍNH người hỏi quyết định được (đúng luật của FSM)."""
     actor = case_svc._actor(s, ctx.user, ctx.cfg)
     out = []
     for case in case_svc.list_cases(s, ctx.user, config=ctx.cfg):
@@ -92,7 +74,6 @@ def _cancel_requests(s, ctx: ToolContext) -> list:
 
 
 def _open_periods_i_coordinate(s, ctx: ToolContext, day: date | None = None) -> list[tuple]:
-    """(ca, [tiết chưa có người]) cho các ca người hỏi ĐƯỢC bố trí (đúng quyền như nút trên thẻ)."""
     if ctx.cfg.coordinator_scope(ctx.user.role) is None:
         return []
     actor = case_svc._actor(s, ctx.user, ctx.cfg)
@@ -246,7 +227,7 @@ def my_work_overview(ctx: ToolContext, args: DayArgs) -> ToolResult:
 
 MAX_RANGE_DAYS = 31
 MAX_ABSENCE_LINES = 20
-_NOT_ABSENT = frozenset({fsm.DRAFT, fsm.CANCELLED, fsm.REJECTED})  # chưa gửi, đã hủy, bị từ chối: người đó không nghỉ
+_NOT_ABSENT = frozenset({fsm.DRAFT, fsm.CANCELLED, fsm.REJECTED})
 _WEEK_OFFSET = {"this": 0, "next": 7, "previous": -7}
 
 
@@ -259,16 +240,11 @@ class RangeArgs(_Args):
 
 
 def week_range(week: str, today: date) -> tuple[date, date]:
-    """Tuần chứa `today` (thứ 2 đến chủ nhật), dịch theo `week`. Chủ nhật 22/11/2026: tuần này là 16/11 đến 22/11."""
     monday = today - timedelta(days=today.weekday()) + timedelta(days=_WEEK_OFFSET[week])
     return monday, monday + timedelta(days=6)
 
 
 def absences_in_range(ctx: ToolContext, args: RangeArgs) -> ToolResult:
-    """Ai nghỉ trong một tuần hay khoảng ngày, trong phạm vi người hỏi được xem; một lần gọi thay cho gọi từng ngày.
-
-    Đơn giống hệt nhau (cùng người, loại nghỉ, ngày và trạng thái) gộp thành một dòng có số đơn, để không lẫn "5 đơn đã bố
-    trí" với một đơn còn chờ bố trí cùng ngày (test tay MT-08)."""
     cfg, user = ctx.cfg, ctx.user
     if args.date_from:
         start, end = args.date_from, args.date_to or args.date_from

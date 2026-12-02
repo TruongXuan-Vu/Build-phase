@@ -1,12 +1,5 @@
-"""C-03 (T-016): số dư phép theo hạn mức của pack và các đơn trong hệ thống. Tính thuần Python, tất định (K6).
-
-Dựa trên `src/services/leave_balance.py` của PR #26, đổi hai chỗ cho khớp hệ thống:
-- Hạn mức lấy từ `leave_types[].yearly_quota_days` của pack đang dùng (không có bảng mặc định trong code). Hạn mức 0
-  nghĩa là loại nghỉ không trừ số dư (vd nghỉ không lương ở pack doanh nghiệp).
-- Số ngày đã dùng KHÔNG do người hỏi khai: đếm từ đơn của chính người đó trong năm dương lịch (ngày làm việc, đã trừ
-  ngày lễ của pack). Đơn đã duyệt trở đi tính là "đã dùng"; đơn đang chờ duyệt tính riêng là "đang chờ".
-Phép thâm niên (Bộ luật Lao động 2019 Điều 114) của #26 chưa áp dụng: hệ thống chưa có ngày vào làm, và chưa xác nhận
-trường áp dụng chế độ phép năm nào cho giáo viên (giáo viên nghỉ hè thay phép năm). Ghi ở câu hỏi cho trường.
+"""Phép thâm niên (Bộ luật Lao động 2019 Điều 114) của #26 chưa áp dụng: hệ thống chưa có ngày vào làm, và chưa xác nhận
+trường áp dụng chế độ phép năm nào cho giáo viên (giáo viên nghỉ hè thay phép năm).
 """
 
 from __future__ import annotations
@@ -31,10 +24,10 @@ class Balance:
     leave_type: str
     leave_name: str
     year: int
-    quota_days: float | None  # None = không giới hạn (hạn mức 0 trong pack)
-    used_days: int  # đơn đã duyệt trở đi, phần nằm trong năm
-    pending_days: int  # đơn đang chờ duyệt
-    requested_days: int  # khoảng hỏi thêm (0 nếu không hỏi)
+    quota_days: float | None
+    used_days: int
+    pending_days: int
+    requested_days: int
 
     @property
     def available_days(self) -> float | None:
@@ -42,7 +35,6 @@ class Balance:
 
     @property
     def balance_after(self) -> float | None:
-        """Số dư nếu đơn chờ duyệt và khoảng hỏi thêm đều được duyệt; âm là thiếu."""
         if self.quota_days is None:
             return None
         return self.quota_days - self.used_days - self.pending_days - self.requested_days
@@ -91,7 +83,6 @@ def balance_for(
     year: int,
     requested: tuple[date, date] | None = None,
 ) -> Balance:
-    """Số dư của MỘT người cho MỘT loại nghỉ trong năm `year`. Ném ValueError nếu loại nghỉ không có trong pack."""
     lt = next((x for x in pack.leave_types if x.code == leave_type), None)
     if lt is None:
         raise ValueError(f"Loại nghỉ {leave_type!r} không có trong pack")

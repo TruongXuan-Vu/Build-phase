@@ -22,7 +22,7 @@ from src.services.llm import is_placeholder, mode_info
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    get_approval_config()  # pack (PACK_PATH) sai thì dừng ngay lúc khởi động, không đợi request đầu tiên
+    get_approval_config()
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
     info = mode_info()
     if info["agent_mode"] == "llm":
@@ -34,12 +34,9 @@ async def lifespan(app: FastAPI):
         print("Trợ lý: tắt (chưa có OPENAI_API_KEY thật); phần còn lại của ứng dụng chạy bình thường")
     if settings.langchain_tracing_v2 and is_placeholder(settings.langchain_api_key):
         print("Cảnh báo: LANGCHAIN_TRACING_V2=true nhưng LANGCHAIN_API_KEY là chuỗi mẫu; đặt LANGCHAIN_TRACING_V2=false")
-    # Mở sẵn index quy chế (model embedding đã có trong cache, không tải) ở thread nền: request đầu không phải chờ
     from src.services import policy_index
 
     asyncio.get_running_loop().run_in_executor(None, policy_index.active_index)
-    # Giờ chuông sai cấu hình (mùa nào cũng vậy) thì dừng ngay; rồi chạy việc nền tự ghi "đã dạy" / "đã dạy bù"
-    # (src/services/cover.py)
     from src.core import bell
     from src.services import cover
 
@@ -90,11 +87,6 @@ async def health():
 
 
 def mount_frontend(application: FastAPI, dist: str | None) -> bool:
-    """Phục vụ bản build frontend (SPA) cùng địa chỉ với API khi đặt FRONTEND_DIST (image Docker), để một app chạy cả hai.
-
-    Không đặt thì không làm gì: chạy dev ở máy vẫn là Vite (cổng 3000) + API (cổng 8000) như cũ. Đường dẫn không phải
-    API trả file tĩnh nếu có, còn lại trả index.html (router phía trình duyệt). /api/... không khớp route nào vẫn là 404 JSON.
-    """
     from pathlib import Path
 
     from fastapi import HTTPException
@@ -109,7 +101,7 @@ def mount_frontend(application: FastAPI, dist: str | None) -> bool:
         if path == "api" or path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Không tìm thấy")
         target = (root / path).resolve()
-        if path and target.is_file() and target.is_relative_to(root):  # chặn ../ ra ngoài thư mục build
+        if path and target.is_file() and target.is_relative_to(root):
             return FileResponse(target)
         return FileResponse(root / "index.html")
 

@@ -1,7 +1,4 @@
-"""Node `human_review` — HITL interrupt cho hành động rủi ro (LangGraph 1.x).
-
-Vì sao tồn tại: gap-analysis guidebook cũ có 0 nội dung về HITL. Pattern
-chuẩn langgraph 1.x: node gọi `interrupt(payload)` → graph DỪNG, trả
+"""Pattern chuẩn langgraph 1.x: node gọi `interrupt(payload)` → graph DỪNG, trả
 `__interrupt__` cho client; client resume bằng `Command(resume=...)` —
 node chạy lại từ đầu và `interrupt()` trả về giá trị resume. Yêu cầu
 graph phải compile với checkpointer (đã có MemorySaver).
@@ -20,10 +17,8 @@ logger = logging.getLogger("ai20k.human_review")
 
 
 async def human_review_node(state: AgentState, config: RunnableConfig | None = None) -> dict:
-    """Chờ human phê duyệt pending_action; approve thì chạy tool tại đây."""
     pending = state.get("pending_action")
     if not pending:
-        # Vào node này mà không có gì chờ duyệt là bug graph — raise, không im lặng.
         raise RuntimeError("human_review được gọi nhưng pending_action trống")
 
     answer = interrupt(
@@ -42,7 +37,7 @@ async def human_review_node(state: AgentState, config: RunnableConfig | None = N
     trace = list(state.get("tool_trace", []))
 
     if answer == "approve":
-        update = await asyncio.to_thread(run_tool, state, config, pending["tool"], pending["args"])  # lỗi tool thành TOOL_ERROR trong trace
+        update = await asyncio.to_thread(run_tool, state, config, pending["tool"], pending["args"])
         decisions.append({"tool": pending["tool"], "decision": "approve"})
         logger.info("human_review APPROVE — %s đã chạy", pending["tool"])
         return {**update, "pending_action": None, "human_decisions": decisions, "stage": "assess"}

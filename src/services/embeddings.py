@@ -1,14 +1,4 @@
-"""Embedding cho kho quy chế (RAG): model cục bộ, không gửi văn bản ra dịch vụ ngoài.
-
-Model chốt: `intfloat/multilingual-e5-small` (384 chiều, đa ngôn ngữ, có tiếng Việt), chạy ONNX qua `fastembed`. E5 cần
-tiền tố: câu hỏi là "query: ...", đoạn văn là "passage: ...". Lần chạy đầu fastembed tải model (khoảng 120 MB) từ
-HuggingFace về `EMBEDDING_CACHE_DIR` (mặc định `data/models`, đã gitignore); sau đó chạy không cần mạng.
-
-`HashEmbedder` là embedder giả tất định (băm từ và cặp từ đã bỏ dấu) cho test và máy không cài fastembed: không tải
-gì, không cần mạng. Chất lượng chỉ ngang tìm từ khóa, KHÔNG dùng để đo chất lượng RAG.
-
-Chọn bằng biến môi trường `EMBEDDING_BACKEND`: `fastembed` (mặc định), `hash`, `off`.
-"""
+"""E5 cần tiền tố: câu hỏi là "query: ...", đoạn văn là "passage: ..."."""
 
 from __future__ import annotations
 
@@ -31,7 +21,7 @@ DIM = 384
 
 
 class Embedder(Protocol):
-    name: str  # ghi vào metadata của index: đổi model là index cũ không còn khớp
+    name: str
     dim: int
 
     def passages(self, texts: list[str]) -> list[list[float]]: ...
@@ -40,14 +30,10 @@ class Embedder(Protocol):
 
 
 class E5FastEmbed:
-    """multilingual-e5-small qua fastembed (ONNX Runtime, CPU)."""
-
     dim = DIM
 
     def __init__(self, cache_dir: str | os.PathLike[str] | None = None, *, allow_download: bool = False) -> None:
-        """`allow_download=False` (mặc định, dùng trong request): chỉ mở file model đã có trong cache, không gọi mạng.
-        Chỉ scripts/build_policy_index.py tải model."""
-        import fastembed  # import muộn: test và chế độ hash không cần gói này
+        import fastembed
         from fastembed import TextEmbedding
         from fastembed.common.model_description import ModelSource, PoolingType
 
@@ -77,8 +63,6 @@ class E5FastEmbed:
 
 
 class HashEmbedder:
-    """Embedder giả tất định: túi từ và cặp từ (đã bỏ dấu) băm vào `dim` chiều, chuẩn hóa L2."""
-
     name = "hash-bow-v1"
 
     def __init__(self, dim: int = DIM) -> None:
@@ -105,10 +89,6 @@ _EMBED_LOCK = threading.Lock()
 
 
 def get_embedder(backend: str | None = None, *, allow_download: bool = False) -> Embedder | None:
-    """Embedder theo `EMBEDDING_BACKEND`; None nếu tắt hoặc không nạp được (thiếu gói, chưa có model trong cache).
-
-    Chỉ cache khi nạp được: lần lỗi không bị nhớ, nên dựng index xong (hoặc chép model vào cache) thì request sau tự dùng
-    vector mà không cần khởi động lại. Trong request không bao giờ tải model (`allow_download=False`)."""
     kind = (backend or setting("EMBEDDING_BACKEND", "embedding_backend", "fastembed")).strip().lower()
     if kind == "off":
         return None
@@ -117,12 +97,12 @@ def get_embedder(backend: str | None = None, *, allow_download: bool = False) ->
     if kind != "fastembed":
         log.warning("EMBEDDING_BACKEND=%r không hỗ trợ, dùng tìm từ khóa", kind)
         return None
-    with _EMBED_LOCK:  # hai request cùng lúc không mở model hai lần
+    with _EMBED_LOCK:
         if kind in _EMBEDDERS:
             return _EMBEDDERS[kind]
         try:
             embedder = E5FastEmbed(allow_download=allow_download)
-        except Exception as exc:  # thiếu gói, chưa có model trong cache, file model hỏng: rơi về tìm từ khóa
+        except Exception as exc:
             log.warning("Không nạp được embedding %s (%s): dùng tìm từ khóa", MODEL_NAME, exc)
             return None
         _EMBEDDERS[kind] = embedder
@@ -130,6 +110,5 @@ def get_embedder(backend: str | None = None, *, allow_download: bool = False) ->
 
 
 def clear_cache() -> None:
-    """Cho test: quên embedder đã nạp."""
     with _EMBED_LOCK:
         _EMBEDDERS.clear()

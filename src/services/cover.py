@@ -1,29 +1,3 @@
-"""Dạy thay theo giờ (giao diện v2, docs/ui-v2.md "Phân công dạy thay (sửa 02/12/2026)").
-
-Bổ sung lên luồng theo tiết sẵn có (src/services/cases.py, src/core/period_fsm.py), không thay nó:
-
-- PHÂN CÔNG (không "nhờ"): tổ trưởng luôn phân công qua POST /cases/{id}/assignment, MỘT luật cho mọi tiết; phân công
-  có hiệu lực ngay (tiết thành assigned). `substitutes.create_proposal` ghi `respond_by` = giờ vào tiết trừ
-  `COVER_DECLINE_HOURS` (mặc định 24 giờ) nếu hạn đó còn ở tương lai:
-  * tiết hôm nay (gấp), hoặc tiết sắp tới gần hơn N giờ: `respond_by` trống, chỉ báo cho người được phân công;
-  * tiết ngày khác: người được phân công XÁC NHẬN, hoặc TỪ CHỐI kèm lý do (bắt buộc) trước `respond_by`. Không trả lời
-    thì coi như nhận. Từ chối thì tiết quay lại open ("Tiết cần người"), tổ trưởng thấy lý do; người nghỉ và người
-    khác không thấy lý do.
-- XIN MIỄN ("có việc đột xuất", kèm lý do): người đã nhận, hết hạn từ chối (hoặc đã xác nhận), tiết CHƯA bắt đầu: tiết
-  quay lại open cho tổ trưởng. Ghi audit `case.request_exemption` (mode release) nên dùng chung giới hạn
-  `max_exemption_requests` với luồng xin miễn cũ.
-- THEO GIỜ (src/core/bell.py): sắp dạy / đang dạy / đã qua. `sweep` tự ghi: tiết assigned hết giờ -> done (không ai báo
-  vắng), tiết dạy bù đã hẹn hết giờ -> done. Tiết không có trong giờ chuông thì không tự ghi. Audit do hệ thống ghi
-  (actor_id trống). `sweep` chạy đầu mỗi request /cover/*, và định kỳ ở việc nền (src/main.py, `COVER_SWEEP_MINUTES`).
-  Tổ trưởng "báo người thay vắng" (tiết hôm nay đang assigned) -> open. Tiết đã qua mà open: tổ trưởng "ghi nhận lớp tự
-  học" -> makeup (cần dạy bù).
-- DẠY BÙ: người nghỉ (hoặc người điều phối) xem giờ trống và hẹn / đổi giờ dạy bù; chỉ giờ SAU ngày nghỉ, chưa qua,
-  giáo viên và lớp cùng trống.
-
-Mọi hàm ghi chỉ flush; tầng gọi commit. Trạng thái ca luôn tổng hợp lại từ các tiết (`derive_case_state`) và khóa
-`version`; trạng thái tiết và bản ghi bố trí đổi bằng UPDATE có điều kiện (hai thao tác cùng lúc: một bên nhận 409).
-"""
-
 from __future__ import annotations
 
 from collections import defaultdict
@@ -49,15 +23,13 @@ from src.services.calendar import teaching_days
 
 AUDIT_CONFIRM, AUDIT_DECLINE = "cover.confirm", "cover.decline"
 AUDIT_NO_SHOW, AUDIT_AUTO_DONE, AUDIT_MAKEUP_SLOT = "cover.no_show", "case.auto_done", "case.makeup_slot"
-AUDIT_WITHDRAW = f"case.{Action.REQUEST_EXEMPTION.value}"  # chung lượt xin miễn với luồng cũ
-# Nhật ký có lý do chỉ người điều phối được xem (người nghỉ và người dạy thay khác không thấy)
+AUDIT_WITHDRAW = f"case.{Action.REQUEST_EXEMPTION.value}"
 COORDINATOR_ONLY_REASON_ACTIONS = frozenset({AUDIT_DECLINE})
 SELF_STUDY_NOTE = "Lớp tự học: tiết đã qua mà không có người dạy thay, cần dạy bù"
 
-MAKEUP_HORIZON_DAYS = 21  # tìm giờ dạy bù trong 3 tuần kể từ ngày bắt đầu tìm
+MAKEUP_HORIZON_DAYS = 21
 MAKEUP_OPTION_LIMIT = 20
 
-# Độ gấp của "Tiết cần người" (nhỏ = gấp hơn)
 URGENT_TODAY, PASSED, FUTURE = 0, 1, 2
 
 
@@ -75,14 +47,12 @@ def _local_today(now: datetime) -> date:
 
 
 def _start(p: CasePeriod) -> datetime:
-    """Giờ vào tiết; tiết đại diện (không có số tiết) tính từ 00:00 ngày đó."""
     return bell.start_of(p.date, p.period)
 
 
 def _period_and_case(
     session: Session, user: CurrentUser, period_id: str, cfg: ApprovalConfig
 ) -> tuple[CasePeriod, Case]:
-    """Tiết và ca của nó; người không xem được ca nhận NotFound (không lộ sự tồn tại)."""
     p = session.scalars(
         select(CasePeriod).where(CasePeriod.id == period_id, CasePeriod.tenant_id == user.tenant_id)
     ).first()
@@ -102,8 +72,6 @@ def _require_coordinator(session: Session, user: CurrentUser, case: Case, cfg: A
 
 
 def sees_decline_reason(session: Session, user: CurrentUser, case: Case, config: ApprovalConfig | None = None) -> bool:
-    """Ai thấy lý do từ chối phân công: người điều phối ca (tổ trưởng cùng tổ, hoặc BGH dự phòng), và người xem Nhật ký
-    toàn trường (BGH, quản trị: đằng nào cũng thấy ở đó). Người xin nghỉ và giáo viên khác thì không."""
     from src.core import role_rules
 
     cfg = _cfg(config)
@@ -128,7 +96,6 @@ def _rederive(
     entries: list[dict[str, Any]],
     extra: dict[str, Any] | None = None,
 ) -> None:
-    """Tổng hợp lại trạng thái ca từ các tiết (khóa version) và ghi MỘT dòng audit cấp ca."""
     from_state = case.state
     statuses = [p.status for p in periods.list_periods(session, case)]
     case_svc._cas_update(session, case, case.version, state=pf.derive_case_state(statuses))
@@ -153,7 +120,6 @@ def _entry(p: CasePeriod, from_status: str, **extra: Any) -> dict[str, Any]:
 
 
 def _cas_proposal(session: Session, prop: SubstituteProposal, **values: Any) -> None:
-    """Đổi bản ghi bố trí CHỈ khi nó vẫn assigned và chưa xác nhận (bấm hai lần, hai thao tác cùng lúc: một bên 409)."""
     result = session.execute(
         update(SubstituteProposal)
         .where(
@@ -169,20 +135,9 @@ def _cas_proposal(session: Session, prop: SubstituteProposal, **values: Any) -> 
     session.refresh(prop)
 
 
-# ---------- tự ghi theo giờ ----------
-
-
 def sweep(
     session: Session, tenant_id: str, *, now: datetime | None = None, config: ApprovalConfig | None = None
 ) -> dict:
-    """Việc hệ thống tự làm khi tới giờ (gọi đầu mỗi request của nhóm /cover, và từ việc nền định kỳ):
-
-    - tiết assigned đã hết giờ mà không ai báo vắng -> done;
-    - tiết makeup đã hẹn giờ dạy bù và giờ đó đã qua -> done.
-
-    Tiết không có trong giờ chuông của ngày đó thì bỏ qua (không biết lúc nào hết tiết). Mỗi ca chạy trong SAVEPOINT
-    riêng và đổi trạng thái tiết có điều kiện: ca vừa bị người khác ghi (409) thì bỏ qua, lần sau làm tiếp, nên hai lần
-    quét cùng lúc không ghi trùng nhật ký."""
     cfg = _cfg(config)
     now = now or clock.now()
     today = _local_today(now)
@@ -238,7 +193,6 @@ def sweep(
 
 
 def sweep_all(session: Session, *, now: datetime | None = None, config: ApprovalConfig | None = None) -> dict:
-    """`sweep` cho mọi tenant có ca sau duyệt (việc nền định kỳ, src/main.py). Mỗi tenant commit riêng."""
     tenants = session.scalars(select(Case.tenant_id).where(Case.state.in_(pf.POST_APPROVAL_STATES)).distinct()).all()
     total = 0
     for tenant_id in tenants:
@@ -247,11 +201,7 @@ def sweep_all(session: Session, *, now: datetime | None = None, config: Approval
     return {"tenants": len(tenants), "done": total}
 
 
-# ---------- người được phân công: xác nhận / từ chối ----------
-
-
 def reply_open(prop: SubstituteProposal, now: datetime) -> bool:
-    """Còn trong hạn xác nhận/từ chối: tiết ngày khác, chưa xác nhận, chưa quá `respond_by`."""
     return (
         prop.status == substitutes.ASSIGNED
         and prop.confirmed_at is None
@@ -287,7 +237,6 @@ def _require_reply_open(p: CasePeriod, prop: SubstituteProposal, now: datetime) 
 
 
 def confirm(session: Session, user: CurrentUser, period_id: str, config: ApprovalConfig | None = None) -> Case:
-    """Người được phân công tiết ngày khác xác nhận sẽ dạy (trước hạn). Sau đó không từ chối được nữa."""
     cfg = _cfg(config)
     now = clock.now()
     p, case, prop = _my_assignment(session, user, period_id, cfg)
@@ -302,8 +251,6 @@ def confirm(session: Session, user: CurrentUser, period_id: str, config: Approva
 def decline(
     session: Session, user: CurrentUser, period_id: str, reason: str, config: ApprovalConfig | None = None
 ) -> Case:
-    """Người được phân công tiết ngày khác từ chối, bắt buộc kèm lý do, trước hạn: tiết quay lại open ("Tiết cần
-    người"); lý do chỉ người điều phối thấy."""
     cfg = _cfg(config)
     reason = (reason or "").strip()
     if not reason:
@@ -320,14 +267,9 @@ def decline(
     return case
 
 
-# ---------- xin miễn, báo vắng, lớp tự học ----------
-
-
 def withdraw(
     session: Session, user: CurrentUser, period_id: str, reason: str, config: ApprovalConfig | None = None
 ) -> Case:
-    """Người đã nhận dạy thay xin miễn ("có việc đột xuất") kèm lý do, trước giờ vào tiết: tiết quay lại open cho tổ
-    trưởng. Còn trong hạn từ chối thì phải dùng từ chối (không tốn lượt xin miễn)."""
     cfg = _cfg(config)
     reason = (reason or "").strip()
     if not reason:
@@ -361,7 +303,6 @@ def withdraw(
 
 
 def _done_proposal(session: Session, p: CasePeriod) -> SubstituteProposal | None:
-    """Bản ghi "đã dạy" mới nhất của tiết (tự ghi lúc hết giờ, hoặc người thay báo xong)."""
     return session.scalars(
         select(SubstituteProposal)
         .where(
@@ -374,9 +315,6 @@ def _done_proposal(session: Session, p: CasePeriod) -> SubstituteProposal | None
 
 
 def no_show(session: Session, user: CurrentUser, period_id: str, config: ApprovalConfig | None = None) -> Case:
-    """Tổ trưởng báo người dạy thay không có mặt, tiết HÔM NAY: tiết quay lại open (phân công gấp, hoặc tiết đã qua thì
-    ghi nhận lớp tự học). Tiết đã được ghi "đã dạy" (`sweep` tự ghi lúc hết giờ) vẫn báo vắng được trong ngày, kể cả
-    khi ca vì thế đã hoàn thành: sửa bản ghi đứng tên người không đến (lệch thống kê dạy thay)."""
     cfg = _cfg(config)
     p, case = _period_and_case(session, user, period_id, cfg)
     facts = case_svc._facts(session, case, cfg)
@@ -387,7 +325,7 @@ def no_show(session: Session, user: CurrentUser, period_id: str, config: Approva
         prop = substitutes.active_proposal(session, p)
     elif p.status == pf.DONE and p.period is not None:
         prop = _done_proposal(session, p)
-        if prop is None:  # tiết dạy bù đã dạy: không có người dạy thay để báo vắng
+        if prop is None:
             raise InvalidTransition("Tiết này không có người dạy thay để báo vắng")
     else:
         raise InvalidTransition(f"Chỉ báo vắng tiết đã có người nhận, tiết đang ở '{p.status}'")
@@ -405,7 +343,6 @@ def no_show(session: Session, user: CurrentUser, period_id: str, config: Approva
 
 
 def self_study(session: Session, user: CurrentUser, period_id: str, config: ApprovalConfig | None = None) -> Case:
-    """Tiết đã qua mà không có người: tổ trưởng ghi nhận lớp tự học -> tiết cần dạy bù (makeup, chưa hẹn giờ)."""
     cfg = _cfg(config)
     p, case = _period_and_case(session, user, period_id, cfg)
     _require_coordinator(session, user, case, cfg)
@@ -420,11 +357,7 @@ def self_study(session: Session, user: CurrentUser, period_id: str, config: Appr
     )
 
 
-# ---------- dạy bù ----------
-
-
 def _require_makeup_editor(session: Session, user: CurrentUser, case: Case, cfg: ApprovalConfig) -> None:
-    """Người nghỉ tự hẹn giờ dạy bù; người điều phối của ca cũng hẹn giúp được."""
     if user.id == case.requester_id:
         _require_post_approval(session, case, cfg)
         return
@@ -432,7 +365,6 @@ def _require_makeup_editor(session: Session, user: CurrentUser, case: Case, cfg:
 
 
 def slot_conflict(session: Session, case: Case, p: CasePeriod, day: date, period_no: int, now: datetime) -> str | None:
-    """Lý do không dạy bù được tiết `p` vào (day, period_no), hoặc None. Giáo viên là người nghỉ của ca."""
     teacher = case.requester_id
     schedule = bell.bell(day)
     if period_no not in schedule:
@@ -513,7 +445,6 @@ def _makeup_period(session: Session, user: CurrentUser, period_id: str, cfg: App
 def makeup_options(
     session: Session, user: CurrentUser, period_id: str, config: ApprovalConfig | None = None
 ) -> list[tuple[date, int]]:
-    """Các giờ dạy bù được (giáo viên và lớp cùng trống, sau ngày nghỉ, chưa qua), sớm nhất trước."""
     cfg = _cfg(config)
     p, case = _makeup_period(session, user, period_id, cfg)
     now = clock.now()
@@ -531,8 +462,6 @@ def makeup_options(
 def set_makeup_slot(
     session: Session, user: CurrentUser, period_id: str, day: date, period_no: int, config: ApprovalConfig | None = None
 ) -> CasePeriod:
-    """Hẹn hoặc đổi giờ dạy bù. Hết giờ đó thì `sweep` tự ghi đã dạy bù. Hai người cùng hẹn một giờ cho một lớp: chỉ
-    mục duy nhất `uq_case_periods_class_makeup_slot` chặn người thứ hai (409)."""
     cfg = _cfg(config)
     p, case = _makeup_period(session, user, period_id, cfg)
     why = slot_conflict(session, case, p, day, period_no, clock.now())
@@ -553,12 +482,9 @@ def set_makeup_slot(
     return p
 
 
-# ---------- danh sách ----------
-
-
 @dataclass
 class TodoItem:
-    kind: str  # cover_assignment | makeup_unscheduled | handover_missing
+    kind: str
     case_id: str
     period: CasePeriod
     assignment: SubstituteProposal | None = None
@@ -566,13 +492,6 @@ class TodoItem:
 
 
 def todo(session: Session, user: CurrentUser) -> list[TodoItem]:
-    """ "Việc cần trả lời" của giáo viên:
-
-    - tiết mình được phân công dạy thay, chưa bắt đầu: tiết còn hạn trả lời (`needs_reply`: xác nhận hoặc từ chối),
-      hoặc tiết phân công có hiệu lực ngay (`respond_by` trống: tiết hôm nay, tiết sắp tới gần hơn N giờ, phân công lại
-      sau khi hạn đã đóng, tổ trưởng giữ phân công sau xin miễn; chỉ báo, không cần trả lời), hoặc tiết hôm nay;
-    - tiết cần dạy bù chưa hẹn giờ, tiết chưa có ghi chú bàn giao (ca của mình đã duyệt, tiết chưa diễn ra, không phải
-      tiết dạy bù)."""
     from src.services.handover import is_editable_period
 
     now = clock.now()
@@ -630,7 +549,6 @@ class OpenPeriod:
 
 
 def _reopen_info(session: Session, case: Case) -> dict[str, dict[str, Any]]:
-    """{period_id: lý do tiết quay lại cần người gần nhất}: từ chối phân công, xin miễn, người thay vắng."""
     out: dict[str, dict[str, Any]] = {}
     rows = session.scalars(
         select(AuditLog)
@@ -646,7 +564,7 @@ def _reopen_info(session: Session, case: Case) -> dict[str, dict[str, Any]]:
         kind = {AUDIT_DECLINE: "declined", AUDIT_NO_SHOW: "no_show"}.get(a.action)
         if a.action == AUDIT_WITHDRAW:
             if d.get("mode") != "release":
-                continue  # xin miễn kiểu cũ (chờ xử lý) không làm tiết quay lại open
+                continue
             kind = "withdrawn"
         ids = [e.get("period_id") for e in d.get("periods", [])] or [d.get("period_id")]
         info = {"kind": kind, "reason": d.get("reason"), "by": a.actor_id or d.get("teacher_id"), "at": a.at}
@@ -657,8 +575,6 @@ def _reopen_info(session: Session, case: Case) -> dict[str, dict[str, Any]]:
 
 
 def open_periods(session: Session, user: CurrentUser, config: ApprovalConfig | None = None) -> list[OpenPeriod]:
-    """ "Tiết cần người" của người điều phối, sắp theo độ gấp: tiết hôm nay chưa qua (phân công gấp) -> tiết đã qua
-    chưa có người (ghi nhận lớp tự học) -> tiết ngày khác; cùng độ gấp thì giờ vào tiết sớm trước."""
     cfg = _cfg(config)
     now = clock.now()
     today = _local_today(now)
@@ -688,9 +604,6 @@ def open_periods(session: Session, user: CurrentUser, config: ApprovalConfig | N
 
 
 def today_periods(session: Session, user: CurrentUser, config: ApprovalConfig | None = None) -> list[dict[str, Any]]:
-    """Tiết dạy thay HÔM NAY trong phạm vi người dùng xem được, kèm trạng thái theo giờ:
-    upcoming (sắp dạy) / in_progress (đang dạy) / taught (đã dạy) / needs_cover (chưa có người) /
-    self_study (lớp tự học, chờ dạy bù) / exemption_requested."""
     cfg = _cfg(config)
     now = clock.now()
     today = _local_today(now)
@@ -724,11 +637,7 @@ def today_periods(session: Session, user: CurrentUser, config: ApprovalConfig | 
     return out
 
 
-# ---------- việc nền định kỳ ----------
-
-
 def sweep_job() -> dict:
-    """Một lượt việc nền định kỳ (src/main.py): mở session riêng, quét mọi tenant."""
     from sqlalchemy.orm import sessionmaker
 
     from src.db.base import get_engine
@@ -738,8 +647,6 @@ def sweep_job() -> dict:
 
 
 async def sweep_loop(minutes: float) -> None:
-    """Chạy `sweep_job` mỗi `minutes` phút ở thread nền cho tới khi bị hủy. Lỗi một lượt (DB chưa sẵn sàng...) chỉ ghi
-    log, lượt sau thử lại."""
     import asyncio
     import logging
 
@@ -748,6 +655,6 @@ async def sweep_loop(minutes: float) -> None:
     while True:
         try:
             await loop.run_in_executor(None, sweep_job)
-        except Exception:  # việc nền không được làm chết app
+        except Exception:
             log.exception("Tự ghi đã dạy (sweep) lỗi; lượt sau thử lại")
         await asyncio.sleep(minutes * 60)

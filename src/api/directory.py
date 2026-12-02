@@ -1,12 +1,3 @@
-"""Danh bạ và nhật ký toàn trường (docs/api-contract.md):
-
-- GET /users (T-045): chọn người theo tên (người thay).
-- GET /campuses (T-045): chọn cơ sở theo tên.
-- GET /audit (T-044): nhật ký toàn trường có lọc, tìm, phân trang theo con trỏ. Chỉ Ban Giám hiệu và quản trị.
-- GET /audit/export: cùng bộ lọc, xuất CSV UTF-8 có BOM.
-- GET /stats/substitutes: số tiết dạy thay theo người trong năm học, kèm định mức (chỉ thống kê, xác nhận 18/11).
-"""
-
 from __future__ import annotations
 
 from datetime import date, datetime

@@ -1,12 +1,3 @@
-"""Endpoint dạy thay theo giờ cho giao diện v2 (src/services/cover.py): người được phân công xác nhận / từ chối, xin
-miễn, báo vắng, lớp tự học, hẹn dạy bù, "Việc cần trả lời" của giáo viên và "Tiết cần người" của tổ trưởng.
-
-Phân công (gấp hay không) vẫn là MỘT endpoint: POST /cases/{id}/assignment.
-
-Mỗi request chạy `sweep` trước (tự ghi đã dạy / đã dạy bù) và commit riêng phần đó, rồi mới làm việc của request.
-`tenant_id` luôn lấy từ token.
-"""
-
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -49,21 +40,21 @@ class PeriodBrief(BaseModel):
 class AssignmentOut(BaseModel):
     proposal_id: str
     teacher_id: str
-    respond_by: datetime | None  # trống = có hiệu lực ngay (tiết gấp, tổ trưởng giữ phân công), không cần trả lời
+    respond_by: datetime | None
     confirmed_at: datetime | None
-    needs_reply: bool  # còn hạn xác nhận / từ chối
+    needs_reply: bool
 
 
 class TodoOut(BaseModel):
-    kind: str  # cover_assignment | makeup_unscheduled | handover_missing
+    kind: str
     case_id: str
     period: PeriodBrief
     assignment: AssignmentOut | None = None
 
 
 class ReopenedOut(BaseModel):
-    kind: str  # declined | withdrawn | no_show
-    reason: str | None  # lý do từ chối / xin miễn (chỉ người điều phối gọi được endpoint này)
+    kind: str
+    reason: str | None
     by: str | None
     at: datetime
 
@@ -73,9 +64,9 @@ class OpenPeriodOut(BaseModel):
     case_version: int
     requester_id: str
     period: PeriodBrief
-    phase: str  # upcoming | in_progress | finished
-    urgent: bool  # tiết hôm nay chưa qua: phân công có hiệu lực ngay, không chờ xác nhận
-    passed: bool  # tiết đã qua: ghi nhận lớp tự học
+    phase: str
+    urgent: bool
+    passed: bool
     starts_at: datetime
     reopened: ReopenedOut | None
 
@@ -84,7 +75,7 @@ class TodayPeriodOut(BaseModel):
     case_id: str
     period: PeriodBrief
     phase: str
-    display: str  # upcoming | in_progress | taught | needs_cover | self_study | exemption_requested
+    display: str
     teacher_id: str | None
     starts_at: datetime
     ends_at: datetime | None
@@ -113,9 +104,6 @@ def _assignment(prop: SubstituteProposal, needs_reply: bool) -> AssignmentOut:
 def _swept(session: Session, user: CurrentUser, config: ApprovalConfig) -> None:
     svc.sweep(session, user.tenant_id, config=config)
     session.commit()
-
-
-# ---------- đọc ----------
 
 
 @router.get("/todo", response_model=list[TodoOut])
@@ -194,9 +182,6 @@ def makeup_options(
     """Giờ dạy bù được cho tiết (giáo viên nghỉ và lớp cùng trống, sau ngày nghỉ, chưa qua)."""
     _swept(session, user, config)
     return [SlotOut(date=d, period=n) for d, n in svc.makeup_options(session, user, period_id, config)]
-
-
-# ---------- ghi ----------
 
 
 @router.post("/periods/{period_id}/confirm", response_model=CaseDetail)

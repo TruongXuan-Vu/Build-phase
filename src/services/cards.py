@@ -1,15 +1,3 @@
-"""Card builder: dựng THẺ và LUỒNG từ trạng thái ca/tiết + vai trò người xem (docs/card-schema.md).
-
-Thẻ không lưu trong DB. Nút của thẻ (`actions`) SINH TỪ DỮ LIỆU, không do LLM viết, nên vẫn bấm được khi LLM lỗi, và không
-có luật mới ở đây: mỗi nút hỏi lại ĐÚNG engine mà endpoint dùng (src/core/fsm.py, src/core/period_fsm.py) và luật vai trò
-của route (src/core/role_rules.py). Engine trả lỗi thì nút khóa kèm `disabled_reason` là chính thông điệp đó; engine cho
-qua thì nút bấm được và endpoint thật phải chấp nhận (có test đối chiếu từng nút với endpoint).
-
-Phần thuần (không đụng DB): `build_case_cards`, `summarize_case_thread`. Đã bỏ ủy quyền duyệt (02/12/2026): không còn
-luồng/thẻ ủy quyền; trường `delegation_id` của thẻ/luồng giữ cho đúng hợp đồng, luôn null.
-Phần nạp dữ liệu: `load_case_input`, `cards_for_case`, `list_threads`, `get_thread`.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -99,12 +87,9 @@ from src.services.handover import DraftNote
 
 API = "/api/v1"
 POST_APPROVAL_STATES = pf.POST_APPROVAL_STATES | {COMPLETED}
-DONE_THREAD_DAYS = 14  # luồng đã đóng chỉ hiện ở sidebar trong ngần ấy ngày sau lần thay đổi cuối
-MAX_THREADS = 200  # số luồng tối đa trả về
-MAX_LOADED_CASES = 2000  # số ca tối đa nạp để dựng luồng (mới nhất trước)
-
-
-# ---------- dữ liệu vào của builder (thuần) ----------
+DONE_THREAD_DAYS = 14
+MAX_THREADS = 200
+MAX_LOADED_CASES = 2000
 
 
 @dataclass(frozen=True)
@@ -113,20 +98,17 @@ class Person:
     name: str
     role: str
     department: str | None = None
-    roles: tuple[str, ...] = ()  # mọi vai trò (chính và phụ); trống thì coi như chỉ có `role`
+    roles: tuple[str, ...] = ()
     campus_id: str | None = None
 
 
 @dataclass(frozen=True)
 class Extras:
-    """Dữ liệu phụ do tầng khác cấp (gợi ý người thay, bằng chứng quy chế). Mặc định rỗng: thẻ vẫn dựng đủ và nút vẫn đúng."""
-
-    suggestions: Mapping[str, Proposal] = field(default_factory=dict)  # {period_id: đề xuất}
+    suggestions: Mapping[str, Proposal] = field(default_factory=dict)
     checks: tuple[CheckItem, ...] = ()
     citations: tuple[CitationBlock, ...] = ()
-    impact: tuple[ImpactNote, ...] = ()  # hệ quả của phương án ở thẻ period_plan
-    replan_impact: tuple[ImpactNote, ...] = ()  # hệ quả của việc đổi người ở thẻ replan
-    # {period_id: ghi chú bàn giao bài dạy} ĐÃ lọc theo quyền xem của người xem (handover.visible_notes)
+    impact: tuple[ImpactNote, ...] = ()
+    replan_impact: tuple[ImpactNote, ...] = ()
     handovers: Mapping[str, LessonHandover] = field(default_factory=dict)
 
 
@@ -140,31 +122,22 @@ class CaseCardInput:
     viewer: CurrentUser
     cfg: ApprovalConfig
     today: date
-    exemptions_left: int | None  # số lần xin miễn còn lại của người xem trong ca (None = không giới hạn)
+    exemptions_left: int | None
     campus_names: Mapping[str, str] = field(default_factory=dict)
     leave_type_names: Mapping[str, str] = field(default_factory=dict)
     extras: Extras = field(default_factory=Extras)
-    # C-04: các đơn ĐÃ GỬI khác của cùng người trùng ngày với đơn này ("23/11 – 24/11 (mã …)"); chỉ cảnh báo, không chặn
     overlaps: tuple[str, ...] = ()
-    # Ngày lễ trong khoảng nghỉ (T-022), để người đọc hiểu vì sao số ngày làm việc ít hơn số ngày lịch
     holidays: tuple[str, ...] = ()
-    # Tổ của người xin nghỉ còn tổ trưởng khác không (hiệu trưởng/BGH chỉ điều phối dự phòng, xác nhận 18/11)
     department_head_available: bool = False
-    # {period_id: phương án dự kiến (`planned`)} tổ trưởng chuẩn bị trước duyệt; chỉ thẻ của BGH/tổ trưởng dùng
     planned: Mapping[str, SubstituteProposal] = field(default_factory=dict)
     reply_open_period_ids: frozenset[str] = frozenset()
 
 
 def _picker_campus(inp: CaseCardInput) -> str | None:
-    """Ô chọn người thay chỉ hiện người cùng cơ sở với đơn khi pack bật same_campus (server cũng chặn khi bố trí).
-    Đơn không có cơ sở thì lấy cơ sở của người xin nghỉ, như cases.substitute_campus."""
     if not inp.cfg.substitute_same_campus:
         return None
     requester = inp.people.get(inp.case.requester_id)
     return inp.case.campus_id or (requester.campus_id if requester else None)
-
-
-# ---------- tiện ích chung ----------
 
 
 def case_thread_id(case_id: str) -> str:
@@ -180,12 +153,10 @@ _ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 
 
 def vi_dates(text: str) -> str:
-    """Đổi ngày YYYY-MM-DD trong thông điệp của engine thành dd/mm/yyyy cho người Việt đọc."""
     return _ISO_DATE.sub(lambda m: f"{m.group(3)}/{m.group(2)}/{m.group(1)}", text)
 
 
 def _try(fn: Callable[[], object]) -> str | None:
-    """Chạy một kiểm tra của engine; trả thông điệp lỗi (ngày dd/mm/yyyy) nếu engine từ chối, None nếu cho qua."""
     try:
         fn()
     except (Forbidden, InvalidTransition) as exc:
@@ -237,7 +208,6 @@ def _period_action_state(
     action: Action,
     option: str | None = None,
 ) -> tuple[list[tuple[CasePeriod, SubstituteProposal | None]], str | None]:
-    """(các tiết engine cho phép, lý do khóa). Có ít nhất một tiết qua thì nút bấm được (endpoint chạy trên các tiết qua)."""
     ok: list[tuple[CasePeriod, SubstituteProposal | None]] = []
     first_error: str | None = None
     for p, prop in rows:
@@ -270,8 +240,8 @@ def _action(
     return CardAction(
         id=action_id,
         label=label,
-        kind=kind,  # type: ignore[arg-type]
-        method=method,  # type: ignore[arg-type]
+        kind=kind,
+        method=method,
         path=f"{API}{path}",
         headers=headers,
         body_template=body,
@@ -297,10 +267,6 @@ def _selection_input(
     label: str,
     all_rows: list[tuple[CasePeriod, SubstituteProposal | None]] | None = None,
 ) -> ActionInput:
-    """Chọn tiết cho nút: `options` và `default` chỉ gồm các tiết engine CHO PHÉP làm hành động này (`ok`), và luôn gửi
-    `period_ids` tường minh (bắt buộc), KHÔNG để trống: endpoint hiểu "trống" là mọi tiết hợp lệ của người gọi, nên người
-    vừa điều phối vừa dạy thay có thể bị tính nhầm sang tiết dạy bù (hoặc ngược lại). Nút khóa (không tiết nào qua) thì
-    liệt kê mọi tiết để xem, không có mặc định."""
     rows = ok or all_rows or []
     return ActionInput(
         name="period_ids",
@@ -312,13 +278,10 @@ def _selection_input(
     )
 
 
-# ---------- dấu "ai làm gì lúc nào" và dòng thời gian ----------
-
 _ACTOR_FREE = {"case.create", "case.update"}
 
 
 def _audit_phrase(entry: AuditLog) -> str:
-    """Việc đã làm, không kèm chủ ngữ (vd "duyệt đơn"). Không bao giờ lộ mã hay tên công cụ."""
     detail = entry.tool_result or {}
     entries = detail.get("periods") or []
     n = len(entries)
@@ -365,7 +328,7 @@ def _audit_phrase(entry: AuditLog) -> str:
         case "cover.confirm":
             return "xác nhận dạy thay"
         case "cover.decline":
-            return "từ chối dạy thay"  # không nêu lý do: thẻ có thể hiện cho người xin nghỉ
+            return "từ chối dạy thay"
         case "cover.no_show":
             return "báo người dạy thay vắng"
         case "case.auto_done":
@@ -393,7 +356,6 @@ def _sentence(inp: CaseCardInput, entry: AuditLog) -> str:
 def _stamp(
     inp: CaseCardInput, actions: set[str], *, predicate: Callable[[AuditLog], bool] | None = None
 ) -> Stamp | None:
-    """Dấu của lần thay đổi gần nhất thuộc nhóm `actions` (có thể do người khác làm trước người xem)."""
     for entry in reversed(inp.audit):
         if entry.action in actions and (predicate is None or predicate(entry)):
             at = _aware(entry.at)
@@ -402,7 +364,7 @@ def _stamp(
 
 
 def _timeline(inp: CaseCardInput, limit: int = 12) -> TimelineBlock | None:
-    private = {"case.plan"} if inp.viewer.id == inp.case.requester_id else set()  # phương án dự kiến chưa báo ai
+    private = {"case.plan"} if inp.viewer.id == inp.case.requester_id else set()
     events = [
         TimelineEvent(text=_sentence(inp, e), at=_aware(e.at), actor_id=e.actor_id)
         for e in inp.audit
@@ -413,11 +375,8 @@ def _timeline(inp: CaseCardInput, limit: int = 12) -> TimelineBlock | None:
     return TimelineBlock(title="Diễn biến", events=events[-limit:])
 
 
-# ---------- khối dùng chung ----------
-
-
 def _badge(state: str) -> Badge:
-    return Badge(label=case_state_label(state), tone=CASE_STATE_TONES.get(state, "neutral"))  # type: ignore[arg-type]
+    return Badge(label=case_state_label(state), tone=CASE_STATE_TONES.get(state, "neutral"))
 
 
 def _campus(inp: CaseCardInput) -> str | None:
@@ -470,7 +429,6 @@ def _period_row(
     done_error: str | None = None,
     show_plan: bool = False,
 ) -> PeriodRow:
-    """`show_plan`: chỉ thẻ của BGH/tổ trưởng: hiện người dự kiến (trước duyệt) và dấu tiết bị giữ lại."""
     holder = _holder(prop) or (prop.teacher_id if prop is not None and prop.status == substitutes.DONE else None)
     planned = inp.planned.get(p.id) if show_plan and holder is None and p.status == pf.OPEN else None
     suggestion = inp.extras.suggestions.get(p.id)
@@ -515,8 +473,6 @@ def _extras_blocks(inp: CaseCardInput, *, checks: bool = False, impact: bool = F
     return blocks
 
 
-# ---------- bàn giao bài dạy từ giáo án (hướng B) ----------
-
 HANDOVER_FIELD_LABELS = (
     ("lesson_title", "Tên bài (ghi sổ đầu bài)"),
     ("content", "Nội dung"),
@@ -526,7 +482,6 @@ HANDOVER_FIELD_LABELS = (
 
 
 def _note_block(p: CasePeriod, note: LessonHandover | DraftNote | None, *, title: str | None = None) -> FactsBlock:
-    """Ghi chú của một tiết dưới dạng khối `facts` (không cần khối mới): tiêu đề là tiết (lấy từ DB), mỗi dòng một trường."""
     rows = [Fact(label=label, value=v) for name, label in HANDOVER_FIELD_LABELS if note and (v := getattr(note, name))]
     return FactsBlock(
         title=title or f"{_period_text(p)}{' · ' + p.subject if p.subject else ''}",
@@ -535,7 +490,6 @@ def _note_block(p: CasePeriod, note: LessonHandover | DraftNote | None, *, title
 
 
 def _lc(text: str) -> str:
-    """Hạ chữ đầu câu (giữ nguyên tên lớp "8A")."""
     return text[:1].lower() + text[1:]
 
 
@@ -544,7 +498,6 @@ def _handover_rows(inp: CaseCardInput) -> list[CasePeriod]:
 
 
 def _handover_denial(inp: CaseCardInput) -> str | None:
-    """Vì sao người xem chưa bàn giao được (None = được). Cùng luật với endpoint: vai trò (route) + handover.write_denial."""
     if (why := _route_denial(inp, rules.requester_roles(inp.cfg), rules.requester_denied(inp.cfg))) is not None:
         return why
     if (why := handover_svc.write_denial(inp.case, inp.viewer)) is not None:
@@ -555,8 +508,6 @@ def _handover_denial(inp: CaseCardInput) -> str | None:
 
 
 def _handover_notes_card(inp: CaseCardInput) -> Card | None:
-    """Thẻ "Ghi chú bàn giao" cho người xin nghỉ (có nút nhập/sửa từng tiết, dùng được khi không có LLM) và cho người điều
-    phối/duyệt (chỉ xem). Người thay thấy ghi chú ngay trên thẻ "Bạn được bố trí" của mình, không có thẻ này."""
     c, v = inp.case, inp.viewer
     rows = _handover_rows(inp)
     notes = inp.extras.handovers
@@ -612,9 +563,6 @@ def _handover_notes_card(inp: CaseCardInput) -> Card | None:
     )
 
 
-# ---------- thẻ 1: own_request ----------
-
-
 def _own_request(inp: CaseCardInput) -> Card:
     c, cfg = inp.case, inp.cfg
     facts = _case_facts(inp)
@@ -638,7 +586,6 @@ def _own_request(inp: CaseCardInput) -> Card:
                 disabled_reason=engine(Action.SUBMIT),
             )
         )
-        # Đổi được cả loại nghỉ (chọn nhầm không phải hủy làm lại); chỉ khi pack có loại của đơn để ô chọn luôn có giá trị
         can_pick_type = c.leave_type in inp.leave_type_names
         actions.append(
             _action(
@@ -712,7 +659,7 @@ def _own_request(inp: CaseCardInput) -> Card:
                 disabled_reason=engine(Action.REQUEST_CANCEL),
             )
         )
-    if c.state not in TERMINAL_STATES and c.state not in CANCEL_REQUESTABLE_STATES:  # đã duyệt: dùng xin hủy nghỉ
+    if c.state not in TERMINAL_STATES and c.state not in CANCEL_REQUESTABLE_STATES:
         actions.append(
             _action(
                 inp,
@@ -739,7 +686,6 @@ def _own_request(inp: CaseCardInput) -> Card:
     if c.cancel_requested_at is not None and c.state in CANCEL_REQUESTABLE_STATES:
         blocks.append(FactsBlock(rows=[Fact(label="Xin hủy nghỉ", value="Đang chờ Ban Giám hiệu quyết định")]))
     if inp.periods and c.state in POST_APPROVAL_STATES:
-        # Tiết BGH giữ lại chưa chốt: chưa báo giáo viên (chỉ một thông báo cho mỗi tiết, khi tổ trưởng chốt)
         rows = [
             _period_row(inp, p, prop, editable=False, show_reason=False)
             for p, prop in inp.periods
@@ -768,9 +714,6 @@ def _own_request(inp: CaseCardInput) -> Card:
         actions=actions,
         stamp=_stamp(inp, {a.action for a in inp.audit if a.action.startswith("case.")}),
     )
-
-
-# ---------- thẻ 2: pending_approval ----------
 
 
 def _pending_approval(inp: CaseCardInput) -> Card:
@@ -826,7 +769,7 @@ def _pending_approval(inp: CaseCardInput) -> Card:
                 disabled_reason=decide(Action.REJECT),
             ),
         ]
-        if rules.coordinator_roles(cfg):  # có tổ trưởng điều phối (pack bo07 thì không): giữ tiết, trả gói
+        if rules.coordinator_roles(cfg):
             extra = [
                 _action(
                     inp,
@@ -838,7 +781,7 @@ def _pending_approval(inp: CaseCardInput) -> Card:
                         "action": "approve",
                         "version": c.version,
                         "hold_period_ids": "{{hold_period_ids}}",
-                        "partial": True,  # server từ chối nếu không chọn tiết nào (không ngầm duyệt cả gói)
+                        "partial": True,
                     },
                     inputs=[
                         ActionInput(
@@ -868,7 +811,7 @@ def _pending_approval(inp: CaseCardInput) -> Card:
                     disabled_reason=decide(Action.RETURN),
                 ),
             ]
-            if len(inp.periods) < 2:  # một tiết thì không có gì để duyệt một phần
+            if len(inp.periods) < 2:
                 extra = [a for a in extra if a.id != "approve_partial"]
             actions[1:1] = extra
     cancel_pending = c.cancel_requested_at is not None and c.state in CANCEL_REQUESTABLE_STATES
@@ -909,11 +852,11 @@ def _pending_approval(inp: CaseCardInput) -> Card:
     blocks: list[Block] = [_case_facts_block(inp, with_requester=True)]
     if cancel_pending:
         blocks.append(FactsBlock(rows=[Fact(label="Xin hủy nghỉ", value=c.cancel_reason or "(không ghi lý do)")]))
-    if c.state == AWAITING_APPROVAL and inp.periods:  # gói phương án tổ trưởng đã chuẩn bị, để duyệt cả gói hay một phần
+    if c.state == AWAITING_APPROVAL and inp.periods:
         rows = [_period_row(inp, p, prop, editable=False, show_reason=False, show_plan=True) for p, prop in inp.periods]
         blocks.append(PeriodRowsBlock(title="Gói phương án theo tiết", rows=rows))
-        n_unplanned = unplanned_count(inp) if rules.coordinator_roles(cfg) else 0  # pack không có tổ trưởng: không có gói
-        if n_unplanned:  # gói chưa đủ: duyệt cả gói thì các tiết này chưa có ai, tổ trưởng bố trí sau
+        n_unplanned = unplanned_count(inp) if rules.coordinator_roles(cfg) else 0
+        if n_unplanned:
             blocks.append(
                 FactsBlock(
                     rows=[
@@ -960,9 +903,6 @@ def _pending_approval(inp: CaseCardInput) -> Card:
     )
 
 
-# ---------- thẻ 3: period_plan ----------
-
-# Chọn người khác gợi ý đứng đầu thì server bắt buộc có lý do (400 nếu thiếu); nút không thể biết trước nên để required=False
 OFF_TOP_NOTE_LABEL = "Lý do chọn người này (bắt buộc nếu khác gợi ý đứng đầu)"
 
 
@@ -974,7 +914,7 @@ def _plan_assignments(
         s = inp.extras.suggestions.get(p.id)
         if s is None or (
             s.teacher is None and s.makeup_date is None
-        ):  # chưa gợi ý được (vd tiết đại diện): không đưa vào
+        ):
             continue
         if s.teacher is not None:
             out.append({"period_id": p.id, "teacher_id": s.teacher.id})
@@ -1002,7 +942,6 @@ def _period_plan(inp: CaseCardInput) -> Card:
         _, makeup_engine_err = _period_action_state(inp, open_rows, Action.SCHEDULE_MAKEUP)
         makeup_err = role_err or makeup_engine_err
         planned = _plan_assignments(inp, open_rows)
-        # Mục có người thay chạy ASSIGN, mục dạy bù chạy SCHEDULE_MAKEUP: kiểm đúng loại có trong phương án
         by_id = {p.id: (p, prop) for p, prop in open_rows}
         with_teacher = [by_id[a["period_id"]] for a in planned if "teacher_id" in a]
         as_makeup = [by_id[a["period_id"]] for a in planned if "teacher_id" not in a]
@@ -1032,7 +971,7 @@ def _period_plan(inp: CaseCardInput) -> Card:
                 inp,
                 "assign_one",
                 "Chọn một người thay cho các tiết còn trống",
-                "secondary" if planned else "primary",  # chưa có đề xuất thì đây là đường bố trí chính
+                "secondary" if planned else "primary",
                 path=f"{path}/assignment",
                 body={"version": c.version, "teacher_id": "{{teacher_id}}", "note": "{{note}}"},
                 inputs=[
@@ -1112,18 +1051,14 @@ def _period_plan(inp: CaseCardInput) -> Card:
 
 
 def held_open_count(inp: CaseCardInput) -> int:
-    """Số tiết BGH giữ lại khi duyệt một phần mà tổ trưởng chưa chốt."""
     return sum(1 for p, _ in inp.periods if p.held and p.status == pf.OPEN)
 
 
 def unplanned_count(inp: CaseCardInput) -> int:
-    """Số tiết của đơn chờ duyệt chưa có phương án dự kiến."""
     return sum(1 for p, _ in inp.periods if p.id not in inp.planned and p.status == pf.OPEN)
 
 
 def _prep_plan(inp: CaseCardInput) -> Card:
-    """Thẻ tổ trưởng chuẩn bị gói phương án TRƯỚC khi Ban Giám hiệu duyệt (đơn chờ duyệt hoặc bị trả lại). Người được dự
-    kiến chưa được báo; BGH duyệt thì phương án của tiết không bị giữ thành phân công."""
     c, cfg = inp.case, inp.cfg
     path = f"/cases/{c.id}"
     facts, actor = _case_facts(inp), _actor(inp)
@@ -1135,7 +1070,6 @@ def _prep_plan(inp: CaseCardInput) -> Card:
         for p, _ in unplanned
         if (s := inp.extras.suggestions.get(p.id)) is not None and s.teacher is not None
     ]
-    # Còn tiết chưa có phương án khi đơn chờ duyệt: chuẩn bị gói là việc của tổ trưởng (nút chính, luồng "Cần làm")
     needs_prep = c.state == AWAITING_APPROVAL and bool(unplanned)
     actions: list[CardAction] = [
         _action(
@@ -1217,9 +1151,6 @@ def _prep_plan(inp: CaseCardInput) -> Card:
         actions=actions,
         stamp=_stamp(inp, {"case.plan", "case.return"}),
     )
-
-
-# ---------- thẻ 4: replan ----------
 
 
 def _replan(inp: CaseCardInput) -> Card:
@@ -1342,9 +1273,6 @@ def _replan(inp: CaseCardInput) -> Card:
     )
 
 
-# ---------- thẻ 5: assigned_to_me ----------
-
-
 def cover_confirm_id(period_id: str) -> str:
     return f"cover_confirm_{period_id}"
 
@@ -1455,7 +1383,7 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
             )
         )
     mine_ids = {p.id for p, _ in mine}
-    for p, _ in mine:  # ghi chú bàn giao của người nghỉ (chỉ tiết của chính người thay; service đã lọc quyền xem)
+    for p, _ in mine:
         if (note := inp.extras.handovers.get(p.id)) is not None:
             blocks.append(_note_block(p, note, title=f"Bài dạy {_lc(_period_text(p))}, người nghỉ dặn"))
 
@@ -1493,9 +1421,6 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
         actions=actions,
         stamp=stamp,
     )
-
-
-# ---------- thẻ 6: makeup_pending ----------
 
 
 def _makeup_pending(inp: CaseCardInput) -> Card:
@@ -1541,19 +1466,11 @@ def _makeup_pending(inp: CaseCardInput) -> Card:
     )
 
 
-# ---------- ghép thẻ của một ca ----------
-
-
 def was_submitted(audit: list[AuditLog]) -> bool:
     return any(a.action == "case.submit" for a in audit)
 
 
 def is_observer(inp: CaseCardInput) -> bool:
-    """Người xem có phải người duyệt/điều phối (hoặc quản trị chỉ xem) CỦA CA NÀY không: theo phạm vi, không chỉ theo vai trò.
-
-    Giống phạm vi xem của vai trò trong `cases._scoped_cases`: Ban Giám hiệu và quản trị (cả trường); tổ trưởng khi cùng
-    tổ với người xin nghỉ. Người chỉ là người thay của ca (kể
-    cả là tổ trưởng của tổ khác) KHÔNG phải: họ chỉ nhận thẻ `assigned_to_me`, không thấy lý do xin miễn của người khác."""
     v, cfg, c = inp.viewer, inp.cfg, inp.case
     if v.role in cfg.deciding_roles or v.role in case_svc.EXTRA_VIEW_ALL_ROLES:
         return True
@@ -1564,22 +1481,20 @@ def is_observer(inp: CaseCardInput) -> bool:
 
 
 def build_case_cards(inp: CaseCardInput) -> list[Card]:
-    """Các thẻ của ca dành cho người xem. Danh sách rỗng nghĩa là người này không có việc gì với ca."""
     c, v, cfg = inp.case, inp.viewer, inp.cfg
     if v.id == c.requester_id:
         return [x for x in (_own_request(inp), _handover_notes_card(inp)) if x is not None]
-    if not was_submitted(inp.audit):  # nháp hoặc đơn hủy khi chưa gửi: chỉ người tạo thấy
+    if not was_submitted(inp.audit):
         return []
     cards: list[Card] = []
     if is_observer(inp):
         cards.append(_pending_approval(inp))
         if c.state in (AWAITING_APPROVAL, RETURNED) and inp.periods and rules.coordinator_roles(cfg):
-            # tổ trưởng (hoặc BGH điều phối dự phòng) chuẩn bị gói trước duyệt
             if _try(lambda: coordinator_authority(_case_facts(inp), _actor(inp), cfg)) is None:
                 cards.append(_prep_plan(inp))
         if (
             c.state in POST_APPROVAL_STATES and inp.periods and rules.coordinator_roles(cfg)
-        ):  # pack không có luồng bố trí (vd bo07): không có thẻ tiết
+        ):
             statuses = {p.status for p, _ in inp.periods}
             if statuses & {pf.OPEN, pf.ASSIGNED, pf.DONE} or c.state == COMPLETED:
                 cards.append(_period_plan(inp))
@@ -1598,8 +1513,6 @@ def build_case_cards(inp: CaseCardInput) -> list[Card]:
         cards.append(_assigned_to_me(inp, mine))
     return cards
 
-
-# ---------- tóm tắt luồng ----------
 
 _NEED_HINTS = {
     "submit": "Cần gửi duyệt",
@@ -1652,19 +1565,14 @@ def summarize_case_thread(inp: CaseCardInput, cards: list[Card]) -> ThreadSummar
         case_id=c.id,
         title=_case_title(inp, mine=mine),
         subtitle=f"{state_label} · {hint}" if hint else state_label,
-        group=group,  # type: ignore[arg-type]
+        group=group,
         unread=unread,
         updated_at=updated,
         urgent=bool(c.urgent),
     )
 
 
-# ---------- nạp dữ liệu từ DB ----------
-
-
 class _Loader:
-    """Nạp dữ liệu cho builder; nhớ tên người và cơ sở để nhiều luồng không truy vấn lặp."""
-
     def __init__(self, session: Session, user: CurrentUser, cfg: ApprovalConfig, leave_type_names: Mapping[str, str]):
         self.session, self.user, self.cfg = session, user, cfg
         self.leave_type_names = dict(leave_type_names)
@@ -1688,7 +1596,6 @@ class _Loader:
         return self._campuses
 
     def preload(self, cases: list[Case]) -> None:
-        """Nạp tiết, bản ghi bố trí, bước duyệt và audit của nhiều ca bằng vài truy vấn theo lô (mỗi lô tối đa 500 ca)."""
         for start in range(0, len(cases), 500):
             batch = cases[start : start + 500]
             ids = [c.id for c in batch]
@@ -1708,7 +1615,7 @@ class _Loader:
             planned: dict[str, SubstituteProposal] = {}
             for (
                 prop
-            ) in proposals:  # như periods.current_proposals: bản ghi còn hiệu lực hoặc đã xong, rank cao nhất của tiết
+            ) in proposals:
                 bucket = current if prop.status in keep else planned if prop.status == substitutes.PLANNED else None
                 if prop.case_period_id and bucket is not None:
                     best = bucket.get(prop.case_period_id)
@@ -1781,7 +1688,6 @@ class _Loader:
         )
 
     def _dept_head(self, case: Case) -> bool:
-        """Chỉ tra khi người xem là Ban Giám hiệu (phạm vi trường) và pack bật điều phối dự phòng."""
         if not self.cfg.leadership_backup_only or self.cfg.coordinator_scope(self.user.role) != "tenant":
             return False
         requester = self.session.get(User, case.requester_id)
@@ -1800,8 +1706,7 @@ class _Loader:
         return tuple(f"{fmt_range(o.date_from, o.date_to)} (mã {o.id[:8]})" for o in others)
 
     def with_suggestions(self, inp: CaseCardInput) -> CaseCardInput:
-        """Thêm gợi ý người thay tất định (src/services/suggestions.py) cho người điều phối của ca; người khác không cần."""
-        states = POST_APPROVAL_STATES | {AWAITING_APPROVAL, RETURNED}  # cả lúc chuẩn bị gói trước duyệt
+        states = POST_APPROVAL_STATES | {AWAITING_APPROVAL, RETURNED}
         if not (is_observer(inp) and inp.case.state in states and rules.coordinator_roles(self.cfg)):
             return inp
         from src.packs import get_pack
@@ -1821,9 +1726,6 @@ class _Loader:
         return dataclasses.replace(inp, extras=extras)
 
     def with_evidence(self, inp: CaseCardInput) -> CaseCardInput:
-        """Bằng chứng cho người duyệt ở thẻ pending_approval: số dư phép, giấy tờ, trích quy chế (citation, checks).
-
-        Chỉ tính khi đơn đang chờ duyệt và người xem có vai trò duyệt (không phải người xin nghỉ)."""
         c = inp.case
         if c.state != AWAITING_APPROVAL or self.user.id == c.requester_id:
             return inp
@@ -1862,8 +1764,6 @@ class _Loader:
             cites.append(
                 CitationBlock(source=own.source, quote=own.quote, verified=policy.verify_quote(pack, own.id, own.quote))
             )
-        # Căn cứ pháp lý phải là văn bản gốc (verbatim): ghi chép của nhóm luôn "chưa đối chiếu", không làm căn cứ cho
-        # người duyệt. Pack khai báo legal_basis thì dùng; không có thì tìm trong kho.
         declared = (policy.by_id(pack, i) for i in lt.legal_basis)
         legal = next((s for s in declared if s is not None and s.kind == "verbatim"), None)
         if legal is None:
@@ -1881,7 +1781,6 @@ class _Loader:
         return dataclasses.replace(inp, extras=extras)
 
     def with_handovers(self, inp: CaseCardInput) -> CaseCardInput:
-        """Ghi chú bàn giao bài dạy mà người xem được thấy (người nghỉ, điều phối: mọi tiết; người thay: tiết của mình)."""
         if inp.case.state not in POST_APPROVAL_STATES:
             return inp
         notes = handover_svc.visible_notes(self.session, self.user, inp.case, self.cfg)
@@ -1891,11 +1790,9 @@ class _Loader:
         return dataclasses.replace(inp, extras=extras)
 
     def enrich(self, inp: CaseCardInput) -> CaseCardInput:
-        """Dữ liệu phụ khi mở một ca: gợi ý người thay (người điều phối), bằng chứng (người duyệt), ghi chú bàn giao."""
         return self.with_handovers(self.with_evidence(self.with_suggestions(inp)))
 
 def leave_type_names() -> dict[str, str]:
-    """{mã loại nghỉ: tên tiếng Việt} từ pack đang dùng."""
     from src.packs import get_pack
 
     return {lt.code: lt.name for lt in get_pack().leave_types}
@@ -1912,7 +1809,6 @@ def load_case_input(
 
 
 def cards_for_case(session: Session, user: CurrentUser, case_id: str, cfg: ApprovalConfig) -> list[Card]:
-    """Thẻ của ca như `user` được thấy. Không xem được ca, hoặc không có việc gì với ca: NotFound."""
     case = case_svc.get_case(session, user, case_id, cfg)
     loader = _loader(session, user, cfg)
     cards = build_case_cards(loader.enrich(loader.case_input(case)))
@@ -1922,8 +1818,6 @@ def cards_for_case(session: Session, user: CurrentUser, case_id: str, cfg: Appro
 
 
 def _case_thread(loader: _Loader, case: Case, *, with_suggestions: bool = False) -> ThreadDetail | None:
-    """Luồng của ca. Gợi ý người thay chỉ tính khi mở một luồng (tốn truy vấn), không tính khi liệt kê sidebar: nhóm và gợi ý
-    việc cần làm không phụ thuộc vào gợi ý."""
     inp = loader.case_input(case)
     if with_suggestions:
         inp = loader.enrich(inp)
@@ -1936,16 +1830,10 @@ def _case_thread(loader: _Loader, case: Case, *, with_suggestions: bool = False)
 def list_threads(
     session: Session, user: CurrentUser, cfg: ApprovalConfig, *, group: str | None = None, limit: int = MAX_THREADS
 ) -> list[ThreadSummary]:
-    """Luồng ở sidebar của người xem: mỗi ca liên quan là một luồng.
-
-    Xếp theo nhóm (cần làm, chờ người khác, đã xong) rồi theo lần thay đổi gần nhất. Luồng đã xong chỉ hiện trong
-    DONE_THREAD_DAYS ngày kể từ lần thay đổi cuối. Lọc theo nhóm, lọc luồng đã xong cũ và xếp thứ tự đều làm TRƯỚC khi
-    cắt `limit`, nên ca cũ còn cần xử lý không bị đẩy khỏi sidebar bởi các ca mới hơn. An toàn: chỉ nạp tối đa
-    MAX_LOADED_CASES ca (mới nhất)."""
     loader = _loader(session, user, cfg)
     out: list[ThreadSummary] = []
     cases = case_svc.list_cases(session, user, config=cfg)[:MAX_LOADED_CASES]
-    loader.preload(cases)  # vài truy vấn theo lô cho mọi ca, không phải ~7 truy vấn mỗi ca
+    loader.preload(cases)
     for case in cases:
         thread = _case_thread(loader, case)
         if thread is not None:
@@ -1958,7 +1846,6 @@ def list_threads(
     from src.packs import get_pack
 
     pin = get_pack().approval.urgent.pin_to_top
-    # C-15: đơn đột xuất cần làm lên trước trong nhóm "cần làm"; nhóm khác vẫn theo thời gian
     out.sort(
         key=lambda t: (order[t.group], not (pin and t.urgent and t.group == "need_action"), -t.updated_at.timestamp())
     )
@@ -1966,7 +1853,6 @@ def list_threads(
 
 
 def get_thread(session: Session, user: CurrentUser, thread_id: str, cfg: ApprovalConfig) -> ThreadDetail:
-    """Một luồng cùng các thẻ của nó. Không xem được: NotFound (như GET /cases/{id})."""
     kind, _, ident = thread_id.partition(":")
     loader = _loader(session, user, cfg)
     if kind == "case" and ident:
@@ -1974,9 +1860,6 @@ def get_thread(session: Session, user: CurrentUser, thread_id: str, cfg: Approva
         if thread is not None:
             return thread
     raise NotFound("Không tìm thấy luồng")
-
-
-# ---------- thẻ 8: leave_draft (bản nháp đơn từ Trợ lý, chưa lưu) ----------
 
 
 def chat_thread_id(session_id: str) -> str:
@@ -1987,7 +1870,6 @@ EDIT_DRAFT_LABEL = "Sửa rồi tạo đơn nháp"
 
 
 def _leave_type_input(names: Mapping[str, str], current: str | None) -> ActionInput:
-    """Ô chọn MỘT loại nghỉ trong các loại của pack; `current` lạ (không có trong pack) thì để trống cho người dùng chọn."""
     return ActionInput(
         name="leave_type",
         kind="choice",
@@ -1999,13 +1881,6 @@ def _leave_type_input(names: Mapping[str, str], current: str | None) -> ActionIn
 
 
 def leave_draft_card(user: CurrentUser, cfg: ApprovalConfig, draft: Mapping[str, Any], session_id: str) -> Card:
-    """Thẻ bản nháp đơn do tool `draft_leave_request` soạn. Không có trong DB: chỉ phát trên /chat/stream.
-
-    Nút "Tạo đơn nháp" gọi POST /cases (lưu ở trạng thái Nháp, chưa gửi); sau đó thẻ own_request của ca có nút Gửi duyệt.
-    Thiếu trường hoặc dữ liệu sai thì nút đó khóa kèm lý do. Nút "Sửa rồi tạo đơn nháp" mở biểu mẫu điền sẵn bốn trường
-    (loại nghỉ, từ ngày, đến ngày, lý do) để người dùng sửa ngay trên thẻ rồi lưu, không phải nhắn lại cho trợ lý;
-    POST /cases vẫn kiểm tra lại mọi giá trị.
-    """
     names = leave_type_names()
     lt = draft.get("leave_type")
     d_from = date.fromisoformat(draft["date_from"]) if draft.get("date_from") else None
@@ -2044,7 +1919,6 @@ def leave_draft_card(user: CurrentUser, cfg: ApprovalConfig, draft: Mapping[str,
         body_template=body,
         disabled_reason=reason,
     )
-    # Sửa ngay trên thẻ: không khóa vì thiếu trường (biểu mẫu bắt buộc đủ bốn trường; POST /cases kiểm tra lại)
     edit = CardAction(
         id="edit_create_draft",
         label=EDIT_DRAFT_LABEL,
@@ -2078,14 +1952,7 @@ def leave_draft_card(user: CurrentUser, cfg: ApprovalConfig, draft: Mapping[str,
     )
 
 
-# ---------- thẻ 9: handover_draft (bản nháp ghi chú bàn giao, chưa lưu) ----------
-
-
 def handover_draft_card(draft: handover_svc.Draft, user: CurrentUser, cfg: ApprovalConfig) -> Card:
-    """Thẻ bản nháp do Trợ lý tách từ giáo án. KHÔNG có trong DB: là kết quả của POST /cases/{id}/handover/draft.
-
-    Nút "Lưu ghi chú bàn giao" gọi POST /cases/{id}/handover với đúng nội dung đang hiển thị (nhúng trong `body_template`
-    kèm `version` của từng ghi chú); bấm mới ghi. Lớp, môn, tiết, ngày trong tiêu đề từng khối lấy từ DB."""
     c = draft.case
     blocks: list[Block] = [_note_block(n.period, n) for n in draft.notes]
     if draft.warning:

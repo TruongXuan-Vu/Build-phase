@@ -1,15 +1,3 @@
-"""Sửa dữ liệu trường sau khi nạp (nhóm datachange): /api/v1/data-changes.
-
-- POST   /data-changes               quản trị soạn đề xuất (từ câu nói `text` hoặc tham số), trả Trước/Sau và kết quả kiểm tra.
-- GET    /data-changes               quản trị và Ban Giám hiệu xem danh sách (lọc `status`).
-- GET    /data-changes/notices       giáo viên xem các thay đổi đã áp dụng có liên quan tới mình.
-- GET    /data-changes/{id}
-- POST   /data-changes/{id}/apply    quản trị áp dụng (409 nếu trùng giờ, đã xử lý, hoặc ngày hiệu lực đã qua).
-- POST   /data-changes/{id}/revert   quản trị hoàn tác (đổi lịch: trước ngày hiệu lực, theo thứ tự ngược).
-- POST   /data-changes/{id}/discard  quản trị bỏ đề xuất.
-Quyền đọc từ src/core/role_rules.py.
-"""
-
 from __future__ import annotations
 
 from datetime import date, datetime

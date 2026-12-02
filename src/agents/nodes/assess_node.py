@@ -1,14 +1,3 @@
-"""Node `assess` — self-assessment + escape hatch chống loop vô hạn.
-
-Vì sao tồn tại (good practice #5, team 011 CareerPulse): nếu LLM cứ trả
-"action=tool" mãi thì graph cũ chạy vô hạn. Node này đếm mỗi vòng và là
-ĐƯỜNG DUY NHẤT quay lại reason — nên mọi path đều bị kiểm soát:
-
-  enough_data=True                 -> finalize (đủ dữ kiện)
-  iteration >= max_iterations      -> finalize_with_partial (escape hatch)
-  còn lại                          -> reason (vòng tiếp)
-"""
-
 from __future__ import annotations
 
 import logging

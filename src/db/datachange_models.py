@@ -1,8 +1,3 @@
-"""Model DB của nhóm "datachange": thay đổi dữ liệu trường sau khi nạp (go-production).
-
-Tách file riêng để gộp nhánh dễ; src/db/models.py chỉ import để đăng ký bảng vào metadata.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
@@ -18,15 +13,6 @@ def _now() -> datetime:
 
 
 class DataChange(Base):
-    """Một thay đổi dữ liệu trường do quản trị soạn (thường qua Trợ lý): xem trước, áp dụng, hoàn tác.
-
-    `kind`: reassign (đổi giáo viên dạy một lớp-môn) | move_period (đổi tiết) | add_teacher (thêm giáo viên).
-    `status`: proposed -> applied | discarded; applied -> reverted (chỉ trước ngày hiệu lực `effective_from`).
-    `params` là đầu vào đã chuẩn hóa; `diff` là các dòng Trước/Sau; `checks` là kết quả kiểm tra trùng giờ, định mức.
-    `undo` ghi đủ để hoàn tác: dòng thời khóa biểu đã tạo, dòng đã đóng (valid_to cũ), dòng đã sửa tại chỗ (giá trị cũ),
-    người dùng đã tạo. `notified` là id giáo viên liên quan được báo khi áp dụng.
-    """
-
     __tablename__ = "data_changes"
     __table_args__ = (Index("ix_data_changes_tenant_status", "tenant_id", "status"),)
 
@@ -46,5 +32,5 @@ class DataChange(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     applied_by: Mapped[str | None] = mapped_column(String(64), ForeignKey("users.id"))
     applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    closed_by: Mapped[str | None] = mapped_column(String(64), ForeignKey("users.id"))  # người hoàn tác hoặc bỏ
+    closed_by: Mapped[str | None] = mapped_column(String(64), ForeignKey("users.id"))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

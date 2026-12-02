@@ -8,7 +8,6 @@ import type { Plan } from '../data/planner'
 import { effectivePlan, useStore, pkg } from '../state/store'
 import { isException, prefOutcome } from '../state/derive'
 
-/** Nhãn giờ dạy bù "tuần|ngày|tiết": Thứ Tư 09/12/2026, chiều · tiết 3 */
 export const slotLabel = (slot: string) => { const { week, day, period } = parseSlot(slot); return `${DAY_NAMES[day]} ${fmt(dateOf(week, day))}, ${periodLabel(period).toLowerCase()}` }
 
 const KIND = { sub: { label: 'Dạy thay', icon: 'user' }, swap: { label: 'Đổi tiết', icon: 'swap' }, makeup: { label: 'Tự học · dạy bù', icon: 'book' } } as const
@@ -33,12 +32,10 @@ export function PlanCard({ plan, recommended, chosen, onChoose, canEdit, compact
   )
 }
 
-/** Cover flow 3D dùng chung: thẻ giữa rõ, hai bên nghiêng mờ; ← → hoặc chấm bên dưới để lật. */
 export function CoverFlow<T>({ items, idx, setIdx, render, keyOf, labelOf, label, height = 345, width = 300 }: {
   items: T[]; idx: number; setIdx: (n: number) => void; render: (it: T, i: number) => React.ReactNode
   keyOf: (it: T) => string; labelOf: (it: T) => string; label: string; height?: number | string; width?: number
 }) {
-  // Lăn chuột (dọc hoặc ngang) trên băng chuyền để chuyển thẻ. Ở thẻ đầu/cuối thì trả lại cho trang cuộn tiếp.
   const stage = useRef<HTMLDivElement>(null)
   const cur = useRef({ idx, n: items.length, setIdx })
   cur.current = { idx, n: items.length, setIdx }
@@ -92,14 +89,13 @@ function useSel() {
   return { key, pp: P.find((p) => p.key === key)!, eff: effectivePlan(s, key)! }
 }
 
-/** Phương án của tiết đang chọn: cover flow 3D hoặc bảng phẳng (cùng nội dung, cùng thao tác). */
 export function Alternatives({ canEdit, mobile = false, bare = false }: { canEdit: boolean; mobile?: boolean; bare?: boolean }) {
   const { s, d } = useStore()
   const { key, pp, eff } = useSel()
   const [idx, setIdx] = useState(0)
   const [showCand, setShowCand] = useState(false)
   const order = pp.plans
-  useEffect(() => { setIdx(Math.max(0, order.findIndex((p) => p.kind === eff.kind))); setShowCand(false) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setIdx(Math.max(0, order.findIndex((p) => p.kind === eff.kind))); setShowCand(false) }, [key])
   const choose = (p: Plan) => d({ t: 'choose', key, plan: p.id })
   const renderCard = (p: Plan) => {
     const shown = p.kind === eff.kind ? eff : p

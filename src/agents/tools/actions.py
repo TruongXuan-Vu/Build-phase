@@ -1,13 +1,3 @@
-"""Tool CÓ TÁC DỤNG PHỤ của Trợ lý: việc báo cho người khác (gửi đơn), luôn qua xác nhận HITL.
-
-Luật (docs/ui-v2.md: "Việc báo cho người khác thì trợ lý hỏi xác nhận ngay trong chat"):
-- Tool ở đây nằm trong `RISKY_TOOL_NAMES`: node act KHÔNG chạy, mà gọi `DomainTool.ask` để soạn câu hỏi xác nhận rồi
-  dừng ở `interrupt()` (node human_review). Chỉ khi người dùng trả lời "approve" (POST /chat/resume) tool mới chạy.
-- Không đủ điều kiện (không có đơn nháp, nhiều đơn mà không nêu mã, vai trò không gửi đơn) thì KHÔNG hỏi, trả lý do.
-- Câu hỏi chốt `case_id` + `version` lúc hỏi: đơn đổi giữa lúc hỏi và lúc đồng ý thì không gửi (VersionConflict),
-  báo người dùng xem lại. Ghi đi qua đúng hàm service của nút "Gửi duyệt" (FSM, audit), không có đường ghi riêng.
-"""
-
 from __future__ import annotations
 
 from pydantic import Field
@@ -23,16 +13,11 @@ from src.services import periods
 
 
 def _approvers(ctx: ToolContext) -> str:
-    """Người duyệt đơn này theo cấu hình của trường (nhãn vai trò trong pack), không gõ cứng. Người xin nghỉ là một
-    người duyệt (vd phó hiệu trưởng) thì không tự duyệt đơn của mình."""
     roles = [r for r in ctx.cfg.deciding_roles if r != ctx.user.role] or list(ctx.cfg.deciding_roles)
     return " hoặc ".join(ctx.cfg.role_label(r) for r in roles)
 
 
 def _coordinators(ctx: ToolContext, session, case: Case) -> str:
-    """Ai phân công dạy thay cho đơn này, cùng luật với quyền điều phối (fsm._coordinator_authority): tổ trưởng cùng tổ
-    (khác người xin nghỉ); tổ không có tổ trưởng khác, hoặc người xin nghỉ là Ban Giám hiệu, thì Ban Giám hiệu điều phối
-    dự phòng (leadership_backup_only). Nhãn vai trò lấy từ pack, không gõ cứng."""
     cfg = ctx.cfg
     dept = [r for r in cfg.coordinator_roles if cfg.coordinator_scope(r) == "department"]
     tenant = [r for r in cfg.coordinator_roles if cfg.coordinator_scope(r) == "tenant"]
@@ -41,13 +26,12 @@ def _coordinators(ctx: ToolContext, session, case: Case) -> str:
         roles = dept
     elif cfg.leadership_backup_only:
         roles = tenant
-    else:  # không dự phòng: tổ trưởng cùng tổ (nếu có) và Ban Giám hiệu đều điều phối được
+    else:
         roles = (dept if requester is not None and requester.department else []) + tenant
     return " hoặc ".join(cfg.role_label(r) for r in roles) or "Người điều phối"
 
 
 def _action_label(ctx: ToolContext) -> str:
-    """Nhãn nút đồng ý: cùng nguồn người duyệt với câu hỏi xác nhận."""
     return f"Gửi đơn tới {_approvers(ctx)}"
 
 
@@ -95,8 +79,6 @@ def confirm_submit(ctx: ToolContext, args: SubmitArgs) -> Confirmation | ToolRes
         if isinstance(case, ToolResult):
             return case
         what = _describe(ctx, s, case)
-        # Gửi đơn sinh các tiết (cases._transition -> generate_for_case) để người điều phối chuẩn bị phân công trước
-        # duyệt; phân công chỉ có hiệu lực khi đơn được duyệt
         question = (
             f"Gửi {what} tới {_approvers(ctx)}? {_coordinators(ctx, s, case)} sẽ chuẩn bị phân công dạy thay trong lúc "
             "chờ duyệt; bạn vẫn rút được khi chưa duyệt."
@@ -105,7 +87,6 @@ def confirm_submit(ctx: ToolContext, args: SubmitArgs) -> Confirmation | ToolRes
 
 
 def submit_my_leave(ctx: ToolContext, args: SubmitArgs) -> ToolResult:
-    """Chạy SAU khi người dùng đồng ý (human_review). Phiên ghi riêng, commit tại đây."""
     if not args.case_id or args.version is None:
         return ToolResult("Thiếu đơn đã xác nhận; chưa gửi gì.", ok=False)
     session = ctx.session_factory()
@@ -116,7 +97,7 @@ def submit_my_leave(ctx: ToolContext, args: SubmitArgs) -> ToolResult:
         what = _describe(ctx, session, case)
         try:
             case = case_svc.submit(session, ctx.user, case.id, args.version, ctx.cfg)
-        except ApiError as exc:  # đổi version, sai trạng thái...: không gửi, nói rõ
+        except ApiError as exc:
             session.rollback()
             return ToolResult(f"Chưa gửi được: {exc.message}. Hãy xem lại đơn rồi thử lại.", ok=False)
         session.commit()

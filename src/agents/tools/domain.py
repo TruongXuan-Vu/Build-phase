@@ -1,13 +1,3 @@
-"""Tool theo domain của Trợ lý (T-015): CHỈ ĐỌC, cộng một tool SOẠN NHÁP đơn (không ghi).
-
-Mọi tool nhận `ToolContext` (người hỏi, pack, phiên DB chỉ đọc) do server đặt, và `args` do LLM sinh (đã kiểm bằng
-Pydantic). Tool trả `ToolResult`: chữ tóm tắt cho LLM/người đọc, id luồng để server dựng thẻ (`card_refs`), đoạn quy
-chế đã trích (`citations`) và bản nháp đơn (`draft`, chỉ tool soạn nháp). Không tool nào ghi DB, gửi tin hay gọi dịch
-vụ ngoài: mọi thao tác ghi đi qua nút trên thẻ (người bấm, có `version`).
-
-Phạm vi dữ liệu dùng đúng hàm phạm vi xem của API (src/services/cases.py), nên agent không thấy gì hơn người hỏi.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -42,12 +32,9 @@ class ToolResult:
 
 @dataclass
 class Confirmation:
-    """Tool rủi ro trước khi chạy: câu hỏi xác nhận (tiếng Việt, đủ để người dùng hiểu ai sẽ được báo) và tham số đã
-    chốt (vd mã ca + version lúc hỏi, để trạng thái đổi giữa lúc hỏi và lúc đồng ý thì không gửi nhầm)."""
-
     question: str
     args: dict[str, Any]
-    action: str | None = None  # nhãn nút đồng ý (vd "Gửi đơn tới Hiệu trưởng…"); None = nhãn chung theo tên tool
+    action: str | None = None
 
 
 DEFAULT_CONFIRM_QUESTION = "Bạn có đồng ý cho trợ lý thực hiện hành động này không?"
@@ -71,8 +58,8 @@ class PolicyArgs(_Args):
 
 
 class BalanceArgs(_Args):
-    leave_type: str | None = Field(default=None, max_length=500)  # mã, tên, hoặc câu có chứa tên; trống: mọi loại
-    date_from: date | None = None  # khoảng định xin thêm (không bắt buộc)
+    leave_type: str | None = Field(default=None, max_length=500)
+    date_from: date | None = None
     date_to: date | None = None
 
 
@@ -92,16 +79,14 @@ class DraftArgs(_Args):
 @dataclass(frozen=True)
 class DomainTool:
     name: str
-    description: str  # đưa vào prompt cho LLM chọn tool; KHÔNG hiển thị cho người dùng
+    description: str
     args: type[_Args]
     fn: Callable[[ToolContext, Any], ToolResult]
-    read_only: bool = True  # mọi tool đều True; test khóa điều này
-    needs_ctx: bool = True  # cần biết ai đang hỏi (mọi tool domain); tool giả trong test có thể không cần
-    # Tool rủi ro (read_only=False): soạn câu hỏi xác nhận trước khi chạy; trả ToolResult nếu không đủ điều kiện để hỏi
+    read_only: bool = True
+    needs_ctx: bool = True
     confirm: Callable[[ToolContext, Any], Confirmation | ToolResult] | None = None
 
     def signature(self) -> str:
-        """Tham số cho prompt của LLM: `tên: kiểu (bắt buộc|tùy chọn) mô tả`, để model không đoán tên tham số."""
         parts = []
         for name, f in self.args.model_fields.items():
             kind = (getattr(f.annotation, "__name__", None) or str(f.annotation)).replace("typing.", "").replace("datetime.", "")
@@ -120,8 +105,6 @@ class DomainTool:
         return self.fn(ctx, parsed)
 
     def ask(self, ctx: ToolContext | None, raw_args: dict) -> Confirmation | ToolResult:
-        """Bước trước interrupt của tool rủi ro: kiểm tham số và điều kiện, soạn câu hỏi xác nhận. Trả ToolResult (không
-        hỏi, không chạy) khi thiếu người hỏi, sai tham số hoặc không có gì để làm."""
         if ctx is None and self.needs_ctx:
             return ToolResult("Không xác định được người hỏi (chưa đăng nhập), không làm được.", ok=False)
         try:
@@ -132,9 +115,6 @@ class DomainTool:
         if self.confirm is None:
             return Confirmation(DEFAULT_CONFIRM_QUESTION, parsed.model_dump(mode="json", exclude_none=True))
         return self.confirm(ctx, parsed)
-
-
-# ---------- đọc ----------
 
 
 def _case_line(case, leave_names: dict[str, str]) -> str:
@@ -209,9 +189,6 @@ class SuggestArgs(_Args):
 
 
 def suggest_substitutes(ctx: ToolContext, args: SuggestArgs) -> ToolResult:
-    """Gợi ý người thay TẤT ĐỊNH (engine src/core/ranking.py) cho các tiết chưa bố trí, chỉ cho người điều phối của ca.
-
-    Không bố trí: chốt bằng nút trên thẻ period_plan. Quyền đúng như nút (tổ trưởng cùng tổ; lãnh đạo chỉ dự phòng)."""
     from src.core import period_fsm as pf
     from src.core.errors import Forbidden
     from src.core.fsm import coordinator_authority
@@ -231,12 +208,11 @@ def suggest_substitutes(ctx: ToolContext, args: SuggestArgs) -> ToolResult:
             cases = [c for c in case_svc.list_cases(s, ctx.user, config=ctx.cfg) if c.state in pf.POST_APPROVAL_STATES]
         actor = case_svc._actor(s, ctx.user, ctx.cfg)
         blocks, refs, refused = [], [], []
-        # Lọc quyền và tiết còn trống TRƯỚC, rồi mới cắt MAX_CASES: ca không điều phối được không chiếm chỗ của ca được
         todo = []
         for case in cases:
             open_rows = [p for p, _ in case_svc.period_views(s, case) if p.status == pf.OPEN]
             if not open_rows:
-                continue  # ca không còn tiết trống: không cần nói ai điều phối
+                continue
             try:
                 coordinator_authority(case_svc._facts(s, case, ctx.cfg), actor, ctx.cfg)
             except Forbidden as exc:
@@ -270,8 +246,6 @@ def suggest_substitutes(ctx: ToolContext, args: SuggestArgs) -> ToolResult:
 
 
 def _others_text(s, refused: list) -> str:
-    """Tiết chưa có người dạy trong các ca người hỏi XEM được nhưng KHÔNG điều phối: liệt kê ca, tiết và ai điều phối, rồi
-    nói người hỏi không cần bố trí (lý do nói một lần, không lặp theo từng ca)."""
     if not refused:
         return ""
     n_periods = sum(len(rows) for _, rows, _ in refused)
@@ -297,17 +271,13 @@ def lookup_policy(ctx: ToolContext, args: PolicyArgs) -> ToolResult:
     return ToolResult("\n".join(f"[{h.id}] {h.title}: {h.text}" for h in hits), citations=cites)
 
 
-# ---------- tính toán (C-03, T-016) ----------
-
-
 def check_leave_balance(ctx: ToolContext, args: BalanceArgs) -> ToolResult:
-    """Số dư phép của CHÍNH người hỏi (không nhận user id từ LLM). Hạn mức từ pack, đã dùng đếm từ đơn trong hệ thống."""
     if ctx.user.role not in ctx.cfg.requester_roles:
         return ToolResult(
             f"{ctx.cfg.role_label(ctx.user.role)} không tạo đơn nghỉ trong hệ thống nên không có số dư phép.", ok=False
         )
     code = _match_leave_type(ctx, args.leave_type)
-    codes = [code] if code else [lt.code for lt in ctx.pack.leave_types]  # không rõ loại nào: liệt kê mọi loại
+    codes = [code] if code else [lt.code for lt in ctx.pack.leave_types]
     requested = None
     if args.date_from:
         date_to = args.date_to or args.date_from
@@ -338,7 +308,6 @@ def check_leave_balance(ctx: ToolContext, args: BalanceArgs) -> ToolResult:
 
 
 def count_working_days(ctx: ToolContext, args: DaysArgs) -> ToolResult:
-    """Số ngày làm việc của một khoảng (T2-T6, trừ ngày lễ trong lịch của pack), kèm các ngày lễ rơi vào khoảng."""
     date_to = args.date_to or args.date_from
     if date_to < args.date_from:
         return ToolResult("Ngày kết thúc sớm hơn ngày bắt đầu.", ok=False)
@@ -348,9 +317,6 @@ def count_working_days(ctx: ToolContext, args: DaysArgs) -> ToolResult:
     if hol:
         text += " (đã trừ " + "; ".join(f"{fmt_date(h.day)} {h.name}" for h in hol) + ")"
     return ToolResult(text + ".")
-
-
-# ---------- soạn nháp (không ghi) ----------
 
 
 def _match_leave_type(ctx: ToolContext, raw: str | None) -> str | None:
@@ -383,7 +349,6 @@ DRAFT_FIELD_LABELS = {
 
 
 def draft_leave_request(ctx: ToolContext, args: DraftArgs) -> ToolResult:
-    """Kiểm tra và soạn NHÁP đơn; KHÔNG tạo đơn. Người dùng bấm "Tạo đơn nháp" trên thẻ để ghi (POST /cases)."""
     if ctx.user.role not in ctx.cfg.requester_roles:
         who = ctx.cfg.role_label(ctx.user.role)
         return ToolResult(f"{who} không tạo đơn nghỉ trong hệ thống.", ok=False)
@@ -415,7 +380,7 @@ def draft_leave_request(ctx: ToolContext, args: DraftArgs) -> ToolResult:
         and args.date_from <= clock.today()
         and ctx.pack.approval.urgent.auto_flag_same_day
     ):
-        draft["urgent"] = True  # C-15: chỉ là cờ ưu tiên; người gửi sửa được ở đơn nháp
+        draft["urgent"] = True
         warnings.append("Đơn bắt đầu từ hôm nay trở về trước nên được đánh dấu nghỉ đột xuất")
     if code and args.date_from and date_to and not problems:
         with ctx.read_only_session() as s:
@@ -469,9 +434,6 @@ class HandoverArgs(_Args):
 
 
 def get_handover_note(ctx: ToolContext, args: HandoverArgs) -> ToolResult:
-    """Ghi chú bàn giao bài dạy (tên bài, nội dung, bài tập, lưu ý) của tiết người hỏi được xem. CHỈ ĐỌC: nội dung do người
-    xin nghỉ xác nhận, lấy nguyên văn từ DB (không do LLM viết lại); phạm vi xem như thẻ: người nghỉ, người điều phối của
-    ca, người thay đúng tiết."""
     from src.core import period_fsm as pf
     from src.services import handover as handover_svc
 
@@ -488,7 +450,7 @@ def get_handover_note(ctx: ToolContext, args: HandoverArgs) -> ToolResult:
             sees_all = case.requester_id == ctx.user.id or handover_svc.is_observer(s, ctx.user, case, ctx.cfg)
             for p, prop in case_svc.period_views(s, case):
                 if not sees_all and (prop is None or prop.teacher_id != ctx.user.id):
-                    continue  # người thay chỉ biết tiết của mình, không lộ tiết khác của ca
+                    continue
                 if p.period is None or (args.period and p.period != args.period):
                     continue
                 if cls and (p.class_id or "").lower().replace(" ", "") != cls:

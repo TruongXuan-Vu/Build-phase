@@ -1,10 +1,3 @@
-"""Luật từ khóa chạy TRƯỚC LLM ở production.
-
-`src/agents/nodes/reason_node.py::guard_route` gọi `submit_route`, `write_refusal`, `colleague_stats_route` trước khi hỏi
-LLM: gửi đơn luôn qua bước xác nhận, yêu cầu ghi khác bị từ chối bằng câu cố định, hỏi số liệu dạy thay của đồng nghiệp
-đi thẳng tới tool để tool từ chối theo phân quyền. LLM không quyết định những việc này.
-"""
-
 from __future__ import annotations
 
 import re
@@ -21,7 +14,6 @@ WRITE_REFUSAL = (
 )
 
 _DATE = re.compile(r"\b(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{2,4}))?\b")
-# "lớp 6/2", "lớp 7.1", "tiết 2-3", "phòng 1.2": số đứng sau các từ này là tên lớp/tiết/phòng, không phải ngày
 _NOT_DATE_BEFORE = re.compile(r"\b(?:lop|tiet|phong|khoi|so)\s*$")
 
 _POLICY_WORDS = ("quy dinh", "quy che", "bao nhieu", "can gi", "co duoc", "the nao", "ai duyet", "giay kham", "giay to",
@@ -57,9 +49,6 @@ def _year_for(day: int, month: int, today: date) -> date | None:
 
 
 def parse_dates(text: str, today: date | None = None) -> list[date]:
-    """Các ngày nhắc tới, theo thứ tự: dd/mm[/yyyy], "hôm nay", "ngày mai", "ngày kia", "thứ 2 [tuần sau|này|trước]".
-
-    Thứ không kèm tuần là lần gần nhất kể từ hôm nay; "chủ nhật"/"CN" cũng được hiểu."""
     today = today or clock.today()
     out: list[tuple[int, date]] = []
     for m in _DATE.finditer(text):
@@ -80,13 +69,12 @@ def parse_dates(text: str, today: date | None = None) -> list[date]:
         if i >= 0:
             out.append((i, today + timedelta(days=delta)))
     weekdays = list(_WEEKDAY.finditer(f))
-    # "từ thứ 4 đến thứ 6 tuần sau": cụm tuần đứng cuối áp cho mọi thứ trong câu
     shared = next((m.group(3) for m in weekdays if m.group(3)), None)
     monday = today - timedelta(days=today.weekday())
     for m in weekdays:
         wd = _WEEKDAY_NUM[m.group(1) or m.group(2)]
         week = _WEEK_SHIFT.get(m.group(3) or shared or "")
-        if week is None:  # "thứ 2" trần: lần gần nhất từ hôm nay trở đi
+        if week is None:
             d = monday + timedelta(days=wd)
             out.append((m.start(), d if d >= today else d + timedelta(days=7)))
         else:
@@ -94,7 +82,7 @@ def parse_dates(text: str, today: date | None = None) -> list[date]:
     return [d for _, d in sorted(out, key=lambda x: x[0])]
 
 
-_CASE_ID = re.compile(r"\bm[ãa]\s+(?:đơn\s+|don\s+)?[:#]?\s*([A-Za-z0-9][\w-]{3,63})\b", re.IGNORECASE)  # "mã abc-123"
+_CASE_ID = re.compile(r"\bm[ãa]\s+(?:đơn\s+|don\s+)?[:#]?\s*([A-Za-z0-9][\w-]{3,63})\b", re.IGNORECASE)
 
 
 def _has(f: str, words: tuple[str, ...]) -> bool:
@@ -102,9 +90,6 @@ def _has(f: str, words: tuple[str, ...]) -> bool:
 
 
 def other_person(query: str) -> str | None:
-    """Tên người khác được nhắc ("cô Văn", "thầy Hùng", "đồng nghiệp") nếu câu không nói về chính người hỏi ("tôi").
-
-    "thay" sau "dạy" là dạy thay, không phải "thầy". Chỉ để chuyển cho tool; tool mới quyết định xem được hay không."""
     f = fold(query)
     if _ME.search(f):
         return None
@@ -128,11 +113,6 @@ def _asks_substitute_count(f: str) -> bool:
 
 
 def colleague_stats_route(query: str) -> AgentDecision | None:
-    """Hỏi số tiết dạy thay của NGƯỜI KHÁC ("cô Lan dạy thay bao nhiêu tiết?") thì gọi thẳng `my_substitute_summary` kèm
-    tên, để tool trả câu từ chối theo phân quyền; không phải thì None.
-
-    LLM không quyết định việc có trả số liệu của đồng nghiệp hay không (test tay MT-05:
-    LLM không gọi tool và trả "Không có dữ liệu"). Câu "vì sao ... được bố trí" vẫn đi đường giải trình."""
     f = fold(query)
     if not _asks_substitute_count(f) or (_has(f, _WHY) and _has(f, _ASSIGNED_WORDS)):
         return None
@@ -146,13 +126,11 @@ def colleague_stats_route(query: str) -> AgentDecision | None:
 
 
 _SUBMIT = re.compile(r"\b(?:gui|nop)\s+(?:giup\s+(?:toi\s+|minh\s+)?)?(?:cai\s+|lai\s+)?don\b|\bgui\s+duyet\b")
-# Phủ định đứng trước động từ gửi/nộp, trong CÙNG mệnh đề. So trên chữ CÓ dấu: "dung" không dấu lẫn với "đúng"/"dùng"
-# ("Đúng, gửi đơn đi"), nên "dung" chỉ tính là "đừng" khi cả câu viết không dấu ("dung gui don")
 _NEGATIONS = frozenset({"không", "đừng", "chưa", "khỏi", "thôi", "ko", "hông", "hủy", "huỷ", "khoan"})
 _NEGATIONS_FOLDED = frozenset({"khong", "chua", "khoi", "thoi", "ko", "huy"})
 _NEGATIONS_ASCII_ONLY = frozenset({"dung"})
 _CLAUSE_SPLIT = re.compile(r"[,;.!\n]+|\bnhưng\b")
-_NOT_NEGATION = re.compile(r"\bkhông (?:sao|có gì)\b")  # "Không sao, gửi đơn giúp tôi"
+_NOT_NEGATION = re.compile(r"\bkhông (?:sao|có gì)\b")
 _TAIL_OBJECT_WORDS = r"(?:(?:cai|lai|don|nua) )*"
 _TAIL_NEGATION_CORE = r"(?:lam gi|(?:khoi|khong) can(?: phai)?)"
 _TAIL_PARTICLES = r"(?: nua| dau)*"
@@ -160,8 +138,6 @@ _AFTER_NEGATION = re.compile(rf"^{_TAIL_OBJECT_WORDS}{_TAIL_NEGATION_CORE}{_TAIL
 
 
 def _negated_submit(query: str) -> bool:
-    """Người dùng bảo KHÔNG gửi. Xét mệnh đề CUỐI có động từ gửi/nộp ("Tôi chưa gửi đơn, gửi giúp tôi" là yêu cầu gửi):
-    từ phủ định đứng trước động từ trong mệnh đề đó, hoặc cụm phủ định đứng sau động từ (cả các mệnh đề sau)."""
     text = _NOT_NEGATION.sub(" ", unicodedata.normalize("NFC", query).lower())
     ascii_only = text.isascii()
     clauses = [re.findall(r"\w+", c) for c in _CLAUSE_SPLIT.split(text)]
@@ -178,15 +154,11 @@ def _negated_submit(query: str) -> bool:
 
 
 def submit_route(query: str, viewing: dict | None = None) -> AgentDecision | None:
-    """"Gửi đơn giúp tôi", "nộp đơn", "gửi duyệt" thì gọi tool gửi đơn (hệ thống hỏi xác nhận trước khi gửi); không phải
-    thì None. Câu hỏi ("gửi đơn cho ai?") và câu xin nghỉ mới (có ngày, "xin nghỉ"...: soạn nháp trước) không đi đường này.
-
-    Chạy TRƯỚC `write_refusal`: gửi đơn là việc trợ lý làm được sau khi xác nhận."""
     f = fold(query)
     m = _SUBMIT.search(f)
     if m is None or "?" in query or _has(f, _POLICY_WORDS) or _has(f, _DRAFT_WORDS) or parse_dates(query):
         return None
-    if _negated_submit(query):  # "không gửi đơn nữa", "đừng gửi đơn": người dùng bảo KHÔNG gửi
+    if _negated_submit(query):
         return None
     args: dict = {}
     if m := _CASE_ID.search(query):
@@ -197,10 +169,6 @@ def submit_route(query: str, viewing: dict | None = None) -> AgentDecision | Non
 
 
 def write_refusal(query: str) -> AgentDecision | None:
-    """Yêu cầu GHI ("duyệt giúp", "bố trí giúp", "hủy đơn"...) thì trả quyết định từ chối cố định; không phải thì None.
-
-    Chặn bằng code trước khi gọi LLM, để câu từ chối luôn rõ và giống nhau.
-    "ai duyệt đơn?" là câu hỏi, không phải yêu cầu ghi."""
     f = fold(query)
     is_question = "?" in query or _has(f, _POLICY_WORDS)
     if _has(f, _WRITE_WORDS) and not is_question:

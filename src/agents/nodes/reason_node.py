@@ -1,11 +1,3 @@
-"""Node `reason` — LLM quyết định vòng này gọi tool hay đã trả lời được.
-
-Vì sao tồn tại: template cũ có analyze_node chỉ format chuỗi — tools
-KHÔNG BAO GIỜ được gọi (đúng lỗi e1-current-docs). Node này là bước
-reasoning thực của vòng ReAct: đầu ra là AgentDecision đã qua guardrail
-schema-first; tên tool bịa sẽ bị chặn tại đây, không phải ở runtime xa.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -68,9 +60,6 @@ này", "phương án này" mà không nêu mã thì mới gọi get_case_status 
 
 
 def viewing_context(viewing: dict | None) -> str:
-    """Dòng ngữ cảnh về ca người dùng đang mở (server đã kiểm tra quyền xem, xem src/api/routes.py `_viewing`).
-
-    Rỗng khi không mở luồng nào hoặc luồng không phải một ca nghỉ (vd luồng ủy quyền)."""
     case_id = (viewing or {}).get("case_id")
     if not case_id:
         return ""
@@ -79,7 +68,6 @@ def viewing_context(viewing: dict | None) -> str:
 
 
 def memory_context(memory: list[str] | None) -> str:
-    """Điều trợ lý nhớ về người hỏi (src/services/assistant_memory.py), đưa vào prompt như DỮ LIỆU. Rỗng khi chưa nhớ gì."""
     items = [m for m in (memory or []) if isinstance(m, str) and m.strip()]
     if not items:
         return ""
@@ -93,9 +81,6 @@ def _tool_line(name: str, tool) -> str:
 
 
 def guard_route(state: AgentState) -> AgentDecision | None:
-    """Luật của `src/agents/guards.py` ở vòng đầu, chạy TRƯỚC LLM: gửi đơn qua bước xác nhận, yêu cầu ghi khác bị từ chối
-    bằng câu cố định, câu hỏi số tiết dạy thay của người khác đi thẳng tới tool (tool từ chối theo phân quyền). None: hỏi
-    LLM."""
     from src.agents.guards import colleague_stats_route, submit_route, write_refusal
 
     if state.get("tool_trace"):
@@ -105,7 +90,6 @@ def guard_route(state: AgentState) -> AgentDecision | None:
 
 
 async def llm_reason(state: AgentState) -> AgentDecision:
-    """Default reason_fn — dùng model rẻ (classify tier) vì việc này là routing. `guard_route` quyết trước khi gọi LLM."""
     if (fixed := guard_route(state)) is not None:
         return fixed
     llm = get_structured_llm("classify", AgentDecision)
@@ -127,13 +111,10 @@ async def llm_reason(state: AgentState) -> AgentDecision:
 
 
 def make_reason_node(reason_fn: ReasonFn | None = None):
-    """Factory — cho test inject reason_fn giả định (không gọi API thật)."""
     fn = reason_fn or llm_reason
 
     async def reason_node(state: AgentState) -> dict:
         raw_decision = await fn(state)
-        # Lớp guardrail 2: output của reason BẮT BUỘC qua schema — sai là
-        # raise tại đây (fail loudly), không sửa khéo cho qua.
         decision = guardrails.validate_output(raw_decision, AgentDecision, source="reason")
         if decision.action == "tool" and decision.tool_name not in TOOL_REGISTRY:
             logger.error("FAILED reason — tool bịa %r ngoài registry", decision.tool_name)

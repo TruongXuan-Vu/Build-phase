@@ -1,9 +1,3 @@
-"""Danh bạ trong trường (T-045): người dùng và cơ sở để giao diện chọn theo TÊN thay vì gõ id.
-
-Dùng cho: chọn người thay (người điều phối), chọn cơ sở. Luôn lọc theo tenant
-của người gọi. Không trả email hay mật khẩu băm: chỉ những gì cần để hiển thị và chọn.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -18,7 +12,7 @@ from src.db.models import Campus, User
 from src.services.timetable_import import fold
 
 MAX_USERS = 200
-DIRECTORY_EXTRA_ROLES = frozenset({"admin"})  # như EXTRA_VIEW_ALL_ROLES ở src/services/cases.py
+DIRECTORY_EXTRA_ROLES = frozenset({"admin"})
 
 
 @dataclass(frozen=True)
@@ -33,7 +27,6 @@ class DirectoryEntry:
 
 
 def can_browse(user: CurrentUser, cfg: ApprovalConfig) -> bool:
-    """Ai được xem danh bạ: Ban Giám hiệu, người điều phối, quản trị."""
     allowed = {*cfg.deciding_roles, *cfg.coordinator_roles, *DIRECTORY_EXTRA_ROLES}
     return user.role in allowed
 
@@ -63,7 +56,6 @@ def list_users(
     campuses = {c.id: c.name for c in session.scalars(tenant_select(Campus, user))}
     needle = fold(q) if q else ""
     out: list[DirectoryEntry] = []
-    # Lọc vai trò và tên trong Python: vai trò phụ nằm trong cột JSON, và tìm tên cần bỏ dấu (một trường ~100 người)
     for u in session.scalars(stmt.order_by(User.name, User.id)):
         roles = tuple(u.all_roles)
         if role and role not in roles:

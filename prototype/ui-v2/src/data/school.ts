@@ -7,7 +7,6 @@ export const classes = fx.classes
 export const T = new Map<string, Teacher>(teachers.map((t) => [t.id, t]))
 export const teacherName = (id: string) => T.get(id)?.name ?? id
 export const title = (t: Teacher) => (t.female ? 'Cô' : 'Thầy')
-/** Đánh dấu trong picks: tiết đã qua, lớp tự học, cần dạy bù (không có người dạy thay). */
 export const SELF = 'tuhoc'
 export const tLabel = (id: string) => {
   if (id === SELF) return 'Lớp tự học'
@@ -18,7 +17,7 @@ export const key = (cls: string, day: number, period: number) => `${cls}|${day}|
 export const slotKey = (day: number, period: number) => `${day}|${period}`
 
 const byClass = new Map<string, Cell>()
-const byTeacher = new Map<string, Cell>() // `${teacher}|${day}|${period}`
+const byTeacher = new Map<string, Cell>()
 for (const c of fx.cells) {
   byClass.set(key(c.class, c.day, c.period), c)
   for (const t of c.teachers) byTeacher.set(`${t}|${c.day}|${c.period}`, c)
@@ -26,7 +25,6 @@ for (const c of fx.cells) {
 export const cellOfClass = (cls: string, day: number, period: number): Cell | undefined => {
   const c = byClass.get(key(cls, day, period))
   if (c) return c
-  // Thứ Hai tiết 1: chào cờ cả trường (ô gộp trong file gốc)
   if (day === 1 && period === 1) return { class: cls, day: 1, period: 1, subject: null, teachers: [], kind: 'sinh_hoat' }
   return undefined
 }

@@ -1,18 +1,3 @@
-"""API routes v2 — truyền thread_id cho checkpointer để HITL resume hoạt động.
-
-Vì sao đổi: graph v2 compile với MemorySaver — invoke bắt buộc có
-`config={"configurable": {"thread_id": ...}}`. Client giữ session_id,
-gửi lại kèm Command(resume=...) khi user duyệt/từ chối hành động rủi ro.
-
-/chat và /chat/resume cần Bearer token. `session_id` do SERVER sinh khi /chat không nhận session_id, và được gắn với
-(tenant_id, user_id) của người gọi (src/services/chat_threads.py). Client chỉ dùng lại được thread của chính mình; thread
-của người khác hoặc không tồn tại đều trả 404 như nhau, client cũng không tự đặt được session_id mới.
-
-Mỗi người dùng MỘT cuộc trò chuyện liên tục (docs/ui-v2.md): bỏ trống `session_id` là vào cuộc trò chuyện đó (không mở
-phiên mới). Tin nhắn được lưu (GET /api/v1/assistant/conversation), trao đổi cũ được tóm tắt vào trí nhớ, và trí nhớ được
-đưa vào ngữ cảnh mỗi lượt (src/services/assistant_memory.py).
-"""
-
 import asyncio
 import logging
 import weakref
@@ -46,7 +31,6 @@ router = APIRouter()
 
 
 def _config(session_id: str, ctx: ToolContext | None = None) -> dict:
-    """`tool_ctx`: ai đang hỏi + phiên DB chỉ đọc cho tool của agent (KHÔNG lấy danh tính từ tham số LLM sinh)."""
     configurable: dict = {"thread_id": session_id}
     if ctx is not None:
         configurable["tool_ctx"] = ctx
@@ -54,14 +38,11 @@ def _config(session_id: str, ctx: ToolContext | None = None) -> dict:
 
 
 def _tool_ctx(user: CurrentUser, session: Session, config: ApprovalConfig) -> ToolContext:
-    bind = session.get_bind()  # cùng engine với phiên của request (test override get_session vẫn đúng)
+    bind = session.get_bind()
     return ToolContext(user=user, cfg=config, pack=get_pack(), session_factory=lambda: Session(bind=bind))
 
 
 def _viewing(thread_id: str | None, session: Session, user: CurrentUser, config: ApprovalConfig) -> dict | None:
-    """Luồng người dùng đang mở khi nhắn, CHỈ khi họ xem được luồng đó (dựng từ DB như thẻ); không thì None.
-
-    Client chỉ gửi id luồng: tên, trạng thái và mã ca lấy từ server, nên không ai gắn được ca ngoài quyền vào câu hỏi."""
     if not thread_id:
         return None
     try:
@@ -72,21 +53,16 @@ def _viewing(thread_id: str | None, session: Session, user: CurrentUser, config:
 
 
 def _payload(message: str, ctx: ToolContext, viewing: dict | None = None, memory: list[str] | None = None) -> dict:
-    """Đầu vào một lượt: câu hỏi, mô tả VAI TRÒ người hỏi (duyệt đơn? điều phối?) để LLM chọn đúng tool theo vai trò,
-    luồng đang mở (`viewing`) và điều trợ lý nhớ về người hỏi (`memory`). Luôn ghi `viewing` và `memory` (kể cả rỗng) để
-    lượt sau của cùng phiên không dùng lại giá trị cũ."""
+    """Luôn ghi `viewing` và `memory` (kể cả rỗng) để lượt sau của cùng phiên không dùng lại giá trị cũ."""
     return {"query": message, "asker": describe_asker(ctx), "viewing": viewing, "memory": list(memory or [])}
 
 
 def _require_own_thread(session_id: str, user: CurrentUser) -> None:
-    # Sai chủ và không tồn tại cho cùng một lỗi, để không lộ thread của người khác có tồn tại hay không
     if not chat_threads.owns(session_id, user.tenant_id, user.id):
         raise NotFound("Không tìm thấy phiên chat")
 
 
 def _session_for(request: ChatRequest, user: CurrentUser) -> str:
-    """Bỏ trống `session_id` thì vào cuộc trò chuyện duy nhất của người gọi; có thì phải là thread của chính người gọi
-    (nếu không 404). Thread cũ do client cũ giữ vẫn dùng tiếp được."""
     if request.session_id is None:
         return chat_threads.for_user(user.tenant_id, user.id)
     _require_own_thread(request.session_id, user)
@@ -98,9 +74,6 @@ class NothingPendingError(ApiError):
     code = "nothing_pending"
 
 
-# Một lượt chạy tại một thời điểm trên mỗi thread (hai tab, bấm "Đồng ý" hai lần): kiểm tra "còn chờ xác nhận", chạy
-# graph VÀ ghi câu hỏi/câu trả lời vào cuộc trò chuyện nằm trong cùng một khóa, nên lần bấm thứ hai thấy đã hết chờ và
-# thứ tự lưu luôn là hỏi-đáp của từng lượt.
 _thread_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 
 
@@ -109,13 +82,11 @@ def _thread_lock(session_id: str) -> asyncio.Lock:
 
 
 async def pending_confirmation(session_id: str) -> PendingConfirmation | None:
-    """Câu hỏi xác nhận còn chờ trên thread (GET /assistant/conversation dùng để hiện lại nút Đồng ý / Không)."""
     pending = await chat_stream.pending_confirmation(agent, session_id)
     return PendingConfirmation(**pending) if pending else None
 
 
 def _to_chat_response(result: dict, session_id: str) -> ChatResponse:
-    # Cả /chat lẫn /chat/resume đều có thể dừng ở interrupt. Chỉ trả câu hỏi và nhãn, KHÔNG lộ tên công cụ hay tham số.
     if "__interrupt__" in result:
         pending = PendingConfirmation(**chat_stream.confirmation(result["__interrupt__"]))
         return ChatResponse(
@@ -170,9 +141,9 @@ async def chat_stream_endpoint(
 
     def build_cards(refs: list[str], draft: dict | None = None) -> list:
         cards = []
-        for ref in refs:  # id do agent nêu có thể sai hoặc ngoài quyền: bỏ qua, không lộ
+        for ref in refs:
             if viewing is not None and ref == viewing["thread_id"]:
-                continue  # thẻ của luồng đang mở đã nằm ngay trên màn hình: không phát lại bản thứ hai
+                continue
             try:
                 cards.extend(card_svc.get_thread(session, user, ref, config).cards)
             except NotFound:
@@ -182,12 +153,10 @@ async def chat_stream_endpoint(
         return cards
 
     async def turn() -> AsyncIterator:
-        # Ghi câu của người dùng trong khóa của thread: lượt khác đang chạy (vd đang gửi đơn sau "Đồng ý") lưu xong
-        # cặp hỏi-đáp của nó trước
         async with _thread_lock(session_id):
             try:
                 memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
-            except Exception:  # noqa: BLE001  stream đã bắt đầu: báo lỗi chung như lỗi giữa chừng
+            except Exception:
                 logger.exception("FAILED /chat/stream start_turn session=%s", session_id)
                 yield "error", {"code": "llm_unavailable", "message": chat_stream.ERROR_MESSAGE}
                 return
@@ -211,7 +180,7 @@ async def chat_stream_endpoint(
 
 
 class ResumeRequest(BaseModel):
-    session_id: str = Field(min_length=1, max_length=64)  # bắt buộc — lấy từ ChatResponse.session_id của /chat
+    session_id: str = Field(min_length=1, max_length=64)
     resume: Literal["approve", "reject"]
 
 

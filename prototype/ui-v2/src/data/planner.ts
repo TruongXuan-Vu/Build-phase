@@ -1,4 +1,3 @@
-// Bộ lập phương án TẤT ĐỊNH chạy trên dữ liệu thời khóa biểu (không có LLM). Giao diện chỉ kể lại những gì ở đây tính ra.
 import { DAYS, T, cellOfClass, cellOfTeacher, fx, isAvailable, teacherCells, tLabel } from './school.ts'
 import { DAY_NAMES, num1, periodLabel } from './dates.ts'
 import { SUBJECTS } from './subjects.ts'
@@ -14,12 +13,12 @@ export interface Plan {
   id: string
   kind: PlanKind
   title: string
-  who: string // giáo viên chính của phương án
+  who: string
   reasons: string[]
   warnings: string[]
-  effect: string // hệ quả một dòng
+  effect: string
   swap?: { partner: string; day: Day; period: number; partnerSubject: SubjectId | null }
-  makeup?: { day: Day; period: number; week?: number } | null // week: 1 = tuần nghỉ (mặc định), 2 = tuần sau
+  makeup?: { day: Day; period: number; week?: number } | null
 }
 export interface PeriodPlan {
   key: string
@@ -41,7 +40,7 @@ export function scoreCandidates(cell: Cell, absent: string, load: Map<string, nu
   const classTeachers = new Set(fx.cells.filter((c) => c.class === cell.class && c.kind === 'lesson').flatMap((c) => c.teachers))
   for (const t of fx.teachers) {
     if (t.id === absent || !t.inTimetable) continue
-    if (cellOfTeacher(t.id, cell.day, cell.period)) continue // đang có tiết
+    if (cellOfTeacher(t.id, cell.day, cell.period)) continue
     if (!isAvailable(t, cell.day, cell.period)) continue
     const reasons = ['Trống tiết này']
     const warnings: string[] = []
@@ -94,12 +93,12 @@ function findSwap(cell: Cell, absent: string, used: Set<string>, reserved: Set<s
     const b = c.teachers[0]
     if (used.has(b)) continue
     const bt = T.get(b)!
-    if (cellOfTeacher(b, cell.day, cell.period) || !isAvailable(bt, cell.day, cell.period)) continue // B phải trống ở tiết vắng
-    if (cellOfTeacher(absent, c.day, c.period) || reserved.has(`${c.day}|${c.period}`)) continue // A phải trống ở tiết của B (và chưa dành cho tiết khác)
+    if (cellOfTeacher(b, cell.day, cell.period) || !isAvailable(bt, cell.day, cell.period)) continue
+    if (cellOfTeacher(absent, c.day, c.period) || reserved.has(`${c.day}|${c.period}`)) continue
     if (!isAvailable(T.get(absent)!, c.day, c.period)) continue
     const sameSession = (c.period <= 5) === (cell.period <= 5)
     let score = 30 - Math.abs(c.day - cell.day) * 2 + (sameSession ? 8 : 0)
-    if (c.subject && cell.subject && c.subject === cell.subject) score += 15 // cùng môn: đổi cho nhau không lệch môn
+    if (c.subject && cell.subject && c.subject === cell.subject) score += 15
     if (bt.campus !== T.get(absent)!.campus) score -= 25
     if (lessonCount(absent, c.day) >= 5) score -= 10
     if (!best || score > best.score) best = { partner: b, day: c.day, period: c.period, partnerSubject: c.subject, score }
@@ -107,12 +106,11 @@ function findSwap(cell: Cell, absent: string, used: Set<string>, reserved: Set<s
   return best ? { partner: best.partner, day: best.day, period: best.period, partnerSubject: best.partnerSubject } : null
 }
 
-/** Dạy bù chỉ SAU ngày nghỉ (cùng quy tắc với makeupOptions); nghỉ thứ Sáu thì để tuần sau. */
 function findMakeup(cell: Cell, absent: string, reserved: Set<string>): { day: Day; period: number } | null {
   for (const d of DAYS.filter((x) => x > cell.day)) {
     for (const p of [2, 3, 4, 5, 1, 6, 7, 8]) {
       if (p === 1 && d === 1) continue
-      if (cellOfClass(cell.class, d, p)) continue // lớp đã có tiết/hoạt động
+      if (cellOfClass(cell.class, d, p)) continue
       if (cellOfTeacher(absent, d, p) || reserved.has(`${d}|${p}`)) continue
       return { day: d, period: p }
     }
@@ -126,7 +124,7 @@ export function buildPackage(absent: string, day: Day): PeriodPlan[] {
   const a = T.get(absent)!
   const load = new Map<string, number>()
   const usedPartners = new Set<string>()
-  const reserved = new Set<string>() // tiết trống của người nghỉ đã dành cho một phương án (đổi/dạy bù) để các phương án không đè nhau
+  const reserved = new Set<string>()
   const cells = teacherCells(absent, day).filter((c) => c.kind === 'lesson' && c.subject !== 'shdc').sort((x, y) => x.period - y.period)
   const out: PeriodPlan[] = []
   for (const cell of cells) {
@@ -176,7 +174,6 @@ export function buildPackage(absent: string, day: Day): PeriodPlan[] {
   return out
 }
 
-/** Chuỗi tóm tắt kết quả của một lựa chọn (hiện trên ô ma). */
 export function planCellText(p: Plan): string {
   if (p.kind === 'swap') return `Đổi tiết · ${tLabel(p.who)}`
   if (p.kind === 'makeup') return 'Tự học · dạy bù'

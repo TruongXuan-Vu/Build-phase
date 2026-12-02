@@ -1,11 +1,3 @@
-"""Node `finalize` / `finalize_with_partial` — sinh câu trả lời cuối qua schema.
-
-Vì sao tồn tại: output cuối là thứ user nhìn thấy — PHẢI qua lớp guardrail
-(viền FinalAnswer + check_output_text chống leak system prompt / API key).
-Node partial là escape hatch: trả lời với dữ kiện có được + cảnh báo rõ
-ràng là thiếu, thay vì treo hay bịa.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -51,8 +43,6 @@ kiểu "Câu trả lời:".</output_format>"""
 
 
 def _fixed_refusal(trace: list[dict]) -> FinalAnswer | None:
-    """Lượt chỉ có MỘT kết quả tool là câu từ chối theo phân quyền (hỏi số tiết dạy thay của người khác) thì trả nguyên
-    câu đó: không để LLM viết lại thành "không có dữ liệu" (test tay MT-05)."""
     from src.agents.tools.fairness import OTHERS_REFUSAL
 
     if len(trace) == 1 and str(trace[0].get("output", "")) == OTHERS_REFUSAL:
@@ -61,13 +51,12 @@ def _fixed_refusal(trace: list[dict]) -> FinalAnswer | None:
 
 
 async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
-    """Default generate_fn — model mạnh (generate tier) vì đây là đầu ra chính."""
     from src.agents.guards import WRITE_REFUSAL
     from src.agents.nodes.reason_node import memory_context, viewing_context
 
     decision = state.get("last_decision") or {}
     if not state.get("tool_trace") and decision.get("final_answer") == WRITE_REFUSAL:
-        return FinalAnswer(answer=WRITE_REFUSAL, confidence=1.0, used_tools=[])  # câu từ chối cố định, không để LLM viết lại
+        return FinalAnswer(answer=WRITE_REFUSAL, confidence=1.0, used_tools=[])
     if (fixed := _fixed_refusal(state.get("tool_trace", []))) is not None:
         return fixed
     trace ="\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
@@ -78,14 +67,13 @@ async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
     # Không đưa mô tả vai trò vào đây: tool đã trả lời theo vai trò; đưa vào thì LLM tự thêm câu về quyền (có khi sai)
     prompt = _GENERATE_PROMPT.format(
         today=clock.today().strftime("%d/%m/%Y"),
-        viewing_line=viewing_context(state.get("viewing")),  # "ca này", "đơn này" trong câu hỏi là ca ở dòng này
+        viewing_line=viewing_context(state.get("viewing")),
         memory_line=memory_context(state.get("memory")),
         query=state.get("query", ""),
         tool_trace=trace or "(không có tool nào được gọi)",
         partial_note=partial_note,
     )
     # Văn bản thường + astream: LangGraph (stream_mode "messages") chuyển từng đoạn thành sự kiện `token` của /chat/stream.
-    # Chữ phát dần chỉ là bản nháp; câu trả lời cuối vẫn qua guardrail và verifier rồi mới vào `done`.
     used = [t["tool"] for t in state.get("tool_trace", [])]
     text = ""
     async for chunk in get_llm("generate").astream(prompt):
@@ -103,7 +91,6 @@ def _make_finalize(generate_fn: GenerateFn | None, partial: bool):
     fn = generate_fn or llm_generate
 
     async def finalize_node(state: AgentState) -> dict:
-        # Nhánh từ chối do guardrail input — không gọi LLM, trả lời canned tường minh.
         if state.get("refusal_reason"):
             refusal = FinalAnswer(
                 answer=(
@@ -117,7 +104,7 @@ def _make_finalize(generate_fn: GenerateFn | None, partial: bool):
 
         raw = await fn(state, partial=partial)
         final = guardrails.validate_output(raw, FinalAnswer, source="finalize")
-        guardrails.check_output_text(final.answer)  # leak system prompt/key -> raise
+        guardrails.check_output_text(final.answer)
 
         if partial:
             warning = (

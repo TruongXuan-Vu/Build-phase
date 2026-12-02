@@ -1,17 +1,3 @@
-"""API của Trợ lý cho giao diện v2 (docs/ui-v2.md, "Bổ sung so với bản cũ").
-
-- GET  /assistant/conversation       cuộc trò chuyện DUY NHẤT của người gọi: `session_id` (gửi kèm /chat, /chat/stream,
-                                     /chat/resume), các tin gần nhất (kể cả tin "Đã tóm tắt..."), số điều đang nhớ.
-- GET  /assistant/memory             các điều trợ lý nhớ về người gọi (nút "Nhớ · N").
-- DELETE /assistant/memory/{id}      quên một điều (của người khác hay không có: 404 như nhau).
-- DELETE /assistant/memory           quên hết.
-- POST /cases/{id}/handover/draft-file?filename=giao-an.docx
-                                     thân request là NỘI DUNG file (.docx, .pdf, .txt; tối đa 5 MB). Trợ lý tách bản nháp ghi
-                                     chú theo tiết như POST /cases/{id}/handover/draft (thẻ `handover_draft`), KHÔNG ghi gì;
-                                     người nghỉ xem lại rồi lưu bằng POST /cases/{id}/handover. Gửi thô (không multipart)
-                                     để không thêm thư viện; frontend: `fetch(url, {method: "POST", body: file})`.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -23,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from src.api import routes  # agent và checkpoint của Trợ lý (câu hỏi xác nhận còn chờ)
+from src.api import routes
 from src.api.cases import REQUESTER
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user
@@ -48,7 +34,7 @@ def _utc(value: datetime) -> datetime:
 
 class MessageOut(BaseModel):
     id: str
-    role: str  # user | assistant | summary
+    role: str
     text: str
     created_at: datetime
 
@@ -63,8 +49,6 @@ class ConversationOut(BaseModel):
     session_id: str
     messages: list[MessageOut]
     memory_count: int
-    # Câu hỏi xác nhận còn chờ (vd gửi đơn): mở lại khung trợ lý vẫn hiện được nút Đồng ý / Không. Hết khi người dùng trả
-    # lời qua resume_path hoặc nhắn tin mới.
     pending: PendingConfirmation | None = None
 
 
@@ -89,7 +73,7 @@ async def conversation(
     messages, count = await run_in_threadpool(load)
     try:
         pending = await routes.pending_confirmation(session_id)
-    except Exception:  # noqa: BLE001  checkpointer lỗi: lịch sử và trí nhớ vẫn tải được, chỉ không hiện nút xác nhận
+    except Exception:
         logger.exception("FAILED đọc câu hỏi xác nhận còn chờ user=%s", user.id)
         pending = None
     return ConversationOut(session_id=session_id, messages=messages, memory_count=count, pending=pending)
@@ -120,7 +104,7 @@ def forget_all(user: CurrentUser = Depends(get_current_user), session: Session =
 def _draft_from_file(
     session: Session, user: CurrentUser, case_id: str, filename: str, data: bytes, cfg: ApprovalConfig
 ) -> Card:
-    handover_svc._require_author(session, user, case_id, cfg)  # kiểm lại (đơn có thể đổi trạng thái lúc đang tải file)
+    handover_svc._require_author(session, user, case_id, cfg)
     text = document_text.extract_text(filename, data)
     truncated = len(text) > handover_svc.MAX_TEXT
     draft = handover_svc.draft_from_text(session, user, case_id, text[: handover_svc.MAX_TEXT], cfg)
@@ -143,7 +127,6 @@ async def draft_handover_from_file(
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > document_text.MAX_UPLOAD_BYTES:
         raise ValidationFailed("File lớn quá 5 MB", fields=["file"])
-    # Quyền trước, đọc file sau: người không có quyền không bắt server nhận (tới 5 MB) rồi mới bị từ chối
     await run_in_threadpool(handover_svc._require_author, session, user, case_id, config)
     data = bytearray()
     async for chunk in request.stream():

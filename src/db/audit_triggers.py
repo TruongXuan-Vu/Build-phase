@@ -1,5 +1,3 @@
-"""Trigger chặn UPDATE/DELETE trên audit_log ở tầng DB (Postgres và SQLite)."""
-
 from __future__ import annotations
 
 from sqlalchemy import DDL, event
@@ -34,11 +32,6 @@ _SQLITE_DELETE = DDL(
 
 
 def install_ddl_events() -> None:
-    """Gắn trigger vào lần `create_all` (dùng trong test).
-
-    Migration 0001 giữ bản SQL riêng (migration phải đóng băng); khi đổi trigger ở đây
-    phải thêm migration mới tương ứng.
-    """
     t = AuditLog.__table__
     event.listen(t, "after_create", _PG_FUNC.execute_if(dialect="postgresql"))
     event.listen(t, "after_create", _PG_TRIGGER.execute_if(dialect="postgresql"))

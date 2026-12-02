@@ -13,7 +13,7 @@ export function TimetablePage() {
   const { s, d } = useStore()
   const w = s.tt.week
   const ov = w === 0 ? todayOverlays(s) : w === 1 ? leaveOverlays(s) : undefined
-  const teacher = s.role === 'teacher' // giáo viên: lịch của mình, hoặc xem lịch một lớp (trước khi nhận dạy thay)
+  const teacher = s.role === 'teacher'
   const mode = teacher ? (s.tt.peek ? 'class' : 'teacher') : s.tt.mode, id = teacher ? (s.tt.peek ?? ABSENT) : s.tt.subject
   return (
     <section className="surface space-y-2 p-3" aria-label="Thời khóa biểu">
@@ -34,7 +34,6 @@ export function TimetablePage() {
   )
 }
 
-/** Giáo viên: "Lịch của tôi" hoặc "Theo lớp" (ví dụ xem lớp được phân công dạy thay học gì hôm đó). */
 function PeekSwitch() {
   const { s, d } = useStore()
   const p = s.tt.peek

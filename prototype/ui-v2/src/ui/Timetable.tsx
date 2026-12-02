@@ -12,12 +12,11 @@ interface Props {
   id: string
   week: number
   overlays?: Map<string, Overlay>
-  selected?: string | null // `${day}|${period}`
+  selected?: string | null
   onSelect?: (slot: string) => void
-  compact?: boolean // điện thoại: ô thấp hơn, chữ gọn
+  compact?: boolean
   caption: string
   highlightToday?: boolean
-  /** Giãn hàng theo chiều cao còn lại: số px phía trên và dưới bảng cần trừ đi */
   fill?: number
 }
 
@@ -32,7 +31,6 @@ function baseText(c: Cell | undefined, mode: 'class' | 'teacher') {
   return { top, bottom }
 }
 
-/** Lưới thời khóa biểu: role="grid", một điểm dừng Tab, di chuyển bằng phím mũi tên (roving tabindex). Không blur bên trong. */
 export function Timetable({ mode, id, week, overlays, selected, onSelect, compact, caption, highlightToday = true, fill }: Props) {
   const [pos, setPos] = useState({ r: 0, c: TODAY_DAY - 1 })
   const ref = useRef<HTMLDivElement>(null)
@@ -40,7 +38,7 @@ export function Timetable({ mode, id, week, overlays, selected, onSelect, compac
   const focusCell = (r: number, c: number) => {
     const rr = Math.max(0, Math.min(rows.length - 1, r)), cc = Math.max(0, Math.min(DAYS.length - 1, c))
     setPos({ r: rr, c: cc })
-    ref.current?.querySelector<HTMLElement>(`[data-rc="${rr}-${cc}"]`)?.focus() // dời ngay, để phím bấm nhanh không bị mất bước
+    ref.current?.querySelector<HTMLElement>(`[data-rc="${rr}-${cc}"]`)?.focus()
   }
   const onKey = (e: KeyboardEvent, r: number, c: number, slot: string) => {
     const k = e.key
@@ -53,7 +51,6 @@ export function Timetable({ mode, id, week, overlays, selected, onSelect, compac
     else if (k === 'Enter' || k === ' ') { e.preventDefault(); onSelect?.(slot) }
   }
   const rowH = compact ? 'min-h-[58px]' : 'min-h-[66px]'
-  // "Bây giờ": chỉ ở tuần hiện tại, cột hôm nay
   const nowM = useNow()
   const live = highlightToday && week === 0
   const np = nowPos(nowM)

@@ -1,22 +1,15 @@
-/* ============================================================================
-   TOKEN THEME: "Glassmorphism kết hợp" (khung kính, dữ liệu trắng đặc).
-   Muốn đổi theme: chỉ sửa file này. Mọi component đọc từ đây, không có hex rải rác.
-   ========================================================================== */
 @theme {
   --font-sans: 'Inter', system-ui, sans-serif;
 
-  /* Chữ */
-  --color-ink: #1a1f1c; /* --text-primary */
-  --color-ink-2: #3a413d; /* --text-secondary */
-  --color-ink-3: #6b726e; /* --text-muted: chỉ đặt trên trắng (4,95:1); trên #f0f0f0 hoặc kính thì dùng ink-2 */
+  --color-ink: #1a1f1c;
+  --color-ink-2: #3a413d;
+  --color-ink-3: #6b726e;
 
-  /* Nút */
-  --color-btn-primary: #1c211e; /* nút chính: đen đặc, chữ trắng, đúng MỘT nút mỗi màn hình */
-  --color-btn-glass: rgba(70, 76, 82, 0.8); /* nút kính, chữ trắng. Spec gốc 0.6 chỉ đạt 3,06:1 trên thẻ trắng, nâng lên 0.8 để ≥ 4,5:1 */
+  --color-btn-primary: #1c211e;
+  --color-btn-glass: rgba(70, 76, 82, 0.8);
   --color-btn-glass-edge: rgba(255, 255, 255, 0.35);
-  --color-control-glass: rgba(90, 100, 110, 0.35); /* ô tìm kiếm, nút icon tròn */
+  --color-control-glass: rgba(90, 100, 110, 0.35);
 
-  /* Huy hiệu (nơi duy nhất dùng màu mạnh, cùng thanh tiến độ và logo) */
   --color-info-bg: #eef0ff;
   --color-info-fg: #3e45c2;
   --color-warn-bg: #fde3cf;
@@ -32,14 +25,13 @@
 
   --color-progress: #a3b54a;
   --color-progress-track: #dde2e6;
-  --color-brand: #2e6bf0; /* logo, liên kết */
-  --color-line: #d5dad7; /* viền thẻ, nút phụ */
+  --color-brand: #2e6bf0;
+  --color-line: #d5dad7;
   --color-divider: #eef0ef;
-  --color-now: #c8102e; /* vạch "bây giờ" trên thời khóa biểu; chữ trắng trên nền này 5,9:1 */
-  --color-cell-edge: #e6e9e7; /* viền ô có tiết */
-  --color-input-edge: #8b928e; /* viền ô nhập (≥ 3:1) */
+  --color-now: #c8102e;
+  --color-cell-edge: #e6e9e7;
+  --color-input-edge: #8b928e;
 
-  /* Trạng thái ô thời khóa biểu: viền + hoa văn + biểu tượng + chữ, không chỉ màu */
   --color-pending: #8a3f0d;
   --color-proposed: #4b2fa8;
   --color-committed: #1f6b3a;
@@ -56,23 +48,21 @@
 
 :root {
   --glass-blur: 24px;
-  /* Bố cục tràn màn hình. backdrop-filter CHỈ dùng cho khung Trợ lý điều phối (và sheet trợ lý trên điện thoại). */
-  --nav-bg: #1f2421; /* thanh điều hướng trên cùng: tối đặc */
+  --nav-bg: #1f2421;
   --nav-item: rgba(255, 255, 255, 0.8);
   --nav-item-hover: rgba(255, 255, 255, 0.08);
   --nav-active-bg: rgba(255, 255, 255, 0.14);
   --nav-active-edge: rgba(255, 255, 255, 0.3);
-  --glass-light: rgba(255, 255, 255, 0.45); /* kính sáng: khung Trợ lý điều phối */
+  --glass-light: rgba(255, 255, 255, 0.45);
   --glass-light-edge: rgba(255, 255, 255, 0.7);
   --glass-filter: blur(var(--glass-blur)) saturate(140%);
-  --float-bg: rgba(255, 255, 255, 0.96); /* thanh duyệt dính đáy: gần đặc, không blur */
-  --glass-dark: #1f2421; /* thanh tab điện thoại: đặc, không blur */
-  --card-bg: #ffffff; /* nội dung: trắng đặc */
+  --float-bg: rgba(255, 255, 255, 0.96);
+  --glass-dark: #1f2421;
+  --card-bg: #ffffff;
   --card-edge: rgba(255, 255, 255, 0.9);
   --card-shadow: 0 8px 24px rgba(30, 40, 50, 0.08);
   --focus-ring: 0 0 0 2px #fff, 0 0 0 5px #1a1f1c;
 
-  /* Nền toàn trang (lớp cố định phía sau mọi thứ): #F4F6F8 + 4 mảng pastel lớn, mờ dần ra ngoài */
   --bg-base: #f4f6f8;
   --bg-image:
     radial-gradient(50% 55% at 0% 0%, #bfe3d6 0%, transparent 70%),

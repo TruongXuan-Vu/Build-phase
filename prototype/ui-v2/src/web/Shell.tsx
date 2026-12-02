@@ -39,7 +39,6 @@ function useChatWidth() {
   return [w, set] as const
 }
 
-/** Thanh chọn trang, nằm trong vùng nội dung (thanh trên cùng không còn điều hướng trang). */
 function PageBar({ items, view, go }: { items: { v: View; l: string; i: string }[]; view: View; go: (v: View) => void }) {
   return (
     <nav aria-label="Các trang" className="surface no-scrollbar flex gap-1 overflow-x-auto p-1.5">
@@ -56,7 +55,6 @@ function PageBar({ items, view, go }: { items: { v: View; l: string; i: string }
   )
 }
 
-/** Thanh chia giữa chat và nội dung: kéo chuột/ngón tay, hoặc dùng phím mũi tên khi có focus. Bấm đúp để về mặc định. */
 function Resizer({ w, set }: { w: number; set: (v: number) => void }) {
   const drag = useRef<{ x: number; w: number } | null>(null)
   const [active, setActive] = useState(false)
@@ -84,7 +82,6 @@ function Resizer({ w, set }: { w: number; set: (v: number) => void }) {
   )
 }
 
-/** Tràn màn hình: nền pastel cố định (lớp 1) > thanh điều hướng trên cùng kiểu Waybar, tối đặc (lớp 2) + chat kính sáng (lớp 3) > nội dung trắng đặc (lớp 4). */
 export function WebShell() {
   const { s, d } = useStore()
   const { n, target } = bell(s)
@@ -116,7 +113,6 @@ export function WebShell() {
             <p className="on-bg-2 mt-1 text-[15px]">Thứ Tư, 02/12/2026 · {ROLE_LABEL[s.role]}</p>
           </div>
           <PageBar items={NAV[s.role]} view={view} go={(v) => d({ t: 'patch', v: { view: v } })} />
-          {/* Trang luôn giãn hết chiều cao còn lại: phần tử gốc của trang lấy flex-1 */}
           <div className="flex flex-1 flex-col *:flex-1">
             {forbidden ? <Forbidden forWho={forWho} home={() => d({ t: 'patch', v: { view: NAV[s.role][0].v } })} /> : <>
             {view === 'overview' && <Overview />}

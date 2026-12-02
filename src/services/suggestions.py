@@ -1,17 +1,3 @@
-"""Gợi ý người dạy thay (S-02 đến S-04) cho các tiết của một ca: nạp dữ liệu từ DB rồi gọi `src/core/ranking.py` (thuần, tất định).
-
-KHÔNG gọi LLM, KHÔNG ghi gì: chỉ trả đề xuất để thẻ `period_plan` và `replan` hiện; người điều phối chốt bằng nút. Ràng
-buộc cứng (`hard_constraints`: trùng tiết, cùng cơ sở, trần tiết nếu đơn vị cấu hình; trường mẫu không dùng trần), số ứng
-viên (`top_n`), thứ tự tiêu chí và cờ `rank_candidates` đều đọc từ khối `substitute` của pack. Pack không có khối
-`substitute` (vd bo07) thì không có gợi ý.
-
-Dữ liệu dùng: người dạy thay phải cùng tenant, có một vai trò (chính hoặc phụ) thuộc `substitute_roles`, không phải người
-xin nghỉ, và khi pack bật `same_campus` thì cùng cơ sở với đơn (đơn không có cơ sở thì lấy cơ sở của người xin nghỉ; vẫn
-không có thì không lọc và ghi cảnh báo `CAMPUS_UNKNOWN`); thời khóa biểu có hiệu lực vào từng ngày (`valid_from`,
-`valid_to`); ca nghỉ khác đang "sống" của họ; các tiết dạy thay họ đã nhận (đang hiệu lực hoặc đã xong) trong tuần và tháng
-liên quan.
-"""
-
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -34,7 +20,7 @@ CAMPUS_UNKNOWN = "Đơn và người xin nghỉ đều chưa có cơ sở: gợi
 
 @dataclass(frozen=True)
 class Plan:
-    suggestions: dict[str, Proposal]  # {period_id: đề xuất}
+    suggestions: dict[str, Proposal]
     impact: tuple[ImpactNote, ...]
 
 
@@ -49,10 +35,8 @@ def _need(p: CasePeriod) -> ranking.Need:
 def build_world(
     session: Session, case: Case, needs: list[CasePeriod], cfg: ApprovalConfig, *, exclude: dict[str, set[str]]
 ) -> ranking.World:
-    """Dữ liệu cho bộ lọc và xếp thứ tự: người dạy thay tiềm năng, tiết bận, tải theo ngày/tuần, tiết dạy thay trong tháng."""
     tenant = case.tenant_id
     campus = substitute_campus(session, case, cfg)
-    # Vai trò lọc trong Python: vai trò phụ nằm trong cột JSON (người có vai trò phụ giáo viên vẫn dạy thay được)
     people = [
         u
         for u in session.scalars(
@@ -69,7 +53,6 @@ def build_world(
     ids = [u.id for u in people]
     days = sorted({p.date for p in needs})
     first, last = days[0], days[-1]
-    # Khoảng cần xét: các tuần chứa tiết (tải tuần) và các tháng chứa tiết (số tiết dạy thay trong tháng)
     range_from = min(_week_start(first), first.replace(day=1))
     next_month = (last.replace(day=28) + timedelta(days=4)).replace(day=1)
     range_to = max(_week_start(last) + timedelta(days=6), next_month - timedelta(days=1))
@@ -97,7 +80,7 @@ def build_world(
     week_load: Counter = Counter()
     d = range_from
     while d <= range_to:
-        if d.weekday() < 6:  # T2 đến T7
+        if d.weekday() < 6:
             for tid, slots in slots_by_teacher.items():
                 lessons = {s.period for s in slots if s.weekday == d.isoweekday() and periods.slot_valid_on(s, d)}
                 for period in lessons:
@@ -173,7 +156,6 @@ def build_world(
 
 
 def exam_slots(session: Session, tenant_id: str, days: list[date]) -> frozenset[tuple[str, date, int]]:
-    """(lớp, ngày, tiết) có lịch kiểm tra trong các ngày `days`."""
     if not days:
         return frozenset()
     rows = session.execute(
@@ -221,25 +203,20 @@ def _limits(rule) -> ranking.Limits:
 
 @dataclass(frozen=True)
 class Replay:
-    """Tính lại việc xếp hạng cho MỘT tiết đã có người, như lúc chưa tính phân công này (để giải trình, không ghi gì)."""
-
-    ranked: tuple[ranking.Choice, ...]  # mọi người đủ điều kiện, theo thứ tự tiêu chí của pack
-    excluded: dict[str, int]  # lý do loại -> số người (ẩn danh)
-    criteria: tuple[str, ...]  # tiêu chí đang dùng, theo thứ tự ưu tiên
-    ranked_by_pack: bool  # False: pack tắt xếp hạng, ranked chỉ theo id
+    ranked: tuple[ranking.Choice, ...]
+    excluded: dict[str, int]
+    criteria: tuple[str, ...]
+    ranked_by_pack: bool
 
 
 def replay_for_period(
     session: Session, case: Case, period: CasePeriod, chosen_id: str, counted: bool, cfg: ApprovalConfig, pack: Pack | None
 ) -> Replay | None:
-    """Gọi lại ĐÚNG engine `ranking.suggest` cho tiết `period` với dữ liệu hiện tại, trừ phần phân công đang xét
-    (`counted`: bản ghi của `chosen_id` đang được đếm là đang hiệu lực hoặc đã xong). Pack không có khối `substitute`
-    hoặc tiết đại diện cả ca (không có số tiết) thì None."""
     if pack is None or pack.substitute is None or period.period is None:
         return None
     rule = pack.substitute
     world = build_world(session, case, [period], cfg, exclude={})
-    if counted:  # bỏ chính phân công này khỏi tải của người được chọn
+    if counted:
         d, wk, ym = period.date, ranking.iso_week(period.date), (period.date.year, period.date.month)
         for counter, key in (
             (world.year_substitutes, chosen_id),
@@ -247,8 +224,8 @@ def replay_for_period(
             (world.day_load, (chosen_id, d)),
             (world.week_load, (chosen_id, wk)),
         ):
-            if counter.get(key, 0) > 0:  # type: ignore[union-attr]
-                counter[key] -= 1  # type: ignore[index,operator]
+            if counter.get(key, 0) > 0:
+                counter[key] -= 1
         world.busy = world.busy - {(chosen_id, d, period.period)}
     if rule.warn_on_exam:
         world.exams = exam_slots(session, case.tenant_id, [period.date])
@@ -269,9 +246,6 @@ def replay_for_period(
 def suggest_for_periods(
     session: Session, case: Case, targets: list[CasePeriod], cfg: ApprovalConfig, pack: Pack | None
 ) -> Plan:
-    """Gợi ý cho các tiết `targets` của ca (tiết đang open để bố trí, hoặc đang xin miễn để lập lại phương án).
-
-    Tiết xin miễn không gợi ý lại cho người đã từng được bố trí hoặc đã xin miễn tiết đó."""
     if pack is None or pack.substitute is None or not targets:
         return Plan({}, ())
     rule = pack.substitute
@@ -293,7 +267,7 @@ def suggest_for_periods(
     )
     note = ranking.RANKING_NOTE if rule.rank_candidates else ranking.UNRANKED_NOTE
     proposals = {s.need.period_id: to_proposal(s, note) for s in results}
-    impact = tuple(ImpactNote(text=t, tone=tone) for t, tone in ranking.impact_lines(results))  # type: ignore[arg-type]
+    impact = tuple(ImpactNote(text=t, tone=tone) for t, tone in ranking.impact_lines(results))
     if cfg.substitute_same_campus and substitute_campus(session, case, cfg) is None:
         impact = (ImpactNote(text=CAMPUS_UNKNOWN, tone="warning"), *impact)
     return Plan(proposals, impact)

@@ -7,8 +7,6 @@ import { periodLabel, weekLabel } from '../data/dates'
 import { SUBJECTS } from '../data/subjects'
 import { slotLabel } from './PlanPanel'
 
-/** Ghi chú bàn giao người nghỉ viết cho từng tiết. Trợ lý tách bản nháp từ giáo án; người nghỉ xem lại rồi mới lưu.
- *  Người dạy thay chỉ thấy ghi chú sau khi đơn được duyệt. */
 export function HandoverSection() {
   const { s, d } = useStore()
   const L = s.leave
@@ -45,7 +43,6 @@ export function HandoverSection() {
   )
 }
 
-/** Theo dõi dạy bù sau khi duyệt: hẹn giờ nếu chưa có, đổi giờ, xem đã dạy bù chưa. */
 export function MakeupSection() {
   const { s, d } = useStore()
   const rows = makeupRows(s)

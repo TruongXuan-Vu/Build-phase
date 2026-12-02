@@ -1,10 +1,3 @@
-"""Synthesize node — gọi LLM, parse ra AgentAnswer (C1, inspire team 009/012).
-
-Pattern: ưu tiên `with_structured_output` (ép schema ở layer LLM). Nếu provider
-không hỗ trợ (vd mock, một số model) → fallback: gọi thường + parse JSON thủ công
-+ validate bằng Pydantic. Graceful degradation, KHÔNG silent fail.
-"""
-
 from __future__ import annotations
 
 import json
@@ -19,7 +12,6 @@ logger = logging.getLogger(__name__)
 
 
 async def synthesize_node(state: AgentState) -> dict:
-    """Gọi LLM, parse ra AgentAnswer, ghi vào state."""
     iteration = state.get("iteration", 0)
     query = state.get("query", "")
     context = state.get("context", "")
@@ -38,7 +30,7 @@ async def synthesize_node(state: AgentState) -> dict:
     try:
         llm = get_llm()
         answer = await _get_structured_answer(llm, messages)
-    except Exception as e:  # noqa: BLE001 — log + fallback, không silent (anti-pattern team 002)
+    except Exception as e:
         logger.exception("synthesize_node LLM failed (iteration %s)", iteration)
         return {
             "quality_result": {"status": "FAILED", "reason": f"llm_error: {e}"},
@@ -55,12 +47,10 @@ async def synthesize_node(state: AgentState) -> dict:
 
 
 async def _get_structured_answer(llm, messages) -> AgentAnswer:
-    """Thử with_structured_output; fallback parse JSON thủ công."""
     try:
         structured = llm.with_structured_output(AgentAnswer)
         return await structured.ainvoke(messages)
     except NotImplementedError:
-        # Provider không hỗ trợ structured output (vd mock, model cũ).
         logger.info("with_structured_output unsupported — fallback JSON parse.")
         res = await llm.ainvoke(messages)
         content = getattr(res, "content", str(res))
@@ -68,9 +58,7 @@ async def _get_structured_answer(llm, messages) -> AgentAnswer:
 
 
 def _parse_answer(content: str) -> AgentAnswer:
-    """Parse JSON từ content LLM, validate bằng AgentAnswer schema."""
     text = content.strip()
-    # Bỏ wrapping ```json ...``` nếu có
     if text.startswith("```"):
         text = text.strip("`")
         if text.lower().startswith("json"):
@@ -84,6 +72,5 @@ def _parse_answer(content: str) -> AgentAnswer:
 
 
 def _render_answer(answer: AgentAnswer) -> str:
-    """Render answer thành chuỗi user-facing + citation inline."""
     cites = " ".join(f"[cite:{cid}]" for cid in answer.citation_ids)
     return f"{answer.answer} {cites}".strip()

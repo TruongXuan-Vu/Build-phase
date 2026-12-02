@@ -6,7 +6,6 @@ import { tLabel } from '../data/school'
 import { periodLabel } from '../data/dates'
 import { coverOpen, leaveDate, pkg, useStore, type State } from '../state/store'
 
-/** Một dòng nhật ký: ai làm gì, lúc nào, với cái gì. Backend ghi mọi thao tác đổi dữ liệu; trang này chỉ đọc. */
 interface Entry { day: string; time: string; who: string; action: string; object: string; detail: string }
 
 const TODAY = '02/12/2026'
@@ -14,21 +13,18 @@ function entries(s: State): Entry[] {
   const L = s.leave, vice = STAFF.vice.name, head = tLabel(HEAD), me = tLabel(ABSENT)
   const out: Entry[] = []
   const add = (time: string, who: string, action: string, object: string, detail = '', day = TODAY) => out.push({ day, time, who, action, object, detail })
-  // Ca hôm nay
   add('06:40', tLabel(TODAY_ABSENT), 'Gửi đơn', `Đơn nghỉ ốm ${TODAY}`, `${TODAY_PKG.length} tiết`)
   add('06:52', vice, 'Duyệt', `Đơn nghỉ ốm của ${tLabel(TODAY_ABSENT)}`, `${TODAY_COMMITTED.size}/${TODAY_PKG.length} tiết đã có người`)
   for (const p of TODAY_PKG) {
     if (s.picks[p.key]) add('07:30', head, 'Phân công', `Lớp ${p.cell.class} · ${periodLabel(p.cell.period)} hôm nay`, s.picks[p.key] === 'tuhoc' ? 'Tiết đã qua: ghi nhận lớp tự học, cần dạy bù' : `${tLabel(s.picks[p.key])} dạy thay (gấp)`)
     if (s.noshow[p.key]) add('07:05', head, 'Báo người thay vắng', `Lớp ${p.cell.class} · ${periodLabel(p.cell.period)} hôm nay`, 'Tiết quay lại "Tiết cần người"')
   }
-  // Nhờ dạy thay ngày mai
   const cw = `Lớp ${COVER_REQ.cell.class} · ${periodLabel(COVER_REQ.cell.period)} 03/12/2026`
   add('08:10', head, 'Phân công', cw, `Phân công ${me}`)
   if (s.cover.reply === 'accepted' || s.cover.reply === 'exempt') add('08:40', me, 'Xác nhận dạy thay', cw)
   if (s.cover.reply === 'declined') add('08:40', me, 'Từ chối phân công', cw, s.cover.reason)
   if (s.cover.reply === 'exempt') add('09:00', me, 'Xin miễn', cw, s.cover.reason)
   if (coverOpen(s) && s.asks.coverReq) add('09:05', head, 'Phân công', cw, `Phân công ${tLabel(s.asks.coverReq)}`)
-  // Đơn tuần sau
   const lo = `Đơn ${L.type.toLowerCase()} ${leaveDate(s)} của ${me}`
   if (L.phase === 'submitted' || L.phase === 'committed' || L.withdrawn) add('09:12', me, 'Gửi đơn', lo, `${pkg(s).length} tiết`)
   if (L.returned) add('09:40', vice, 'Trả lại cho tổ trưởng', lo, L.returned)
@@ -36,10 +32,8 @@ function entries(s: State): Entry[] {
   if (L.cert) add('10:02', me, 'Nộp giấy khám', lo)
   if (L.cancelReq) add('10:15', me, 'Xin hủy nghỉ', lo)
   if (L.withdrawn) add('10:20', me, 'Rút đơn', lo)
-  // Dữ liệu trường
   if (s.imp.phase === 'applied') add('15:30', STAFF.admin.name, 'Nạp thời khóa biểu', 'Thời khóa biểu học kỳ I', 'Hiệu lực từ 07/12/2026', '01/12/2026')
   if (s.dataChange === 'applied') add('10:30', STAFF.admin.name, 'Sửa dữ liệu qua trợ lý', 'Phân công chuyên môn', 'Đổi giáo viên dạy một lớp từ 14/12/2026')
-  // Dữ liệu mẫu cũ hơn
   add('16:05', head, 'Phân công', 'Lớp 8C · Tiết 1 hôm nay', 'Dữ liệu mẫu', '01/12/2026')
   add('08:20', vice, 'Duyệt', 'Đơn nghỉ việc riêng 25/11/2026', 'Dữ liệu mẫu', '24/11/2026')
   const key = (e: Entry) => e.day.split('/').reverse().join('') + e.time
@@ -48,7 +42,6 @@ function entries(s: State): Entry[] {
 
 const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`
 
-/** Nhật ký thay đổi toàn trường (một cơ sở): lọc theo người, hành động, ngày; xuất CSV. */
 export function AuditView() {
   const { s } = useStore()
   const all = useMemo(() => entries(s), [s])

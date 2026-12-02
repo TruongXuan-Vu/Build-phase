@@ -1,18 +1,3 @@
-"""Nạp domain pack từ file YAML, kiểm tra hợp lệ và cache.
-
-Dùng: `from src.packs import get_pack` rồi `get_pack().approval.approver_role`. Pack chọn bằng biến môi trường
-PACK_PATH (mặc định packs/truong-thcs.yaml); đổi pack không sửa code (XD-01).
-
-Lỗi cấu hình ném `PackError` với thông điệp nêu đường dẫn file và đường dẫn khóa, ví dụ:
-
-    Pack không hợp lệ (packs/x.yaml):
-      - approval.approver_role: thiếu khóa bắt buộc
-      - substitute.hard_constraints.max_periods_per_day: phải >= 1 (nhận -3)
-
-Đã nối vào engine duyệt và router: `get_approval_config()` (src/core/approval_config.py) dựng từ `get_pack()`;
-route đọc vai trò qua `require_config_roles` (src/core/auth.py). Pack sai thì app dừng ngay lúc khởi động.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -26,14 +11,11 @@ from pydantic import ValidationError
 from src.config import get_settings
 from src.packs.models import Pack
 
-# Thư mục gốc repo (src/packs/loader.py -> parents[2]); PACK_PATH tương đối được tính từ đây
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-MAX_PACK_BYTES = 1_000_000  # pack là cấu hình nhỏ; từ chối file lớn bất thường (YAML lồng sâu, alias bomb)
+MAX_PACK_BYTES = 1_000_000
 
 
 class PackError(ValueError):
-    """Pack không đọc được hoặc không hợp lệ. `errors` là danh sách "đường.dẫn.khóa: lý do"."""
-
     def __init__(self, source: str, errors: list[str]):
         self.source = source
         self.errors = errors
@@ -42,7 +24,6 @@ class PackError(ValueError):
 
 
 def _loc(loc: tuple[Any, ...]) -> str:
-    """('approval', 'requester_roles', 0) -> 'approval.requester_roles[0]'."""
     out = ""
     for part in loc:
         if isinstance(part, int):
@@ -53,7 +34,6 @@ def _loc(loc: tuple[Any, ...]) -> str:
 
 
 def _num(value: Any) -> Any:
-    """0.0 -> 0 cho thông báo gọn (giới hạn khai báo dạng float vẫn hiện như số nguyên)."""
     return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
@@ -92,14 +72,12 @@ def _describe(err: Mapping[str, Any]) -> str:
             }[kind]
             return f"sai kiểu, cần {wanted} (nhận {shown})"
         case "value_error":
-            # ValueError do model tự ném: msg có dạng "Value error, <lý do>"
             return str(err["msg"]).removeprefix("Value error, ")
         case _:
             return str(err["msg"])
 
 
 def parse_pack(data: Any, source: str = "<bộ nhớ>") -> Pack:
-    """Kiểm tra dữ liệu đã đọc từ YAML và trả về Pack bất biến."""
     if not isinstance(data, dict):
         raise PackError(source, ["(gốc): pack phải là một bảng khóa-giá trị"])
     try:
@@ -109,7 +87,6 @@ def parse_pack(data: Any, source: str = "<bộ nhớ>") -> Pack:
 
 
 def load_pack(path: str | Path) -> Pack:
-    """Đọc một file YAML (yaml.safe_load) thành Pack. Đường dẫn tương đối tính từ thư mục gốc repo."""
     p = Path(path)
     if not p.is_absolute():
         p = PROJECT_ROOT / p
@@ -138,10 +115,8 @@ def _cached(path: str) -> Pack:
 
 
 def get_pack() -> Pack:
-    """Pack đang dùng (đường dẫn từ PACK_PATH), nạp một lần rồi cache. Lỗi cấu hình thì ném PackError ngay lần gọi đầu."""
     return _cached(get_settings().pack_path)
 
 
 def reload_pack() -> None:
-    """Bỏ cache để lần `get_pack()` sau nạp lại từ file (dùng trong test hoặc khi sửa pack lúc chạy)."""
     _cached.cache_clear()

@@ -14,12 +14,10 @@ import { effectivePlan, leaveDate, leaveScope, packageFor, pkg, useStore, type S
 import type { Cell, Day } from '../data/types'
 import { useActions } from '../state/actions'
 
-/** Thẻ đơn trong danh sách của giáo viên: đơn hiện tại (theo kịch bản) + đơn cũ (dữ liệu mẫu). */
 export interface LeaveCard { id: string; type: string; date: string; periods: number; reason: string; status: string; tone: Tone; sample?: boolean }
 
 const RECENT = 2
 export function leaveCards(s: State): LeaveCard[] {
-  // Chỉ giữ vài đơn gần nhất; toàn bộ đơn cũ (lọc theo tháng) ở trang Lịch sử
   const past: LeaveCard[] = PAST_LEAVES.slice(-RECENT).map((p) => ({ id: p.id, type: p.type, date: p.date, periods: p.periods, reason: p.reason, status: p.status, tone: 'committed', sample: true }))
   const L = s.leave, ph = L.phase
   const base = { type: L.type, date: leaveDate(s), periods: pkg(s).length, reason: L.reason }
@@ -37,7 +35,6 @@ const periodName = (p: { cell: Pick<Cell, 'period' | 'class' | 'subject'> }) => 
   return `${periodLabel(c.period)} · Lớp ${c.class} · ${c.subject ? SUBJECTS[c.subject].short : ''}`
 }
 
-/** Sau khi duyệt, người xin nghỉ mới thấy tiết của mình được bố trí ra sao (để bàn giao bài). */
 function arrangedText(s: State, key: string) {
   const e = effectivePlan(s, key)!
   if (s.leave.held.includes(key)) return 'Tổ trưởng đang chốt người cho tiết này; bạn sẽ được báo'
@@ -86,7 +83,6 @@ function CardBody({ c, s }: { c: LeaveCard; s: State }) {
 
 export const LEAVE_TYPES = ['Nghỉ ốm', 'Nghỉ việc riêng', 'Đi công tác, tập huấn', 'Khác']
 
-/** Bản nháp sửa được: loại nghỉ, ngày, buổi / từng tiết, lý do. Đổi ngày thì danh sách tiết tính lại. */
 function DraftFields() {
   const { s, d } = useStore()
   const L = s.leave
@@ -123,7 +119,6 @@ function DraftFields() {
   )
 }
 
-/** Giấy khám cho nghỉ ốm: nộp được bất cứ lúc nào (bản thử chỉ ghi tên file, không tải lên đâu). */
 function CertRow() {
   const { s, d } = useStore()
   const c = s.leave.cert
@@ -138,7 +133,6 @@ function CertRow() {
   )
 }
 
-/** Nội dung popup chi tiết một đơn. Trước khi duyệt: chỉ gợi ý giờ dạy bù, không thấy ai dạy thay. */
 function Detail({ id }: { id: string }) {
   const { s, d } = useStore()
   const L = s.leave
@@ -165,7 +159,7 @@ function Detail({ id }: { id: string }) {
           <dt className="text-ink-2">Loại, lý do</dt><dd className="text-ink">{L.type}, {L.reason}</dd>
         </dl>
       )}
-      {ph === 'committed' && <><MakeupSection /><HandoverSection /></>}{/* đơn đã duyệt: việc còn phải làm lên đầu */}
+      {ph === 'committed' && <><MakeupSection /><HandoverSection /></>}
       {L.type === 'Nghỉ ốm' && <CertRow />}
       {L.type === 'Nghỉ ốm' ? (ph === 'committed' ? (
         <details className="rounded-xl border border-line bg-neutral-bg px-3">
@@ -249,7 +243,6 @@ export function LeaveDetailDialog({ sheet = false }: { sheet?: boolean }) {
   )
 }
 
-/** Trang "Đơn của tôi" trên web: DUY NHẤT một cover flow các đơn; bấm thẻ giữa để mở chi tiết. */
 export function MyLeaveView() {
   const { s, d } = useStore()
   const act = useActions()

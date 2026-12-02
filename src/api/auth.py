@@ -1,12 +1,4 @@
-"""Xác thực: POST /auth/login, /auth/switch-role, /auth/refresh, /auth/logout và GET /me (docs/api-contract.md).
-
-Người có nhiều vai trò (T-046): token mang MỘT vai trò đang dùng. Đăng nhập không gửi `role` thì dùng vai trò chính;
-`roles` trong phản hồi liệt kê mọi vai trò để màn S0 cho chọn, rồi `POST /auth/switch-role` cấp token cho vai trò khác.
-
-Giữ đăng nhập qua tải lại trang: access token vẫn chỉ nằm trong bộ nhớ của trang (trả trong body như cũ). Đăng nhập và
-đổi vai trò đặt thêm cookie httpOnly `p069_refresh` (JavaScript không đọc được, chỉ gửi tới /api/v1/auth) chứa token làm
-mới. Trang tải lại gọi POST /auth/refresh để lấy access token mới; POST /auth/logout xóa cookie. Hai endpoint dùng
-cookie này bắt buộc có header `X-Requested-With`: biểu mẫu từ trang khác không đặt được header, và fetch khác nguồn bị
+"""Hai endpoint dùng cookie này bắt buộc có header `X-Requested-With`: biểu mẫu từ trang khác không đặt được header, và fetch khác nguồn bị
 CORS chặn ở bước preflight, nên trang lạ không gọi thay người dùng được (chống CSRF, cả khi SameSite=none).
 """
 
@@ -36,13 +28,13 @@ from src.services.auth import authenticate
 router = APIRouter(tags=["auth"])
 
 REFRESH_COOKIE = "p069_refresh"
-REFRESH_COOKIE_PATH = "/api/v1/auth"  # cookie không đi kèm các lời gọi API khác
+REFRESH_COOKIE_PATH = "/api/v1/auth"
 
 
 class LoginRequest(BaseModel):
     email: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=256)
-    role: str | None = Field(default=None, min_length=1, max_length=32)  # bỏ trống = vai trò chính
+    role: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class SwitchRoleRequest(BaseModel):
@@ -51,7 +43,7 @@ class SwitchRoleRequest(BaseModel):
 
 class RoleOption(BaseModel):
     role: str
-    label: str  # tên hiển thị từ pack (khối `roles`), không có thì là chính mã vai trò
+    label: str
 
 
 class UserOut(BaseModel):
@@ -59,8 +51,8 @@ class UserOut(BaseModel):
     tenant_id: str
     email: str
     name: str
-    role: str  # vai trò đang dùng trong phiên
-    roles: list[RoleOption] = []  # mọi vai trò của người này, vai trò chính trước
+    role: str
+    roles: list[RoleOption] = []
     teacher_id: str | None = None
     department: str | None = None
     campus_id: str | None = None
@@ -96,13 +88,12 @@ def _pick(user: User, role: str | None) -> str:
 def _cookie_flags() -> dict:
     s = get_settings()
     secure = s.auth_cookie_secure
-    if secure is None:  # tự chọn: production hoặc SameSite=none thì chỉ gửi qua HTTPS
+    if secure is None:
         secure = s.app_env == "production" or s.auth_cookie_samesite == "none"
     return {"path": REFRESH_COOKIE_PATH, "httponly": True, "secure": secure, "samesite": s.auth_cookie_samesite}
 
 
 def _set_refresh_cookie(response: Response, user: User, role: str, session_started: datetime | None = None) -> None:
-    """Đặt (hoặc thay) cookie token làm mới. `session_started` giữ nguyên qua các lần làm mới để phiên có hạn tổng."""
     s = get_settings()
     now = datetime.now(UTC)
     started = session_started or now
@@ -115,7 +106,6 @@ def _set_refresh_cookie(response: Response, user: User, role: str, session_start
 
 
 def _refresh_claims(cookie: str | None) -> RefreshClaims | None:
-    """Token làm mới trong cookie nếu còn dùng được; không có hoặc hỏng thì None (không ném lỗi)."""
     if not cookie:
         return None
     try:

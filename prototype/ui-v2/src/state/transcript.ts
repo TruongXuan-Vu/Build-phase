@@ -27,7 +27,6 @@ const todayLine = () => {
   return { n, open }
 }
 
-/** Nội dung hội thoại "đã ổn định" theo vai trò và bước của kịch bản (hàm thuần: liên kết sâu dựng lại được). */
 export function transcript(s: State): Msg[] {
   const out: Msg[] = []
   const { n, open } = todayLine()

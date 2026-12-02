@@ -47,7 +47,7 @@ export function MOverview() {
   const { s } = useStore()
   const [day, setDay] = useState<Day>(TODAY_DAY)
   const self = s.role === 'teacher'
-  const [week, setWeek] = useState(self) // giáo viên: Tổng quan mở sẵn lịch cả tuần
+  const [week, setWeek] = useState(self)
   const [cls, setCls] = useState(TODAY_PKG[0].cell.class)
   const ov = todayOverlays(s)
   if (s.ui === 'loading') return <div className="space-y-3"><Skeleton className="h-40" /><Skeleton className="h-80" /></div>
@@ -83,7 +83,7 @@ export function MTimetable() {
   const cls = teacher ? (s.tt.peek ?? own) : own
   const pick = (c: string) => (teacher ? d({ t: 'tt', v: { peek: c } }) : setCls(c))
   const ov = w === 1 ? leaveOverlays(s) : todayOverlays(s)
-  const self = teacher && !s.tt.peek // giáo viên: lịch của mình, hoặc xem một lớp
+  const self = teacher && !s.tt.peek
   return (
     <section className="surface-solid space-y-3 p-3" aria-label="Thời khóa biểu">
       <div className="flex items-center gap-2">

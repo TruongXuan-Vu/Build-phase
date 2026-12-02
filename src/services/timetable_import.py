@@ -1,17 +1,8 @@
-"""Đọc file thời khóa biểu .xls của trường và xuất JSON ẨN DANH để nạp vào `timetable_slots` (T-025).
-
-Dữ liệu thật: file gốc KHÔNG vào repo; tên giáo viên thật KHÔNG vào repo, test, log hay dịch vụ ngoài. Hàm ở đây chỉ trả
-mã ẩn danh (GV01, GV02...) và BÁO CÁO CHỈ GỒM SỐ ĐẾM, VỊ TRÍ Ô VÀ MÃ BĂM, không bao giờ in nội dung ô lạ (chân trang
-của file có chữ ký tên người). Bảng đối chiếu tên thật với mã nằm trong một file cục bộ do người chạy chỉ định (mặc định
-trong `data/`, đã gitignore).
-
-Cấu trúc file (đã khảo sát): mỗi sheet có hàng nhãn bắt đầu bằng "Thứ", rồi cột "Tiết" và các lớp 6A, 6B... mỗi lớp
+"""Cấu trúc file (đã khảo sát): mỗi sheet có hàng nhãn bắt đầu bằng "Thứ", rồi cột "Tiết" và các lớp 6A, 6B... mỗi lớp
 chiếm 2 cột (Môn | GV); cột Thứ chỉ ghi ở dòng đầu của mỗi ngày; một ô GV có thể chứa 2 người (ngăn bằng xuống dòng hoặc
 "/", vd KHTN, LS&ĐL); dòng không có GV (sinh hoạt dưới cờ, giao ban, ôn tập, chân trang) không phải tiết dạy. Sheet
 không có cột GV (sheet chiều: hoạt động tự do) bị bỏ qua. Tiêu đề trong file không đáng tin nên không đọc; ngày áp dụng
 do người nạp truyền (`valid_from`).
-
-`xlrd` chỉ cần khi mở file .xls thật (requirements-dev.txt), nên chỉ import bên trong `open_workbook`.
 """
 
 from __future__ import annotations
@@ -33,7 +24,7 @@ DEFAULT_ALIASES = Path(__file__).resolve().parents[2] / "config" / "subject_alia
 FORMAT_VERSION = 1
 CLASS_RE = re.compile(r"^\s*([6-9][A-Za-z]\d?)\s*$")
 TEACHER_SPLIT = re.compile(r"[\n/;]+")
-LABEL_DAY = "thu"  # fold("Thứ")
+LABEL_DAY = "thu"
 
 
 class SheetLike(Protocol):
@@ -45,7 +36,6 @@ class SheetLike(Protocol):
 
 
 def fold(text: Any) -> str:
-    """Khóa so khớp: bỏ dấu, đ -> d, chữ thường, mọi dấu câu thành một khoảng trắng, gộp khoảng trắng."""
     s = unicodedata.normalize("NFD", str(text)).replace("đ", "d").replace("Đ", "D")
     s = "".join(ch for ch in s if not unicodedata.combining(ch)).lower()
     return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
@@ -65,11 +55,9 @@ def short_hash(text: str) -> str:
 
 @dataclass(frozen=True)
 class Aliases:
-    """Bảng chuẩn hóa tên môn (config/subject_aliases.yaml)."""
-
-    canonical: Mapping[str, str]  # khóa đã fold -> tên môn chuẩn
-    departments: Mapping[str, str]  # tên môn chuẩn -> tổ chuyên môn
-    non_lesson: Mapping[str, str]  # khóa đã fold -> loại dòng không phải tiết dạy
+    canonical: Mapping[str, str]
+    departments: Mapping[str, str]
+    non_lesson: Mapping[str, str]
 
     @classmethod
     def load(cls, path: Path = DEFAULT_ALIASES) -> Aliases:
@@ -88,12 +76,12 @@ class Aliases:
 
 @dataclass
 class RawSlot:
-    teacher_key: str  # tên thật đã chuẩn hóa: CHỈ dùng trong bộ nhớ để ẩn danh, không bao giờ ghi ra
+    teacher_key: str
     class_id: str
     subject: str
-    weekday: int  # 1 = thứ Hai ... 6 = thứ Bảy
+    weekday: int
     period: int
-    cell: str  # vị trí ô, vd "r12c5", chỉ để báo cáo
+    cell: str
 
 
 @dataclass
@@ -102,14 +90,13 @@ class SheetResult:
     slots: list[RawSlot] = field(default_factory=list)
     classes: list[str] = field(default_factory=list)
     skipped_reason: str | None = None
-    non_lesson: Counter = field(default_factory=Counter)  # loại -> số dòng không có giáo viên
+    non_lesson: Counter = field(default_factory=Counter)
     unknown_subjects: list[dict[str, Any]] = field(default_factory=list)
     multi_teacher_cells: int = 0
     duplicate_slots: int = 0
     rows_without_period: int = 0
     odd_days: int = 0
-    blocks: int = 1  # số khối buổi trong sheet (2 = sáng và chiều chung một sheet)
-    # Khối sáng dùng nhiều tiết hơn giờ chuông buổi sáng (BELL_MORNING_PERIODS): tiết chiều bị lệch giờ, cần kiểm tra
+    blocks: int = 1
     morning_periods_over_bell: int | None = None
 
 
@@ -127,14 +114,11 @@ def _bell_max_period() -> int:
 
 
 def periods_outside_bell(periods: Iterable[int]) -> list[int]:
-    """Số tiết không có trong giờ chuông (src/core/bell.py): không biết giờ vào/ra nên không tự ghi "đã dạy"."""
     limit = _bell_max_period()
     return sorted({p for p in periods if p > limit})
 
 
 def bell_warnings(periods: Iterable[int], sheets: Iterable[SheetResult] = ()) -> list[str]:
-    """Cảnh báo thời khóa biểu lệch giờ chuông, theo cấu hình BELL_* của máy đang chạy.
-    `sheets` chỉ có khi đọc file .xls (biết khối sáng dùng bao nhiêu tiết)."""
     out = [
         f"sheet #{i} buổi sáng có {r.morning_periods_over_bell} tiết, nhiều hơn BELL_MORNING_PERIODS: tiết buổi chiều "
         "sẽ lệch giờ chuông; sửa BELL_MORNING_PERIODS rồi nạp lại."
@@ -158,7 +142,6 @@ def _find_header(sheet: SheetLike) -> int | None:
 
 
 def _class_columns(sheet: SheetLike, header: int) -> tuple[list[tuple[str, int]], int | None]:
-    """[(lớp, cột Môn)] và hàng nhãn Môn/GV (None nếu sheet không có cột GV)."""
     labels = None
     if header + 1 < sheet.nrows:
         row = [fold(text_of(v)) for v in sheet.row_values(header + 1)]
@@ -192,13 +175,7 @@ def parse_sheet(sheet: SheetLike, aliases: Aliases) -> SheetResult:
     for r in range(labels + 1, sheet.nrows):
         row = sheet.row_values(r)
         if all(c < len(row) and text_of(row[c]).upper() == cls for cls, c in columns):
-            # Hàng tên lớp lặp lại = khối buổi sau trong cùng sheet (sáng rồi chiều), tiết lại đánh số từ 1. Đánh số nối
-            # tiếp tiết lớn nhất của khối trước (sáng 5 tiết thì chiều là 6, 7, 8): nếu không, một người dạy tiết 1 sáng
-            # và tiết 1 chiều bị coi là đứng hai lớp cùng lúc.
-            # Khối chiều (khối thứ hai) bắt đầu SAU số tiết buổi sáng của giờ chuông (src/core/bell.py, sáng 5 tiết thì
-            # chiều là 6..10) dù sheet buổi sáng chỉ dùng 4 tiết: nếu không, tiết 1 chiều thành "tiết 5" và bị coi là
-            # tiết 5 buổi sáng (tự ghi "đã dạy" trước khi lớp vào học).
-            # shortcut: giao diện hiện "Tiết 6" cho tiết 1 buổi chiều; cần nhãn buổi thì thêm số tiết buổi sáng vào pack.
+            # Hàng tên lớp lặp lại = khối buổi sau trong cùng sheet (sáng rồi chiều), tiết lại đánh số từ 1.
             used = block_max if result.blocks > 1 else max(block_max, _morning_periods())
             if result.blocks == 1 and block_max > _morning_periods():
                 result.morning_periods_over_bell = block_max
@@ -217,7 +194,7 @@ def parse_sheet(sheet: SheetLike, aliases: Aliases) -> SheetResult:
         period_cell = text_of(row[1]) if len(row) > 1 else ""
         if not period_cell.isdigit() or weekday is None:
             if any(text_of(v) for v in row[2:]):
-                result.rows_without_period += 1  # chân trang, ghi chú: không đọc nội dung
+                result.rows_without_period += 1
             continue
         block_max = max(block_max, int(period_cell))
         period = offset + int(period_cell)
@@ -252,8 +229,6 @@ def parse_sheet(sheet: SheetLike, aliases: Aliases) -> SheetResult:
 
 
 def _subjects_for(subject_raw: str, n_teachers: int, aliases: Aliases) -> list[str]:
-    """Môn cho từng giáo viên của một ô: ô môn có đúng n phần (ngăn bằng xuống dòng hoặc "/") thì ghép theo thứ tự, còn
-    lại mọi giáo viên dùng cùng một môn của ô."""
     if n_teachers > 1:
         parts = [p.strip() for p in TEACHER_SPLIT.split(subject_raw) if p.strip()]
         if len(parts) == n_teachers:
@@ -261,16 +236,7 @@ def _subjects_for(subject_raw: str, n_teachers: int, aliases: Aliases) -> list[s
     return [subject_raw] * n_teachers
 
 
-# ---------- tên tắt trùng người ----------
-
-
 def split_homonyms(slots: list[RawSlot]) -> tuple[list[RawSlot], dict[str, int]]:
-    """Tên tắt có thể trùng người (hai giáo viên cùng tên gọi): một "người" đứng hai lớp cùng thứ và tiết là điều không thể.
-
-    Với mỗi tên có xung đột, gom các lớp mà tên đó dạy thành các nhóm sao cho trong mỗi nhóm không có hai lớp cùng thứ và
-    tiết (tô màu đồ thị tham lam, lớp xét theo thứ tự khối rồi tên). Nhóm đầu giữ nguyên tên, nhóm sau thành "tên#2",
-    "tên#3"... (mã riêng sau khi ẩn danh). Tất cả các dòng của một lớp luôn thuộc cùng một nhóm. Trả (dòng mới, {tên: số
-    nhóm}); đây là suy đoán, nên báo cáo nêu số tên bị tách để người nạp kiểm lại. Không có xung đột thì không đổi gì."""
     by_name: dict[str, dict[str, set[tuple[int, int]]]] = defaultdict(lambda: defaultdict(set))
     for sl in slots:
         by_name[sl.teacher_key][sl.class_id].add((sl.weekday, sl.period))
@@ -306,12 +272,7 @@ def split_homonyms(slots: list[RawSlot]) -> tuple[list[RawSlot], dict[str, int]]
     return out, splits
 
 
-# ---------- ẩn danh ----------
-
-
 class TeacherMap:
-    """Đối chiếu tên thật (đã chuẩn hóa) -> mã GVnn. Lưu cục bộ để hai lần nạp (hai học kỳ) cho cùng một mã."""
-
     def __init__(self, codes: dict[str, str] | None = None):
         self.codes: dict[str, str] = dict(codes or {})
 
@@ -327,7 +288,6 @@ class TeacherMap:
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
 
     def code_for(self, keys: Iterable[str]) -> dict[str, str]:
-        """Gán mã cho tên chưa có (theo thứ tự chữ cái để kết quả xác định), giữ nguyên mã đã gán."""
         for key in sorted(set(keys) - set(self.codes)):
             self.codes[key] = f"GV{len(self.codes) + 1:02d}"
         return dict(self.codes)
@@ -336,7 +296,6 @@ class TeacherMap:
 def anonymize(
     results: list[SheetResult], aliases: Aliases, teacher_map: TeacherMap, *, valid_from: date, valid_to: date | None
 ) -> dict[str, Any]:
-    """JSON ẩn danh từ kết quả đọc các sheet: không chứa tên giáo viên, không chứa nội dung ô lạ."""
     slots = [s for r in results for s in r.slots]
     slots, splits = split_homonyms(slots)
     codes = teacher_map.code_for(s.teacher_key for s in slots)
@@ -382,7 +341,6 @@ def anonymize(
 
 
 def _teacher_conflicts(slots: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Một giáo viên đứng hai lớp khác nhau cùng thứ và tiết: có thể là dữ liệu sai (hoặc dạy ghép)."""
     where: dict[tuple[str, int, int], set[str]] = defaultdict(set)
     for s in slots:
         where[(s["teacher_id"], s["weekday"], s["period"])].add(s["class_id"])
@@ -404,7 +362,6 @@ def _report(
                 "skipped_reason": r.skipped_reason,
                 "classes": len(r.classes),
                 "blocks": r.blocks,
-                # Sáng có số tiết lớn hơn giờ chuông buổi sáng: tiết chiều đánh số lệch giờ chuông (cảnh báo, cần sửa)
                 "morning_periods_over_bell": r.morning_periods_over_bell,
                 "slots": len(r.slots),
                 "multi_teacher_cells": r.multi_teacher_cells,
@@ -412,7 +369,6 @@ def _report(
                 "non_lesson_rows": dict(r.non_lesson),
                 "rows_without_period_ignored": r.rows_without_period,
                 "odd_day_cells": r.odd_days,
-                # Môn chưa có trong config/subject_aliases.yaml: chỉ vị trí, độ dài và mã băm, KHÔNG in nội dung ô
                 "unknown_subjects": r.unknown_subjects,
             }
             for r in results
@@ -426,15 +382,11 @@ def _report(
             "periods_outside_bell": periods_outside_bell(s["period"] for s in slots),
         },
         "teacher_conflicts": conflicts,
-        # Tên tắt bị tách thành nhiều người vì một tên đứng hai lớp cùng thứ và tiết (suy đoán, cần kiểm lại)
         "homonym_splits": {"names_split": len(splits), "extra_identities": sum(n - 1 for n in splits.values())},
     }
 
 
-# ---------- đọc file ----------
-
-
-def open_workbook(path: Path):  # pragma: no cover - cần xlrd và file thật
+def open_workbook(path: Path):
     try:
         import xlrd
     except ImportError as exc:
@@ -444,12 +396,12 @@ def open_workbook(path: Path):  # pragma: no cover - cần xlrd và file thật
 
 def read_workbook(
     book, aliases: Aliases, sheet: str | None = None
-) -> list[SheetResult]:  # book: xlrd.Book hoặc đối tượng có .sheets() và .sheet_by_name()
+) -> list[SheetResult]:
     sheets = [book.sheet_by_name(sheet)] if sheet else book.sheets()
     results = [parse_sheet(s, aliases) for s in sheets]
     if sheet is None:
         used = [r for r in results if r.skipped_reason is None]
-        if len(used) > 1:  # nhiều sheet giảng dạy (vd "TKB sáng" và "TH"): lấy sheet đầu, để người nạp chọn --sheet nếu khác
+        if len(used) > 1:
             for extra in used[1:]:
                 extra.skipped_reason = "có nhiều sheet giảng dạy; chạy với --sheet để chọn sheet này"
                 extra.slots = []

@@ -40,7 +40,7 @@ export function MLeave() {
   const drafting = L.phase === 'drafting'
   const conflict = s.ui === 'conflict' && isBGH(s.role) && L.phase === 'submitted'
   return (
-    <div className={`space-y-3 ${isBGH(s.role) && L.phase === 'submitted' ? 'pb-56' : ''}`}>{/* chừa chỗ cho thanh duyệt dính phía dưới */}
+    <div className={`space-y-3 ${isBGH(s.role) && L.phase === 'submitted' ? 'pb-56' : ''}`}>
       {s.role === 'head' && <><OpenSlots /><TodayStatus /></>}
       <section className="surface-solid space-y-2 p-3">
         <p className="text-xs font-bold uppercase tracking-wide text-ink-3">Đơn {L.type.toLowerCase()}</p>
@@ -101,7 +101,6 @@ export function MLeave() {
         <details className="surface-solid p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 font-bold"><Icon n="calendar" size={18} />Xem trên thời khóa biểu tuần sau</summary>
           <div className="mt-2 space-y-2"><Legend /><Timetable compact mode="teacher" id={ABSENT} week={1} overlays={leaveOverlays(s)} caption="Thời khóa biểu tuần sau của giáo viên xin nghỉ" /></div></details>
       )}
-      {/* Thanh hành động dính, nằm trên thanh điều hướng */}
       {!drafting && (
         <div className="fixed inset-x-0 bottom-[84px] z-20 px-4">
           {s.role === 'teacher' && L.phase === 'draft' && <Button v="primary" big icon="send" className="w-full shadow-xl" disabled={!pkg(s).length} onClick={act.submit}>Gửi đơn ({pkg(s).length} tiết)</Button>}
@@ -115,7 +114,6 @@ export function MLeave() {
   )
 }
 
-/** Điện thoại, người xin nghỉ: danh sách đơn (không 3D trên màn nhỏ); chạm để mở chi tiết dạng sheet. */
 function MMyLeave() {
   const { s, d } = useStore()
   const cards = leaveCards(s).slice().reverse()

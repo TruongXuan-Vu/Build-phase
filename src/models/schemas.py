@@ -1,11 +1,3 @@
-"""Pydantic schemas — schema-first anti-hallucination (good practice #4, team 012).
-
-Vì sao tồn tại: output LLM không validate = không biết lúc nào agent bịa.
-Mọi output quan trọng (quyết định reasoning, câu trả lời cuối) PHẢI đi qua
-một Pydantic schema ở đây; sai schema → exception tường minh, không có
-silent fallback.
-"""
-
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -104,7 +96,6 @@ class AgentAnswer(BaseModel):
     answer: str = Field(min_length=1, max_length=2000, description="Câu trả lời cho user")
     citation_ids: list[str] = Field(default_factory=list, description="ID các chunk đã dùng, dạng ['chunk_1', ...]")
 
-    # Quy tắc conservative: khoanh vùng "uncertain" thay vì bịa "supported" (inspire team 012).
     def is_safe(self) -> bool:
         if self.verdict != "uncertain" and not self.citation_ids:
             return False

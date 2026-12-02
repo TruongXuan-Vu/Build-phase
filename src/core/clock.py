@@ -1,5 +1,3 @@
-"""Ngày hiện tại theo giờ Việt Nam (UTC+7, không có giờ mùa hè). Tách ra để test thay được."""
-
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -12,10 +10,8 @@ def now() -> datetime:
 
 
 def today() -> date:
-    """Hôm nay theo giờ Việt Nam."""
     return datetime.now(VN_TZ).date()
 
 
 def local_now() -> datetime:
-    """Bây giờ theo giờ Việt Nam, suy từ `now()` (test thay `now` là đổi được cả giờ lẫn ngày)."""
     return now().astimezone(VN_TZ)

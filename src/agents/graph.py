@@ -1,30 +1,3 @@
-"""Graph v2 — harness ReAct đúng: loop có hạn, router thật, HITL, checkpointer.
-
-Vì sao tồn tại: graph v1 (đúng lỗi trong e1-current-docs) có 2 node format
-chuỗi, should_continue() là no-op (error không bao giờ được set), tools
-không bao giờ được gọi. Bản v2 sửa cả bốn lỗi harness:
-
-  (a) ReAct loop có max_iterations (default 8) + node assess (self-
-      assessment) + node finalize_with_partial (escape hatch — luôn có
-      đường tới END, good practice #5 của team 011).
-  (b) Conditional edges THẬT: 4 router, mỗi router trả giá trị khác nhau
-      theo state (route_after_guardrail / route_after_reason /
-      route_after_act / route_after_assess).
-  (c) Checkpointer MemorySaver (langgraph 1.x import path) — bắt buộc để
-      interrupt()/resume hoạt động.
-  (d) HITL: tool rủi ro (RISKY_TOOL_NAMES) đi qua node human_review dùng
-      interrupt() + Command(resume=...). Tool rủi ro duy nhất hiện có là việc báo
-      cho người khác (gửi đơn, src/agents/tools/actions.py); thao tác ghi khác đi
-      qua nút thẻ.
-  (e) Verifier C-11 (node verify, src/agents/verifier.py): kiểm câu trả lời
-      cuối bằng code trước END (tự nhận đã ghi, trích dẫn bịa, quy định chưa tra).
-  (f) Không có OPENAI_API_KEY thì Trợ lý tắt: mọi câu nhận DISABLED_TEXT. Luật chặn trong
-      src/agents/guards.py chạy trước LLM (`guard_route`).
-
-build_graph() nhận reason_fn / generate_fn injectable để test không cần
-API key — mock LLM, không mock graph.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -50,19 +23,15 @@ __all__ = ["Command", "build_graph", "agent"]
 
 
 async def guardrail_check_node(state: AgentState) -> dict:
-    """Lớp guardrail 1 — chặn prompt injection TRƯỚC khi query chạm LLM."""
     try:
         guardrails.check_input(state.get("query", ""))
     except GuardrailViolation as exc:
-        # Từ chối tường minh — KHÔNG phải silent fallback: state ghi rõ lý do.
         return {"refusal_reason": exc.detail, "stage": "refusal"}
     return {"stage": "guardrail"}
 
 
 def make_entry_node(max_iterations: int):
-    """Seed state loop-limit MỘT lần ở entry — router sau chỉ đọc state.
-
-    Checkpointer giữ state theo thread_id, nên mỗi lượt chat mới phải reset các
+    """Checkpointer giữ state theo thread_id, nên mỗi lượt chat mới phải reset các
     field per-turn — nếu không refusal/tool_trace/iteration_count của lượt trước
     dính sang lượt sau. Resume HITL đi qua Command, không qua entry, nên an toàn.
     """
@@ -86,25 +55,16 @@ def make_entry_node(max_iterations: int):
     return entry_node
 
 
-# ---------------------------------------------------------------------------
-# Conditional edges THẬT — mỗi router trả về đích KHÁC NHAU theo state.
-# (should_continue() cũ trả về 1 trong 2 giá trị mà nhánh error không bao
-# giờ xảy ra — tức no-op. Bốn router dưới đây đều được test phủ.)
-# ---------------------------------------------------------------------------
-
 def route_after_guardrail(state: AgentState) -> str:
-    """Input bị chặn -> finalize (nhắn từ chối); hợp lệ -> reason."""
     return "finalize" if state.get("refusal_reason") else "reason"
 
 
 def route_after_reason(state: AgentState) -> str:
-    """Quyết định vòng này: gọi tool -> act; đã đủ -> finalize."""
     decision = state.get("last_decision", {})
     return "act" if decision.get("action") == "tool" else "finalize"
 
 
 def route_after_act(state: AgentState) -> str:
-    """Tool rủi ro -> human_review (HITL); tool thường -> assess."""
     return "human_review" if state.get("pending_action") else "assess"
 
 
@@ -117,11 +77,6 @@ def _is_tool_failure(item: dict) -> bool:
 
 
 def route_after_assess(state: AgentState) -> str:
-    """Self-assessment: đủ dữ kiện -> finalize; hết vòng -> partial; còn lại -> reason.
-
-    Tool vừa gọi sai tham số hoặc lỗi thì quay lại reason để gọi lại (dù LLM đã đặt enough_data), tối đa MAX_TOOL_RETRIES
-    lần trong một lượt: không trả lời "thiếu dữ liệu" chỉ vì đoán sai tên tham số. Kết quả từ chối hợp lệ (ngoài quyền,
-    không tìm thấy) không tính là lỗi."""
     trace = state.get("tool_trace", [])
     failed = [t for t in trace if _is_tool_failure(t)]
     if trace and _is_tool_failure(trace[-1]) and len(failed) <= MAX_TOOL_RETRIES:
@@ -139,7 +94,6 @@ def route_after_assess(state: AgentState) -> str:
 
 
 async def verify_node(state: AgentState) -> dict:
-    """Verifier C-11 (T-021): kiểm câu trả lời cuối bằng code (src/agents/verifier.py) trước khi tới người dùng."""
     if state.get("refusal_reason"):
         return {"verification": {"ok": True, "issues": []}}
     looked_up = any(t.get("tool") == "lookup_policy" for t in state.get("tool_trace", []))
@@ -171,7 +125,6 @@ async def disabled_generate(state: AgentState, partial: bool = False) -> FinalAn
 
 
 def default_fns() -> tuple[ReasonFn, GenerateFn]:
-    """Có OPENAI_API_KEY thì dùng LLM; không có thì Trợ lý tắt và trả DISABLED_TEXT (`/health`: agent_mode=disabled)."""
     from src.services.llm import llm_enabled
 
     if llm_enabled():
@@ -186,7 +139,6 @@ def build_graph(
     max_iterations: int | None = None,
     checkpointer=None,
 ) -> StateGraph:
-    """Compile graph. Tham số injectable để test mock LLM, không gọi API thật."""
     settings = get_settings()
     max_iter = max_iterations if max_iterations is not None else settings.agent_max_iterations
     default_reason, default_generate = default_fns()
@@ -220,8 +172,6 @@ def build_graph(
     graph.add_edge("finalize_with_partial", "verify")
     graph.add_edge("verify", END)
 
-    # (c) Checkpointer — MemorySaver (in-process). Prod đổi sang SqliteSaver/
-    # PostgresSaver giữ nguyên phần còn lại (team 011 dùng SqliteSaver).
     return graph.compile(checkpointer=checkpointer if checkpointer is not None else MemorySaver())
 
 

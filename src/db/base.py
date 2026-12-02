@@ -1,5 +1,3 @@
-"""Nền tảng DB: Base, engine và session (SQLAlchemy 2.0, đồng bộ)."""
-
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -21,6 +19,5 @@ def get_engine() -> Engine:
 
 
 def get_session() -> Iterator[Session]:
-    """Dependency FastAPI: một session mỗi request, commit do tầng gọi quyết định."""
     with sessionmaker(bind=get_engine(), expire_on_commit=False)() as session:
         yield session

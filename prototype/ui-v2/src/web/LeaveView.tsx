@@ -41,7 +41,6 @@ export function selectSlot(s: State, slot: string, d: (a: { t: 'leave'; v: { sel
   return !!hit
 }
 
-/** Popup phương án của tiết đang chọn (trang duyệt): cover flow hoặc phẳng, đổi người, gợi ý dạy bù của giáo viên. */
 function PlanDialog({ canEdit }: { canEdit: boolean }) {
   const { s, d } = useStore()
   const L = s.leave
@@ -63,13 +62,11 @@ function PlanDialog({ canEdit }: { canEdit: boolean }) {
   )
 }
 
-/** Việc tổ trưởng cần làm với gói: tiết ngoại lệ, gói bị trả lại, tiết phó hiệu trưởng giữ lại khi duyệt phần còn lại. */
 export function HeadTasks() {
   const { s, d } = useStore()
   const L = s.leave
   const exc = exceptionKeys(s)
   const fixed = Object.values(L.edited).filter(Boolean).length
-  // Tiết hôm nay chưa có người gấp hơn: khi còn, nút đen thuộc về "Tiết cần người" (mỗi màn một nút đen)
   const urgentLeft = s.ui !== 'conflict' && s.ui !== 'empty' && openSlots(coverOpen(s), s.noshow).some((x) => !s.picks[x.key] && !s.asks[x.key])
   const pv = urgentLeft ? 'secondary' : 'primary'
   if (L.phase === 'committed' && L.held.length) {
@@ -151,7 +148,6 @@ export function LeaveView() {
   )
 }
 
-/** Giáo viên xin hủy nghỉ sau khi đơn đã duyệt: phó hiệu trưởng đồng ý thì người dạy thay được báo không cần dạy. */
 export function CancelReq() {
   const { s, d } = useStore()
   return (

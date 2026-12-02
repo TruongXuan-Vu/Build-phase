@@ -1,13 +1,3 @@
-"""Bảng của Trợ lý: tin nhắn của cuộc trò chuyện liên tục và trí nhớ theo người dùng (docs/ui-v2.md, "Bổ sung").
-
-Tách khỏi src/db/models.py để gộp nhánh dễ; vẫn dùng chung `Base`, nên `Base.metadata.create_all` thấy hai bảng này
-khi module được import (router src/api/assistant.py import nó; migrations/env.py cũng import).
-
-- `AssistantMessage`: mỗi người dùng MỘT cuộc trò chuyện (không có "phiên mới"). `role`: user | assistant | summary
-  (tin "Đã tóm tắt trao đổi trước <ngày>" thay cho các tin đã tóm tắt vào trí nhớ).
-- `AssistantMemory`: các điều ngắn trợ lý nhớ về người dùng; người dùng xem, xóa từng điều hoặc quên hết.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -29,7 +19,7 @@ class AssistantMessage(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(64))
     user_id: Mapped[str] = mapped_column(String(64))
-    role: Mapped[str] = mapped_column(String(16))  # user | assistant | summary
+    role: Mapped[str] = mapped_column(String(16))
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
@@ -42,5 +32,5 @@ class AssistantMemory(Base):
     tenant_id: Mapped[str] = mapped_column(String(64))
     user_id: Mapped[str] = mapped_column(String(64))
     text: Mapped[str] = mapped_column(String(300))
-    source: Mapped[str] = mapped_column(String(16), default="summary")  # summary (tóm tắt tự động)
+    source: Mapped[str] = mapped_column(String(16), default="summary")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

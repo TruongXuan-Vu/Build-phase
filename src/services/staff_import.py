@@ -1,17 +1,8 @@
-"""Dữ liệu THẬT của một trường cho production: danh sách người từ bảng phân công chuyên môn, gắn với thời khóa biểu.
-
-Khác đường nạp demo (`timetable_import.anonymize` -> mã GV01...): ở đây người dùng là người thật, có họ tên, vai trò, tổ.
-Ba nguồn, đều do trường cấp và KHÔNG vào repo:
+"""Ba nguồn, đều do trường cấp và KHÔNG vào repo:
 - Bảng phân công (.xls): mỗi người một nhóm dòng, mỗi dòng một môn, mỗi lớp một cột ghi số tiết mỗi tuần; có cột "CN lớp".
 - Bảng phân công (.docx, tùy chọn): cột "Chức vụ" cho biết hiệu trưởng, phó hiệu trưởng, tổ trưởng và tổ của họ.
 - Thời khóa biểu (.xls): đọc bằng `timetable_import.parse_sheet`; ô giáo viên chỉ ghi TÊN TẮT ("Cường", "H Oanh", "Lan B",
   "Dung Em" là hai người).
-
-Tên tắt được gắn vào đúng một người bằng cách thu hẹp dần: người được phân công đúng môn và lớp của ô, rồi người dạy môn
-đó ở lớp bất kỳ, rồi cả danh sách. Ô không gắn được thì KHÔNG nạp và nằm trong báo cáo để trường sửa file; không đoán.
-
-Hàm ở đây thuần (không đụng DB, không in ra màn hình). Kết quả `build_school` CHỨA TÊN THẬT: chỉ ghi vào `data/` (đã
-gitignore). Script: scripts/import_school.py (đọc file -> JSON) và scripts/seed_school.py (JSON -> DB).
 """
 
 from __future__ import annotations
@@ -30,11 +21,8 @@ from src.services.timetable_import import CLASS_RE, Aliases, RawSlot, SheetLike,
 FORMAT = "school-1"
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
-# Vai trò hệ thống (mã trong pack `roles`). Tổ phó không có quyền riêng nên là giáo viên.
 ROLE_TEACHER, ROLE_DEPT_HEAD, ROLE_VICE, ROLE_PRINCIPAL = "teacher", "dept_head", "bgh", "principal"
 
-# Tổ chuyên môn suy theo môn dạy chính khi file không ghi tổ của từng người (chỉ ghi tổ của tổ trưởng, tổ phó).
-# Đây là cách chia hai tổ thường gặp ở trường THCS nhỏ; trường soát lại trong JSON trước khi nạp (GDTC có nơi thuộc KHTN).
 DEPARTMENT_BY_SUBJECT: Mapping[str, str] = {
     "Toán": "KHTN",
     "Khoa học tự nhiên": "KHTN",
@@ -51,12 +39,12 @@ DEPARTMENT_BY_SUBJECT: Mapping[str, str] = {
 
 @dataclass
 class Staff:
-    name: str  # họ tên đầy đủ như trong bảng phân công
-    load: dict[tuple[str, str], float] = field(default_factory=dict)  # (môn chuẩn, lớp) -> số tiết mỗi tuần
+    name: str
+    load: dict[tuple[str, str], float] = field(default_factory=dict)
     homeroom: str | None = None
     role: str = ROLE_TEACHER
     department: str | None = None
-    position: str = ""  # nguyên văn cột "Chức vụ" (trống nếu không có file chức vụ)
+    position: str = ""
 
     @property
     def words(self) -> list[str]:
@@ -64,18 +52,15 @@ class Staff:
 
     @property
     def suffix(self) -> str:
-        """Chữ cái phân biệt hai người trùng họ tên ("... Lan A", "... Lan B"); không có thì rỗng."""
         last = self.words[-1]
         return last if len(last) == 1 and len(self.words) > 1 else ""
 
     @property
     def given(self) -> str:
-        """Tên gọi (từ cuối của họ tên, bỏ chữ cái phân biệt): thứ mà thời khóa biểu dùng làm tên tắt."""
         return self.words[-2] if self.suffix else self.words[-1]
 
     @property
     def main_subject(self) -> str | None:
-        """Môn nhiều tiết nhất trong các môn dùng để xếp tổ (hoạt động trải nghiệm, địa phương... không xếp tổ)."""
         totals: Counter[str] = Counter()
         for (subject, _), periods in self.load.items():
             if subject in DEPARTMENT_BY_SUBJECT:
@@ -83,11 +68,7 @@ class Staff:
         return max(sorted(totals), key=lambda s: totals[s]) if totals else None
 
 
-# ---------- bảng phân công (.xls) ----------
-
-
 def read_assignment(sheet: SheetLike, aliases: Aliases) -> list[Staff]:
-    """Danh sách người và số tiết theo (môn, lớp) từ sheet phân công. Môn chưa có trong bảng chuẩn hóa giữ nguyên tên."""
     header = next(
         (r for r in range(min(sheet.nrows, 20)) if "ho va ten" in [fold(text_of(v)) for v in sheet.row_values(r)]), None
     )
@@ -130,14 +111,8 @@ def read_assignment(sheet: SheetLike, aliases: Aliases) -> list[Staff]:
     return staff
 
 
-# ---------- chức vụ (.docx) ----------
-
-
 def read_positions(path: Path) -> dict[str, str]:
-    """{họ tên đã fold: nguyên văn chức vụ} từ bảng ĐẦU TIÊN có cột "Họ và tên" và "Chức vụ" trong file Word.
-
-    File của trường thường còn các bảng của lần phân công trước ở phía sau: chỉ bảng đầu là bản đang áp dụng.
-    Đọc thẳng XML trong file .docx (thư viện chuẩn), không cần python-docx."""
+    """File của trường thường còn các bảng của lần phân công trước ở phía sau: chỉ bảng đầu là bản đang áp dụng."""
     with zipfile.ZipFile(path) as z:
         root = ElementTree.fromstring(z.read("word/document.xml"))
     for table in root.iter(f"{W}tbl"):
@@ -155,8 +130,6 @@ def read_positions(path: Path) -> dict[str, str]:
 
 
 def apply_positions(staff: list[Staff], positions: Mapping[str, str]) -> dict[str, list[str]]:
-    """Gán vai trò và tổ theo chức vụ: HT -> hiệu trưởng, PHT -> thành viên BGH, "TT <tổ>" -> tổ trưởng của tổ đó,
-    "TP <tổ>" -> giáo viên của tổ đó. Trả về tên chỉ có ở một trong hai file (lệch tên: trường cần sửa cho khớp)."""
     by_name = {fold(p.name): p for p in staff}
     for key, raw in positions.items():
         person = by_name.get(key)
@@ -181,7 +154,6 @@ def apply_positions(staff: list[Staff], positions: Mapping[str, str]) -> dict[st
 
 
 def infer_departments(staff: list[Staff]) -> list[str]:
-    """Xếp tổ theo môn dạy chính cho người chưa có tổ. Ban giám hiệu không thuộc tổ. Trả tên người chưa xếp được tổ."""
     missing = []
     for p in staff:
         if p.role in (ROLE_PRINCIPAL, ROLE_VICE):
@@ -193,11 +165,7 @@ def infer_departments(staff: list[Staff]) -> list[str]:
     return missing
 
 
-# ---------- gắn tên tắt của thời khóa biểu vào người ----------
-
-
 def _tokens(teacher_key: str, staff: Sequence[Staff]) -> list[str]:
-    """Tách ô giáo viên thành từ; "lanb" (viết liền chữ phân biệt) thành "lan", "b"."""
     suffixes = defaultdict(set)
     for p in staff:
         if p.suffix:
@@ -212,10 +180,6 @@ def _tokens(teacher_key: str, staff: Sequence[Staff]) -> list[str]:
 
 
 def _match(tokens: list[str], candidates: list[Staff]) -> tuple[list[Staff], list[str]]:
-    """Người ứng với từng tên gọi trong `tokens`, chỉ xét trong `candidates`; và các từ không gắn được.
-
-    Từ đứng trước tên gọi là gợi ý họ hoặc tên đệm ("H Oanh", "Tr Oanh", "N.Em"); chữ cái sau tên gọi là chữ phân biệt
-    ("Lan B"). Một tên gọi ứng với nhiều người mà gợi ý không tách được thì KHÔNG chọn bừa: tính là không gắn được."""
     givens = {p.given for p in candidates}
     hits: list[Staff] = []
     misses: list[str] = []
@@ -255,15 +219,10 @@ TIERS = ("assigned", "subject", "roster")
 class Resolved:
     staff: Staff
     slot: RawSlot
-    tier: str  # "assigned": đúng môn và lớp trong bảng phân công | "subject": dạy môn đó ở lớp khác | "roster": chỉ khớp tên
+    tier: str
 
 
 def resolve(slots: Sequence[RawSlot], staff: Sequence[Staff]) -> tuple[list[Resolved], list[dict[str, Any]]]:
-    """Gắn từng ô thời khóa biểu vào người thật. Trả (dòng đã gắn, ô chưa gắn được kèm lý do).
-
-    Thử lần lượt ba phạm vi (xem `TIERS`) và dừng ở phạm vi đầu tiên gắn được MỌI tên trong ô. Một ô có thể ra nhiều
-    người (hai giáo viên viết liền bằng dấu cách hoặc gạch nối). Không phạm vi nào gắn đủ thì cả ô nằm trong danh sách
-    chưa gắn: thà thiếu một dòng có báo cáo còn hơn gắn nhầm người (người đó sẽ bị coi là bận, hoặc bị giao dạy thay)."""
     resolved: list[Resolved] = []
     unresolved: list[dict[str, Any]] = []
     for slot in slots:
@@ -287,11 +246,7 @@ def resolve(slots: Sequence[RawSlot], staff: Sequence[Staff]) -> tuple[list[Reso
     return resolved, unresolved
 
 
-# ---------- kết quả ----------
-
-
 def account_slug(name: str) -> str:
-    """Tên đăng nhập suy từ họ tên: viết liền, không dấu, chữ thường ("Phạm Văn Cường" -> "phamvancuong")."""
     return fold(name).replace(" ", "")
 
 
@@ -305,7 +260,6 @@ def build_school(
     email_domain: str,
     name_mismatch: Mapping[str, list[str]] | None = None,
 ) -> dict[str, Any]:
-    """Dữ liệu trường để nạp vào DB (CHỨA TÊN THẬT). `report` để người nạp và trường soát trước khi nạp."""
     slug = {p.name: account_slug(p.name) for p in staff}
     clash = [s for s, n in Counter(slug.values()).items() if n > 1]
     if clash:
@@ -361,11 +315,8 @@ def build_school(
             "classes": len({s["class_id"] for s in slots}),
             "max_period": max((s["period"] for s in slots), default=0),
             "cells_by_tier": dict(Counter(r.tier for r in resolved)),
-            # Ô không gắn được vào ai: KHÔNG được nạp. Sửa tên tắt hoặc bảng phân công trong file gốc rồi chạy lại.
             "unresolved": list(unresolved),
-            # Giáo viên đứng lớp mà bảng phân công không ghi môn và lớp đó (dạy thay dài hạn, hoặc hai file lệch phiên bản)
             "not_in_assignment": off_plan,
-            # Một người đứng hai lớp cùng thứ và tiết: dạy ghép, hoặc ô hai giáo viên luân phiên theo tuần
             "conflicts": conflicts,
             "without_timetable": sorted(slug[p.name] for p in staff if slug[p.name] not in teaching),
             "name_mismatch": dict(name_mismatch or {}),

@@ -1,11 +1,4 @@
-"""Khóa thời khóa biểu của một trường tới hết giao dịch (nhóm datachange).
-
-Các luồng GHI vào thời khóa biểu (áp dụng, hoàn tác thay đổi dữ liệu; nạp thời khóa biểu) và luồng gắn tiết của đơn nghỉ
-vào dòng thời khóa biểu (`periods.generate_for_case`, chạy lúc gửi, gửi lại, duyệt) cùng lấy khóa này, để không luồng
-nào đọc phải dòng mà luồng kia sắp đóng hay xóa. Các luồng chỉ ĐỌC thời khóa biểu (gợi ý, kiểm trùng lịch khi phân công
-dạy thay) không lấy khóa.
-
-Postgres: pg_advisory_xact_lock (tự nhả khi commit hay rollback); câu đọc sau khi có khóa thấy mọi thay đổi đã commit
+"""Postgres: pg_advisory_xact_lock (tự nhả khi commit hay rollback); câu đọc sau khi có khóa thấy mọi thay đổi đã commit
 trước đó (READ COMMITTED). SQLite (test) đã tuần tự hóa việc ghi ở mức file nên bỏ qua.
 """
 

@@ -6,11 +6,9 @@ import { personOf, ROLE_LABEL } from '../data/scenario'
 import { fx } from '../data/school'
 import type { Role } from '../data/types'
 
-/** Người có nhiều vai trò ở trường (bản thử: tổ trưởng cũng là giáo viên). Một vai trò thì không hỏi. */
 const MULTI: Role[] = ['head', 'teacher']
 const MULTI_EMAIL = 'to.truong@mayxanh.edu.vn'
 
-/** Đăng nhập. Phiên giữ qua tải lại trang (cookie httpOnly ở backend), nên người dùng hiếm khi gặp màn này. */
 export function LoginScreen() {
   const { d } = useStore()
   const [email, setEmail] = useState(MULTI_EMAIL)
@@ -70,7 +68,6 @@ export function LoginScreen() {
 }
 
 
-/** Ảnh chụp từ chính bản thử (dữ liệu đã ẩn danh), sinh bằng scripts/login-assets.mjs. */
 const SLIDES = [
   { k: 'teacher', role: 'Giáo viên', icon: 'user', title: 'Nói một câu, trợ lý soạn đơn', text: 'Trợ lý đọc thời khóa biểu, tìm các tiết bị ảnh hưởng và trích quy chế. Bạn xem lại rồi gửi.' },
   { k: 'head', role: 'Tổ trưởng', icon: 'users', title: 'Chỉ xử lý việc gấp và ngoại lệ', text: 'Tiết hôm nay chưa có người hiện trên cùng, có đếm ngược tới giờ vào tiết.' },
@@ -79,7 +76,6 @@ const SLIDES = [
 ] as const
 const SLIDE_MS = 6000
 
-/** Nửa trái màn đăng nhập (màn lớn): dự án làm gì, ảnh chụp thật của từng vai tự chuyển, số liệu trường đã nạp. */
 function Intro() {
   const [i, setI] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -107,7 +103,6 @@ function Intro() {
               {[`${fx.classes.length} lớp`, `${fx.teachers.filter((t) => t.inTimetable).length} giáo viên`, `${fx.stats.lessons} tiết mỗi tuần`, 'Học kỳ I · từ 07/12/2026'].map((x) => <li key={x} className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-white/85">{x}</li>)}
             </ul>
           </div>
-          {/* Ảnh chụp app trong khung trình duyệt, tự chuyển; dừng khi rê chuột hoặc focus */}
           <figure className="rise space-y-4" style={{ animationDelay: '160ms' }} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
             <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#0d100f] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)]" style={{ maxWidth: 'max(320px, calc((100dvh - 640px) * 1.6))' }}>
               <div className="flex items-center gap-1.5 border-b border-white/10 px-3 py-2" aria-hidden="true">
@@ -141,7 +136,6 @@ function Intro() {
   )
 }
 
-/** Menu tài khoản: tên, đổi vai trò (nếu có nhiều), đăng xuất. */
 export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   const { s, d } = useStore()
   const [open, setOpen] = useState(false)
@@ -186,7 +180,6 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   )
 }
 
-/** Vào trang không thuộc vai trò hiện tại (ví dụ mở link người khác gửi): nói rõ trang dành cho ai, dẫn về trang của mình. */
 export function Forbidden({ forWho, home }: { forWho: string; home: () => void }) {
   return (
     <section className="surface flex flex-col items-center justify-center gap-3 p-8 text-center" aria-labelledby="fb-h">

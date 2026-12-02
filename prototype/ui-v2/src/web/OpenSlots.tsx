@@ -8,9 +8,6 @@ import { SUBJECTS } from '../data/subjects'
 import { SELF, tLabel } from '../data/school'
 import { coverOpen, useStore } from '../state/store'
 
-/** Trang "Đơn trong tổ" của tổ trưởng, nằm TRÊN CÙNG vì gấp nhất: tiết cần người.
- *  Quy tắc: tổ trưởng luôn PHÂN CÔNG. Tiết hôm nay (gấp): người được phân công nhận báo ngay. Tiết ngày khác: người được phân công có thể từ chối kèm lý do; không trả lời thì coi như nhận.
- *  Việc CHỌN người làm ở đây; Lịch sử chỉ xem lại và dẫn tới đây. */
 function countdown(period: number, now: number) {
   const [a, b] = BELL[period]
   if (now >= b) return { text: 'Tiết đã qua', late: true }
@@ -18,8 +15,6 @@ function countdown(period: number, now: number) {
   const m = a - now
   return { text: m < 60 ? `Còn ${m} phút nữa vào tiết` : `Còn ${Math.floor(m / 60)} giờ ${m % 60} phút nữa vào tiết`, late: m <= 30 }
 }
-/** Tiết hôm nay đã có người: trạng thái theo giờ (sắp dạy, đang dạy, đã dạy). Hết tiết không ai báo gì thì tự ghi "đã dạy".
- *  Người thay không có mặt thì tổ trưởng báo vắng, tiết quay lại "Tiết cần người" để phân công gấp. */
 export function TodayStatus() {
   const { s, d } = useStore()
   const now = useNow()
@@ -57,7 +52,7 @@ export function OpenSlots() {
   const now = useNow()
   const done = (k: string) => !!s.picks[k] || !!s.asks[k]
   const left = slots.filter((x) => !done(x.key)).length
-  const firstOpen = slots.find((x) => !done(x.key))?.key // chỉ MỘT nút đen trên màn
+  const firstOpen = slots.find((x) => !done(x.key))?.key
   return (
     <section className="surface p-4" aria-labelledby="os-h">
       <div className="mb-2 flex flex-wrap items-center gap-2">

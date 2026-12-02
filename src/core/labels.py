@@ -1,9 +1,3 @@
-"""Nhãn tiếng Việt cho người dùng: trạng thái ca/tiết và cụm từ trên dấu "ai làm gì lúc nào".
-
-Quy tắc hiển thị (docs/card-schema.md): không bao giờ đưa mã trạng thái hay tên công cụ kỹ thuật ra giao diện; mọi nhãn ở
-đây là tiếng Việt. Mã chỉ dùng để chọn màu/biểu tượng. Bảng này khớp bảng nhãn ở docs/ui-flow.md mục 3.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
@@ -25,7 +19,6 @@ CASE_STATE_LABELS: dict[str, str] = {
     "cancelled": "Đã hủy",
 }
 
-# Tông màu của huy hiệu theo trạng thái ca
 CASE_STATE_TONES: dict[str, str] = {
     "draft": "neutral",
     "submitted": "info",
@@ -49,7 +42,6 @@ PERIOD_STATUS_LABELS: dict[str, str] = {
     "done": "Đã xong",
 }
 
-# Nhãn của dòng nhật ký (AuditLog.action) cho màn Nhật ký; mã lạ thì hiện "Thao tác khác"
 AUDIT_ACTION_LABELS: dict[str, str] = {
     "case.create": "Tạo đơn",
     "case.update": "Sửa đơn",
@@ -68,16 +60,13 @@ AUDIT_ACTION_LABELS: dict[str, str] = {
     "case.request_exemption": "Xin miễn dạy thay",
     "case.resolve_exemption": "Xử lý xin miễn",
     "case.schedule_makeup": "Xếp dạy bù",
-    # nhóm cover: phân công có xác nhận / từ chối, việc tự ghi theo giờ chuông
     "cover.confirm": "Xác nhận phân công dạy thay",
     "cover.decline": "Từ chối phân công dạy thay",
     "cover.no_show": "Báo người dạy thay vắng",
     "case.auto_done": "Tự ghi đã dạy",
     "case.makeup_slot": "Hẹn giờ dạy bù",
-    # Dòng nhật ký cũ (trước khi bỏ ủy quyền duyệt 02/12/2026) vẫn hiện đúng nhãn
     "delegation.create": "Ủy quyền duyệt",
     "delegation.revoke": "Thu hồi ủy quyền",
-    # nhóm datachange: sửa dữ liệu trường sau khi nạp
     "datachange.propose": "Soạn thay đổi dữ liệu",
     "datachange.apply": "Sửa dữ liệu qua trợ lý",
     "datachange.revert": "Hoàn tác thay đổi dữ liệu",
@@ -110,7 +99,6 @@ def period_status_label(status: str) -> str:
 
 
 def fmt_date(d: date) -> str:
-    """dd/mm/yyyy (người Việt đọc ngày trước tháng)."""
     return f"{d.day:02d}/{d.month:02d}/{d.year}"
 
 
@@ -136,6 +124,5 @@ def to_vn(at: datetime) -> datetime:
 
 
 def fmt_time(at: datetime) -> str:
-    """"08:05 18/11" theo giờ Việt Nam."""
     vn = to_vn(at)
     return f"{vn.hour:02d}:{vn.minute:02d} {vn.day:02d}/{vn.month:02d}"

@@ -47,7 +47,7 @@ export function Briefing({ role }: { role: Role }) {
 export function Overview() {
   const { s, d } = useStore()
   if (s.role === 'teacher') return <TeacherOverview />
-  const teacherSelf = false // giáo viên có trang "Hôm nay" riêng (TeacherToday)
+  const teacherSelf = false
   const mode = s.tt.mode
   const id = s.tt.subject
   const overlays = todayOverlays(s)

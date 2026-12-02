@@ -1,8 +1,4 @@
-"""Lấy chữ từ file giáo án tải lên (.docx, .pdf, .txt) để Trợ lý tách ghi chú bàn giao (src/services/handover.py).
-
-.docx là file zip chứa XML (đọc bằng thư viện chuẩn); .pdf dùng `pypdf`. PDF scan (ảnh) hoặc phông mã hóa riêng không
-đọc được: báo rõ để người dùng dán nội dung. KHÔNG lưu file, KHÔNG log nội dung.
-Chặn file quá lớn và "bom nén": giới hạn kích thước file tải lên, kích thước sau giải nén của mỗi luồng PDF, số trang PDF
+"""Chặn file quá lớn và "bom nén": giới hạn kích thước file tải lên, kích thước sau giải nén của mỗi luồng PDF, số trang PDF
 và tổng nội dung trang được phân tích (phân tích chậm hơn giải nén nhiều).
 """
 
@@ -18,8 +14,6 @@ from src.core.errors import ValidationFailed
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_UNPACKED_BYTES = 20 * 1024 * 1024
-# Đọc tới đây là dừng: hơn hẳn giới hạn giáo án của bàn giao (handover.MAX_TEXT = 20000) để tầng gọi vẫn biết file dài
-# quá và báo "chỉ đọc phần đầu"
 MAX_EXTRACTED_CHARS = 40_000
 MAX_PDF_PAGES = 30
 MAX_PDF_CONTENT_BYTES = 4 * 1024 * 1024
@@ -39,7 +33,7 @@ def _txt(data: bytes) -> str:
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
-        return data.decode("cp1258", errors="replace")  # bảng mã tiếng Việt của Windows
+        return data.decode("cp1258", errors="replace")
 
 
 def _docx(data: bytes) -> str:
@@ -56,7 +50,7 @@ def _docx(data: bytes) -> str:
     except ElementTree.ParseError:
         raise ValidationFailed("File .docx bị hỏng hoặc không phải tài liệu Word", fields=["file"]) from None
     lines: list[str] = []
-    for p in root.iter(f"{_W}p"):  # đoạn văn, kể cả đoạn trong bảng, theo thứ tự trong tài liệu
+    for p in root.iter(f"{_W}p"):
         parts: list[str] = []
         for node in p.iter():
             if node.tag == f"{_W}t" and node.text:
@@ -88,13 +82,12 @@ def _pdf(data: bytes) -> str:
                 chars += len(parts[-1]) + 1
                 if chars > MAX_EXTRACTED_CHARS:
                     break
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
     return "\n".join(parts)[:MAX_EXTRACTED_CHARS]
 
 
 def extract_text(filename: str, data: bytes) -> str:
-    """Chữ của file giáo án. Sai định dạng, quá lớn hoặc không có chữ đọc được thì ValidationFailed (400) nói rõ cách làm."""
     if not data:
         raise ValidationFailed("File trống", fields=["file"])
     if len(data) > MAX_UPLOAD_BYTES:

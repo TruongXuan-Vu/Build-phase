@@ -1,6 +1,8 @@
 """Service ca nghỉ (Quy trình v2): giao dịch, version, audit, quyền theo ủy quyền."""
 
+import ast
 from datetime import date
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, func, select, text
@@ -693,7 +695,12 @@ def test_replacing_the_active_proposal_does_not_trip_the_index(session):
     assert [p.teacher_id for p in active] == ["u-teacher-van"] and active[0].case_period_id == period.id
 
 
-def test_create_proposal_docstring_forbids_direct_calls():
-    doc = (substitutes.create_proposal.__doc__ or "") + (substitutes.__doc__ or "")
-    assert "CHỈ" in doc and "_period_action" in doc
-    assert "module xếp hạng gọi" not in doc  # không còn mời module xếp hạng gọi thẳng
+def test_only_the_case_service_creates_proposals():
+    src = Path(substitutes.__file__).parents[1]
+    callers = {
+        p.relative_to(src).as_posix()
+        for p in src.rglob("*.py")
+        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8")))
+        if isinstance(n, ast.Call) and getattr(n.func, "attr", getattr(n.func, "id", "")) == "create_proposal"
+    }
+    assert callers == {"services/cases.py"}, "create_proposal không kiểm quyền: đi qua cases._period_action"

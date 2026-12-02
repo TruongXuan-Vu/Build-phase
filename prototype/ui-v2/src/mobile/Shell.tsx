@@ -20,7 +20,6 @@ const TABS: Record<Role, { v: View; l: string; i: string }[]> = {
   admin: [{ v: 'import', l: 'Nhập', i: 'upload' }],
 }
 
-/** Điện thoại 390px: một cột, bề mặt đặc; kính chỉ ở thanh dưới và sheet trợ lý (tối đa 2 lớp mờ). */
 export function MobileShell() {
   const { s, d } = useStore()
   const who = personOf(s.role)
@@ -32,7 +31,6 @@ export function MobileShell() {
       <header className="on-bg flex items-center gap-2 px-4 pb-2 pt-3">
         <span className="grid size-9 place-items-center rounded-xl bg-btn-primary text-white"><Icon n="users" size={18} /></span>
         <div className="min-w-0 flex-1 leading-tight"><p className="truncate text-[15px] font-extrabold">Trợ lý dạy thay</p><p className="on-bg-2 truncate text-xs font-medium">{who.name} · {who.title}</p></div>
-        {/* Điện thoại không có tab Lịch sử: nút chuông mở Lịch sử (hoặc trang cần xử lý nếu có việc chờ) */}
         <button type="button" onClick={() => d({ t: 'patch', v: { view: target } })} aria-label={n ? `Thông báo: ${n} mới. Mở` : 'Lịch sử và thông báo'} className="relative grid size-11 place-items-center rounded-full bg-btn-primary text-white">
           <Icon n="bell" size={18} />{n > 0 && <span className="absolute -right-0.5 -top-0.5 grid size-5 place-items-center rounded-full bg-white text-[11px] font-semibold text-ink ring-1 ring-ink">{n}</span>}
         </button>

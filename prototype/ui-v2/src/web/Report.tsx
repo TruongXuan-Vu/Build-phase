@@ -5,7 +5,6 @@ import { fx, tLabel, T } from '../data/school'
 import { num1 } from '../data/dates'
 import { useStore } from '../state/store'
 
-// Số dạy thay / nghỉ trong tháng là DỮ LIỆU MẪU sinh tất định theo mã giáo viên. Tiết dạy, định mức, vượt định mức lấy từ bảng phân công (ẩn danh).
 const h = (id: string, m: number) => [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % m
 export const REPORT = fx.teachers.filter((t) => t.inAssignment).map((t) => {
   const sub = h(t.id, 6)

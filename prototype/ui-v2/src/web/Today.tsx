@@ -12,7 +12,6 @@ import { useState } from 'react'
 export const COVER_REASONS = ['Tôi bị ốm', 'Việc gia đình đột xuất', 'Trùng với việc khác của trường', 'Lý do khác']
 const NOTES = ['Lớp đang học tiếp phần bài trong sách giáo khoa; cho học sinh làm bài tập cuối bài.', 'Thu vở bài tập cuối tiết nếu có, để lại trên bàn giáo viên.', 'Báo tổ trưởng nếu lớp có học sinh vắng bất thường.']
 
-/** Tổ trưởng PHÂN CÔNG dạy thay: giáo viên xác nhận, hoặc từ chối kèm lý do (không trả lời thì coi như nhận). Là việc phụ của vai Giáo viên. */
 export function CoverRequest({ mobile = false }: { mobile?: boolean }) {
   const { s, d } = useStore()
   const c = s.cover
@@ -65,7 +64,6 @@ export function CoverRequest({ mobile = false }: { mobile?: boolean }) {
   )
 }
 
-/** Tổng quan chỉ HIỂN THỊ và ĐIỀU HƯỚNG: báo có tiết được phân công chờ xác nhận, nút mở trang "Việc cần trả lời" (không xác nhận/từ chối ở đây). */
 export function CoverNotice({ mobile = false }: { mobile?: boolean }) {
   const { s, d } = useStore()
   if (s.cover.reply !== 'pending' || s.ui === 'conflict') return null
@@ -79,7 +77,6 @@ export function CoverNotice({ mobile = false }: { mobile?: boolean }) {
   )
 }
 
-/** Trang "Việc cần trả lời" của giáo viên: các yêu cầu gửi tới bạn cần trả lời (hiện là yêu cầu dạy thay). */
 export function ApprovePage({ mobile = false }: { mobile?: boolean }) {
   const { s, d } = useStore()
   if (s.ui === 'loading') return <Skeleton className="h-48" />
@@ -104,8 +101,6 @@ export function ApprovePage({ mobile = false }: { mobile?: boolean }) {
   )
 }
 
-/** Tổng quan của giáo viên: lịch cả tuần của chính mình là phần chính; yêu cầu dạy thay (nếu có) nằm gọn phía trên.
- *  Trạng thái đơn nghỉ KHÔNG lặp lại ở đây: đã có trang "Đơn của tôi". */
 export function TeacherOverview() {
   const { s } = useStore()
   return (

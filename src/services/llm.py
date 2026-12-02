@@ -1,18 +1,3 @@
-"""Cascade LLM router — model rẻ cho việc rẻ, model mạnh cho việc mạnh.
-
-Vì sao tồn tại: template cũ dùng MỘT model cho mọi việc — đội nào cũng
-đốt gpt-4o để classify query (bài học cost-management + good practice
-router 2 tầng). `get_llm(task_type)` là điểm duy nhất quyết định model:
-
-- "classify": model rẻ (gpt-4o-mini) — reason node, routing, guardrail mềm
-- "generate": model mạnh (gpt-4o) — sinh câu trả lời cuối
-- "judge":    model KHÁC generator — tránh self-preference bias khi tự
-              chấm điểm (bài học team 002 DevCoach: judge phải tách khỏi
-              generator, nếu không eval sẽ tự khen chính nó)
-
-Đổi model = đổi 1 dòng .env, không sửa code.
-"""
-
 from typing import Any, Literal
 from urllib.parse import urlparse
 
@@ -29,7 +14,6 @@ _TASK_TO_SETTING = {
 }
 
 
-# Chuỗi mẫu trong .env.example: coi như CHƯA có key (Trợ lý tắt) thay vì gọi OpenAI rồi nhận lỗi 401.
 _PLACEHOLDER_HINTS = ("your-key", "your_key", "sk-your", "<", "changeme", "xxx")
 
 
@@ -39,12 +23,10 @@ def is_placeholder(key: str) -> bool:
 
 
 def llm_enabled() -> bool:
-    """True khi có OPENAI_API_KEY thật (không rỗng, không phải chuỗi mẫu): Trợ lý gọi LLM; False: Trợ lý tắt."""
     return not is_placeholder(get_settings().openai_api_key)
 
 
 def mode_info() -> dict[str, object]:
-    """Chế độ Trợ lý cho /health và log khởi động. Không bao giờ trả key."""
     s = get_settings()
     if not llm_enabled():
         return {"agent_mode": "disabled", "llm_provider": None}
@@ -59,7 +41,6 @@ def mode_info() -> dict[str, object]:
 
 
 def provider_label() -> str:
-    """`openai`, hoặc `openai-compatible (host:port)` khi đặt OPENAI_BASE_URL. Chỉ host, không lộ đường dẫn hay key."""
     base = get_settings().openai_base_url.strip()
     if not base:
         return "openai"
@@ -67,15 +48,6 @@ def provider_label() -> str:
 
 
 def get_llm(task_type: TaskType = "generate") -> ChatOpenAI:
-    """Trả về LLM phù hợp với loại task (cascade router).
-
-    Args:
-        task_type: "classify" | "generate" | "judge".
-
-    Raises:
-        ValueError: nếu cấu hình để judge trùng model generate — đánh mất
-            tính khách quan của eval (fail loudly, không fallback im lặng).
-    """
     settings = get_settings()
 
     if task_type == "judge" and settings.model_judge == settings.model_generate:
@@ -86,7 +58,6 @@ def get_llm(task_type: TaskType = "generate") -> ChatOpenAI:
         )
 
     model_name = getattr(settings, _TASK_TO_SETTING[task_type])
-    # Judge cần temperature thấp để chấm điểm ổn định, không sáng tạo.
     temperature = 0.0 if task_type in ("classify", "judge") else settings.llm_temperature
 
     kwargs: dict[str, Any] = {
@@ -104,5 +75,4 @@ def get_llm(task_type: TaskType = "generate") -> ChatOpenAI:
 
 
 def get_structured_llm(task_type: TaskType, schema: type) -> Any:
-    """`get_llm(task_type).with_structured_output(schema)` theo LLM_STRUCTURED_METHOD của .env."""
     return get_llm(task_type).with_structured_output(schema, method=get_settings().llm_structured_method)

@@ -5,7 +5,6 @@ import type { Role } from '../data/types'
 import { Icon } from './Icon'
 import { useActions } from '../state/actions'
 
-/** Điều khiển chỉ dành cho người làm thử (không thuộc sản phẩm). */
 export function DevPanel({ floating = false, compact = false }: { floating?: boolean; compact?: boolean }) {
   const { s, d } = useStore()
   const act = useActions()

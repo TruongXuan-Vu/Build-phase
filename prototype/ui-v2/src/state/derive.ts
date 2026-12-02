@@ -10,9 +10,9 @@ export interface Overlay {
   status: Status
   label: string
   note?: string
-  ghost?: { subject: SubjectId | null; text: string } // nội dung ô sau thay đổi
+  ghost?: { subject: SubjectId | null; text: string }
   edited?: boolean
-  short?: string // chữ ngắn trong nhãn trạng thái của ô (thay cho "Đề xuất"/"Cần người")
+  short?: string
 }
 export const ovKey = (mode: 'class' | 'teacher', id: string, day: number, period: number) => `${mode}:${id}|${day}|${period}`
 const when = (d: number, p: number) => `${DAY_NAMES[d]} ${periodLabel(p).toLowerCase()}`
@@ -22,12 +22,10 @@ export const exceptionKeys = (s: State) => pkg(s).filter((p) => isException(effe
 
 function put(m: Map<string, Overlay>, k: string, o: Overlay) { m.set(k, o) }
 
-/** Ô cần chú ý trên thời khóa biểu theo trạng thái đơn xin nghỉ của kịch bản. */
 export function leaveOverlays(s: State): Map<string, Overlay> {
   const m = new Map<string, Overlay>()
   const ph = s.leave.phase
   if (ph === 'idle') return m
-  // Người xin nghỉ không thấy ai dạy thay mình trước khi đơn được duyệt: chỉ thấy các tiết của mình đang chờ.
   if (s.role === 'teacher' && ph !== 'committed') {
     for (const pp of pkg(s)) put(m, ovKey('teacher', ABSENT, pp.cell.day, pp.cell.period), { status: 'pending', label: ph === 'draft' || ph === 'drafting' ? 'Nghỉ · chưa gửi' : 'Nghỉ · chờ duyệt', short: ph === 'submitted' ? 'Chờ duyệt' : 'Chưa gửi' })
     return m
@@ -36,7 +34,7 @@ export function leaveOverlays(s: State): Map<string, Overlay> {
     const c = pp.cell
     const plan = effectivePlan(s, pp.key)!
     const exc = isException(plan) && !s.leave.edited[pp.key]
-    const held = ph === 'committed' && s.leave.held.includes(pp.key) // phó hiệu trưởng giữ lại, chờ tổ trưởng chốt
+    const held = ph === 'committed' && s.leave.held.includes(pp.key)
     if (held && s.role === 'teacher') { put(m, ovKey('teacher', ABSENT, c.day, c.period), { status: 'pending', label: 'Nghỉ · chờ tổ trưởng chốt người', short: 'Chờ chốt' }); continue }
     const status: Status = ph === 'drafting' ? 'pending' : ph === 'committed' && !held ? 'committed' : exc ? 'pending' : 'proposed'
     const edited = !!s.leave.edited[pp.key]
@@ -65,7 +63,7 @@ export function leaveOverlays(s: State): Map<string, Overlay> {
       const mk = plan.makeup
       put(m, ovKey('class', c.class, c.day, c.period), { status, label: 'Tự học có người coi', edited, ghost: { subject: null, text: plan.who ? `${tLabel(plan.who)} coi lớp` : 'Tự học' } })
       put(m, ovKey('teacher', A, c.day, c.period), { status, label: mk ? `Nghỉ · tự học, dạy bù ${(mk.week ?? 1) === 2 ? 'tuần sau, ' : ''}${when(mk.day, mk.period)}` : 'Nghỉ · tự học, dạy bù sau', short: 'Tự học · bù', edited })
-      if (mk && (mk.week ?? 1) === 1) { // dạy bù tuần sau không vẽ lên lưới tuần này
+      if (mk && (mk.week ?? 1) === 1) {
         put(m, ovKey('class', c.class, mk.day, mk.period), { status, label: 'Dạy bù', edited, ghost: { subject: c.subject, text: `${tLabel(A)} dạy bù` } })
         put(m, ovKey('teacher', A, mk.day, mk.period), { status, label: 'Dạy bù', short: 'Dạy bù', edited, ghost: { subject: c.subject, text: `Lớp ${c.class}` } })
       }
@@ -75,7 +73,6 @@ export function leaveOverlays(s: State): Map<string, Overlay> {
   return m
 }
 
-/** Ca hôm nay (thứ Tư 02/12/2026): giáo viên nghỉ ốm đã được duyệt, hai tiết đã chốt và một tiết chưa. */
 export function todayOverlays(s?: State): Map<string, Overlay> {
   const m = new Map<string, Overlay>()
   if (s) coverOverlays(s, m)
@@ -98,7 +95,6 @@ export function todayOverlays(s?: State): Map<string, Overlay> {
   return m
 }
 
-/** Giờ dạy bù giáo viên gợi ý có được dùng không; nếu không, lý do để BÁO LẠI cho giáo viên khi đơn được duyệt. */
 export function prefOutcome(s: State, key: string): { used: boolean; reason?: string } | null {
   const pref = s.leave.pref[key]
   if (!pref) return null
@@ -111,7 +107,6 @@ export function prefOutcome(s: State, key: string): { used: boolean; reason?: st
 }
 export const unusedPrefs = (s: State) => pkg(s).filter((p) => prefOutcome(s, p.key)?.used === false).map((p) => p.key)
 
-/** Yêu cầu dạy thay gửi tới giáo viên (tuần này, Thứ Năm): hiện trên lịch của giáo viên, của lớp và của tổ trưởng. */
 function coverOverlays(s: State, m: Map<string, Overlay>) {
   const { cell: c, day, from } = COVER_REQ
   const r = s.cover.reply
@@ -129,7 +124,6 @@ function coverOverlays(s: State, m: Map<string, Overlay>) {
     : { status: 'proposed', label: `Chờ ${tLabel(ABSENT)} nhận`, short: 'Chờ nhận' })
 }
 
-/** Chuông: CHỈ đếm việc còn phải làm hoặc kết quả chưa xem (xử lý / xem xong thì số giảm), kèm trang nên mở. */
 export function bell(s: State): { n: number; target: View } {
   const L = s.leave, ph = L.phase
   if (s.ui === 'empty') return { n: 0, target: 'inbox' }
@@ -152,7 +146,6 @@ export function bell(s: State): { n: number; target: View } {
   return { n: 0, target: 'inbox' }
 }
 
-/** Tiết dạy bù sau khi đơn đã duyệt: chưa hẹn giờ (giáo viên cần hẹn), đã hẹn, đã dạy bù. */
 export function makeupRows(s: State) {
   if (s.leave.phase !== 'committed') return []
   return pkg(s).filter((p) => effectivePlan(s, p.key)?.kind === 'makeup' && !s.leave.held.includes(p.key)).map((p) => {
@@ -161,5 +154,4 @@ export function makeupRows(s: State) {
   })
 }
 export const makeupTodo = (s: State) => makeupRows(s).filter((r) => !r.slot).length
-/** Số tiết chưa có ghi chú bàn giao (người nghỉ viết cho người dạy thay). */
 export const handoverMissing = (s: State) => (s.leave.phase === 'idle' || s.leave.phase === 'drafting' ? 0 : pkg(s).filter((p) => !s.leave.handover[p.key]?.trim()).length)

@@ -1,5 +1,4 @@
 import type { SubjectId } from './types.ts'
-// Màu theo môn: nền đặc + chữ; mọi cặp đạt ≥ 4,5:1 (kiểm bằng scripts/a11y.mjs).
 export const SUBJECTS: Record<SubjectId, { name: string; short: string; bg: string; fg: string }> = {
   toan: { name: 'Toán', short: 'Toán', bg: '#8EB8FF', fg: '#0A1F4D' },
   van: { name: 'Ngữ văn', short: 'Văn', bg: '#FF9EB5', fg: '#4A0720' },

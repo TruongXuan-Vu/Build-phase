@@ -52,7 +52,6 @@ export function ChatPanel({ className = '' }: { className?: string }) {
   const [text, setText] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
   const all = transcript(s)
-  // Chữ hiện dần cho câu trả lời mới của trợ lý (backend sẽ stream thật); bấm "Dừng" thì giữ phần đã hiện
   const [rev, setRev] = useState<{ id: string; n: number } | null>(null)
   const [stopped, setStopped] = useState<Record<string, number>>({})
   const done = useRef(new Set(all.map((m) => m.id)))
@@ -65,7 +64,7 @@ export function ChatPanel({ className = '' }: { className?: string }) {
     setRev({ id: lastAll.id, n: 0 })
     const t = setInterval(() => setRev((r) => { if (!r || r.id !== lastAll.id) { clearInterval(t); return r } if (r.n + 4 >= len) { clearInterval(t); return null } return { ...r, n: r.n + 4 } }), 16)
     return () => clearInterval(t)
-  }, [lastAll?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lastAll?.id])
   const stop = () => { if (rev) { setStopped((x) => ({ ...x, [rev.id]: rev.n })); setRev(null) } }
   const msgs = all.map((m) => (rev?.id === m.id ? { ...m, text: m.text!.slice(0, rev.n) + '▍', chips: undefined, cite: undefined } : stopped[m.id] !== undefined ? { ...m, text: m.text!.slice(0, stopped[m.id]) + '… (bạn đã dừng câu trả lời)', chips: undefined, cite: undefined } : m))
   const [memOpen, setMemOpen] = useState(false)
@@ -85,11 +84,10 @@ export function ChatPanel({ className = '' }: { className?: string }) {
     } else if (a === 'why') act.say('Vì sao đề xuất như vậy?', 'Mình ưu tiên người trống tiết, đúng chuyên môn, còn ít hơn định mức 19 tiết và cùng cơ sở. Bạn bấm vào một tiết trên bảng để xem lý do riêng của tiết đó.')
     else if (a === 'other' && pp) act.say('Tìm người khác cho tiết này', `Còn ${pp.candidates.length - 1} người trống tiết này. Gần nhất: ${pp.candidates.slice(1, 4).map((c) => tLabel(c.id)).join(', ')}. Bạn chọn ở mục "Đổi người dạy thay".`)
     else if (a === 'dataChange') { d({ t: 'say', from: 'user', text: CHANGE.text }); d({ t: 'patch', v: { dataChange: 'proposed', view: 'import', chatOpen: false } }) }
-    else if (a === 'coverView') d({ t: 'patch', v: { view: 'approve', chatOpen: false } }) // chỉ dẫn đường; xác nhận / từ chối làm ở trang riêng, có ghi chú và lịch lớp
+    else if (a === 'coverView') d({ t: 'patch', v: { view: 'approve', chatOpen: false } })
     else if (a === 'openException') { const k = exceptionKeys(s)[0]; if (k) d({ t: 'leave', v: { selected: k, planOpen: true } }) }
     else if (a === 'detail') { d({ t: 'patch', v: { view: 'leave', chatOpen: false } }); d({ t: 'leave', v: { detail: 'current' } }) }
   }
-  // Việc báo cho người khác hoặc không hoàn tác được: trợ lý HỎI LẠI trước khi làm (human-in-the-loop)
   const ask = (k: 'submit') => d({ t: 'patch', v: { confirm: { act: k, text: '' } } })
   const confirmText = s.confirm?.act === 'submit' ? `Gửi đơn ${s.leave.type.toLowerCase()} ${leaveDate(s)} (${pkg(s).length} tiết) tới Ban Giám hiệu? Gửi xong, tổ trưởng và Ban Giám hiệu bắt đầu bố trí; bạn vẫn rút được khi chưa duyệt.` : ''
   const answer = (yes: boolean) => {

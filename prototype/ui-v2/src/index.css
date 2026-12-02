@@ -5,7 +5,6 @@
 @import './tokens.css';
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-/* Màn đăng nhập: quầng sáng trôi chậm, thanh tiến độ của ảnh giới thiệu */
 @keyframes drift { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(40px, -30px) scale(1.08); } }
 @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .login-glow { animation: drift 18s ease-in-out infinite; }
@@ -32,47 +31,37 @@ html[data-instant='true'] .login-glow, html[data-instant='true'] .login-progress
   button { font: inherit; color: inherit; }
   :focus { outline: none; }
   :focus-visible { outline: 2px solid transparent; box-shadow: var(--focus-ring); border-radius: inherit; }
-  /* Chỉ dùng 400/500/600 (theo token): bold/extrabold cùng về 600 */
   .font-bold, .font-extrabold { font-weight: 600; }
 }
 
 @layer components {
-  /* Bố cục tràn màn hình: không lề, không bo, không bóng */
   .app-frame { min-height: 100vh; display: flex; flex-direction: column; }
-  /* Thanh điều hướng trên cùng: tối đặc, không blur */
   .nav-bar { background: var(--nav-bg); color: #fff; }
   .nav-item { color: var(--nav-item); border: 1px solid transparent; border-radius: 12px; }
   .nav-item:hover { background: var(--nav-item-hover); }
   .nav-item[aria-current='page'] { color: #fff; background: var(--nav-active-bg); border-color: var(--nav-active-edge); }
   .glass-dark { background: var(--glass-dark); color: #fff; }
-  /* Kính sáng: khung Trợ lý điều phối, phần tử DUY NHẤT có backdrop-filter trên web */
   .glass-light {
     background: var(--glass-light);
     border: 1px solid var(--glass-light-edge);
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
-  /* Chữ đặt thẳng trên nền trang */
   .on-bg { color: var(--color-ink); }
   .on-bg-2 { color: var(--color-ink-2); }
-  /* Thanh duyệt dính đáy: gần đặc, không blur */
   .glass-float { background: var(--float-bg); border: 1px solid var(--color-divider); box-shadow: 0 12px 32px rgba(30, 40, 50, 0.16); }
   .glass-dialog { background: #fff; border: 1px solid var(--color-divider); box-shadow: 0 24px 60px rgba(30, 40, 50, 0.25); }
-  /* Lớp 4: nội dung trắng đặc */
   .surface { background: var(--card-bg); border: 1px solid var(--card-edge); border-radius: var(--radius-card); box-shadow: var(--card-shadow); }
   .surface-solid { background: var(--card-bg); border: 1px solid var(--card-edge); border-radius: var(--radius-card); box-shadow: var(--card-shadow); }
   .skeleton { background: linear-gradient(90deg, #e6e9e7 25%, #f4f6f5 50%, #e6e9e7 75%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; border-radius: 12px; }
   .rise { animation: rise 0.28s var(--ease-out) both; }
 
-  /* Có hộp thoại: bỏ blur các lớp bên dưới, thay bằng nền đặc hơn */
   [data-dialog-open='true'] .glass-light { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
-  /* Trạng thái ô */
   .cell-pending { outline: 3px solid var(--color-pending); outline-offset: -3px; }
   .cell-proposed { outline: 2px dashed var(--color-proposed); outline-offset: -2px; background-image: repeating-linear-gradient(135deg, rgba(75, 47, 168, 0.1) 0 6px, transparent 6px 12px); }
   .cell-committed { outline: 3px solid var(--color-committed); outline-offset: -3px; }
 
-  /* Cover flow 3D */
   .cf-stage { perspective: 1100px; perspective-origin: 50% 40%; }
   .cf-card { transition: transform 0.45s var(--ease-out), opacity 0.35s, filter 0.35s; transform-style: preserve-3d; backface-visibility: hidden; }
 
@@ -83,7 +72,6 @@ html[data-instant='true'] .login-glow, html[data-instant='true'] .login-progress
 }
 html[data-instant='true'] .rise { animation: none; }
 
-/* Giảm trong suốt: nền đặc, không blur */
 @media (prefers-reduced-transparency: reduce) {
   .glass-light { -webkit-backdrop-filter: none; backdrop-filter: none; background: #f6f8f9; }
   body::before { background: var(--bg-base); }
@@ -91,7 +79,6 @@ html[data-instant='true'] .rise { animation: none; }
 html[data-force-reduced-transparency='true'] .glass-light { -webkit-backdrop-filter: none; backdrop-filter: none; background: #f6f8f9; }
 html[data-force-reduced-transparency='true'] body::before { background: var(--bg-base); }
 
-/* Giảm chuyển động */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
   .skeleton { animation: none; }

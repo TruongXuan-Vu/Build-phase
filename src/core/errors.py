@@ -1,9 +1,3 @@
-"""Định dạng lỗi chung theo docs/api-contract.md.
-
-Mọi lỗi trả về dạng: {"error": {"code": ..., "message": ..., "fields": [...]}}.
-Code chạy nghiệp vụ chỉ cần `raise ApiError(...)` (hoặc lớp con), handler lo phần còn lại.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -100,7 +94,6 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException):
         if exc.status_code >= 500:
-            # Route cũ có thể ném HTTPException(500, detail=str(exc)); không trả chi tiết nội bộ ra client.
             logger.error("HTTP %s: %s", exc.status_code, exc.detail)
             return _response(exc.status_code, {"error": {"code": "internal_error", "message": "Lỗi hệ thống"}})
         code = _HTTP_CODES.get(exc.status_code, "error")
@@ -108,6 +101,5 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(_: Request, exc: Exception):
-        # Không rò chi tiết nội bộ ra client; chi tiết nằm trong log.
         logger.exception("Unhandled error: %s", exc)
         return _response(500, {"error": {"code": "internal_error", "message": "Lỗi hệ thống"}})

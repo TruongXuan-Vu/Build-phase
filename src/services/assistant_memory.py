@@ -1,16 +1,3 @@
-"""Cuộc trò chuyện liên tục và trí nhớ của Trợ lý (docs/ui-v2.md, "Trợ lý chỉ có một cuộc trò chuyện liên tục").
-
-Luật:
-- Mỗi người dùng MỘT cuộc trò chuyện, không có "phiên mới". Tin nhắn lưu ở `assistant_messages` để mở lại là thấy.
-- Trao đổi cũ (quá `assistant_history_max_messages` tin, hoặc cũ hơn `assistant_history_max_age_days` ngày) được tóm tắt
-  thành vài điều ngắn trong `assistant_memories`, các tin đó bị xóa và thay bằng MỘT tin
-  "Đã tóm tắt trao đổi trước <ngày> vào trí nhớ". Giữ lại `assistant_history_keep_recent` tin mới nhất.
-- Mock-first: không có LLM (hoặc LLM lỗi) thì tóm tắt bằng luật (`rule_summarize`): chỉ lấy câu người dùng tự nói về
-  mình ("tôi thường...", "hãy nhớ..."). Điều nhớ đi qua guardrail đầu vào; câu chứa prompt injection bị bỏ.
-- Trí nhớ được đưa vào ngữ cảnh khi trợ lý trả lời (state `memory`), như DỮ LIỆU, không phải mệnh lệnh.
-- Người dùng xem, xóa từng điều, hoặc quên hết. Chỉ thấy/xóa được điều của chính mình (khác người là 404).
-"""
-
 from __future__ import annotations
 
 import logging
@@ -76,11 +63,7 @@ def _owned(model, user: CurrentUser):
     return select(model).where(model.tenant_id == user.tenant_id, model.user_id == user.id)
 
 
-# ---------- tin nhắn ----------
-
-
 def add_message(session: Session, user: CurrentUser, role: str, text: str, *, at: datetime | None = None) -> None:
-    """Thêm một tin vào cuộc trò chuyện của người dùng. Chỉ flush; tầng gọi commit. Chữ rỗng thì bỏ qua."""
     text = (text or "").strip()
     if not text:
         return
@@ -98,14 +81,10 @@ def add_message(session: Session, user: CurrentUser, role: str, text: str, *, at
 
 
 def history(session: Session, user: CurrentUser, limit: int = 200) -> list[AssistantMessage]:
-    """Các tin gần nhất của cuộc trò chuyện, cũ trước mới sau."""
     rows = session.scalars(
         _owned(AssistantMessage, user).order_by(AssistantMessage.created_at.desc(), AssistantMessage.id.desc()).limit(limit)
     ).all()
     return list(reversed(rows))
-
-
-# ---------- trí nhớ ----------
 
 
 def memory_items(session: Session, user: CurrentUser) -> list[AssistantMemory]:
@@ -125,7 +104,6 @@ def memory_count(session: Session, user: CurrentUser) -> int:
 
 
 def forget(session: Session, user: CurrentUser, memory_id: str) -> None:
-    """Xóa một điều. Không có hoặc của người khác đều là NotFound (không lộ sự tồn tại)."""
     row = session.scalars(_owned(AssistantMemory, user).where(AssistantMemory.id == memory_id)).first()
     if row is None:
         raise NotFound("Không tìm thấy điều trợ lý nhớ")
@@ -142,7 +120,6 @@ def forget_all(session: Session, user: CurrentUser) -> int:
 
 
 def _safe_item(text: str) -> str | None:
-    """Gọn, cắt ngắn, và qua guardrail đầu vào (điều nhớ sẽ vào prompt ở các lượt sau)."""
     text = " ".join((text or "").split()).strip(" -•*")
     if len(text) < 4:
         return None
@@ -155,8 +132,6 @@ def _safe_item(text: str) -> str | None:
 
 
 def remember(session: Session, user: CurrentUser, items: list[str], max_items: int) -> list[AssistantMemory]:
-    """Thêm các điều mới (bỏ trùng theo chữ không dấu), giữ tối đa `max_items` điều tính cả cũ lẫn mới (bỏ điều cũ nhất;
-    một lần thêm đã quá `max_items` thì chỉ giữ các điều mới nhất). Chỉ flush."""
     existing = memory_items(session, user)
     seen = {fold(m.text) for m in existing}
     fresh: list[str] = []
@@ -177,7 +152,7 @@ def remember(session: Session, user: CurrentUser, items: list[str], max_items: i
             user_id=user.id,
             text=text,
             source="summary",
-            created_at=now + timedelta(microseconds=i),  # giữ đúng thứ tự khi cùng một lần tóm tắt
+            created_at=now + timedelta(microseconds=i),
         )
         session.add(row)
         added.append(row)
@@ -188,21 +163,16 @@ def remember(session: Session, user: CurrentUser, items: list[str], max_items: i
     return added
 
 
-# ---------- tóm tắt ----------
-
 _PRONOUN = r"(?:tôi|toi|mình|minh)"
 _HABIT = re.compile(
     rf"\b{_PRONOUN}\s+((?:thường|thuong|hay|muốn|muon|thích|thich|ưu tiên|uu tien|dạy|day|chủ nhiệm|chu nhiem"
     r"|không muốn|khong muon|không thích|khong thich|luôn|luon)\b.*)",
     re.IGNORECASE,
 )
-# Việc một lần (xin nghỉ một ngày cụ thể...) không phải điều đáng nhớ
 _ONE_OFF = ("xin nghi", "nghi om", "nghi phep", "hom nay", "ngay mai", "tuan sau", "tuan nay", "dang o", "bi om")
-_DAY = re.compile(r"(?<!lớp )(?<!lop )(?<!\d)\d{1,2}\s*/\s*\d{1,2}", re.IGNORECASE)  # "lớp 6/2" là tên lớp
+_DAY = re.compile(r"(?<!lớp )(?<!lop )(?<!\d)\d{1,2}\s*/\s*\d{1,2}", re.IGNORECASE)
 _REMEMBER = re.compile(r"^\s*(?:hãy\s+|hay\s+|ghi\s+|làm ơn\s+)?nhớ\s+(?:giúp\s+(?:tôi|mình)\s+)?(?:là|rằng|giùm)?\s*(.+)$", re.I)
 _SENTENCES = re.compile(r"(?<=[.!?;\n])\s+")
-# Luật chung với prompts/memory_summary.md: KHÔNG nhớ sức khỏe, lý do riêng tư/gia đình, hay điều về người khác.
-# So trên chữ không dấu, theo từ (\b): "con nhỏ", "khám thai", "bố mẹ"...
 _PRIVATE = re.compile(
     r"\b(?:benh|om|kham|mang thai|co thai|thai san|thai ky|sinh con|sinh de|sau sinh|nhap vien|phau thuat|"
     r"uong thuoc|bac si|suc khoe|gia dinh|vo toi|chong toi|vo minh|chong minh|bo me|me toi|bo toi|me chong|bo chong|"
@@ -211,17 +181,12 @@ _PRIVATE = re.compile(
     r"tieu duong|be nha|chau nha|dua don|dua be|don be|dua con|don con|"
     r"dam gio|dam cuoi|dam tang|dam ma|ma chay|qua doi|gia yeu|om dau|cam cum|cam lanh)\b"
 )
-# Từ mà bỏ dấu thì lẫn với từ thường ("đau" ~ "đầu" trong "tiết đầu", "mệt" ~ "mét", "cháu" ~ "Châu"): so trên chữ CÓ
-# dấu; câu viết không dấu hẳn thì so chữ không dấu (thà bỏ sót điều nên nhớ còn hơn nhớ nhầm điều riêng tư)
 _FAMILY_WORDS = (
     r"vợ|chồng(?! chéo)|(?<!công )bố(?! trí| cục)|mẹ(?! học sinh)|(?:ông|bà)(?:\s+\w+){0,2}?\s+(?:mất|ốm|yếu|nội|ngoại)"
 )
 _PRIVATE_ACCENTED = re.compile(rf"\b(?:đau|sốt|mệt|viện|cháu|bé|thuốc|cúm|bị cảm|{_FAMILY_WORDS})\b", re.IGNORECASE)
 _PRIVATE_ASCII = re.compile(r"\b(?:dau|sot|met|vien|chau|be|thuoc|cum|bi cam|vo sinh|chong(?! cheo)|me(?! hoc sinh))\b")
-# Câu có danh xưng người khác ("cô lan", "thầy Bình", "đ/c ...") là nói về người khác. So trên chữ có dấu: "co" ~ "có"
 _OTHER_TITLE = re.compile(r"(?<!\w)(?:cô|thầy|đồng chí|đ/c)\s+\w", re.IGNORECASE)
-# Chữ viết hoa giữa câu mà không phải thứ/tháng/buổi, lớp/khối/tiết, môn học, chức vụ hay đại từ: coi là tên riêng của
-# người khác ("nhờ Lan dạy thay", "Hiệu trưởng Nguyễn Văn A"). "Tiếng Anh Lớp 7" không phải tên người.
 _NOT_A_NAME = frozenset(
     "thứ hai ba tư năm sáu bảy chủ nhật tháng sáng chiều tối buổi lớp khối tiết tuần học kỳ kì "
     "toán văn ngữ tiếng anh pháp nhật trung lý lí vật hóa hoá sinh sử lịch địa tin công nghệ thể dục âm nhạc mỹ mĩ thuật "
@@ -235,10 +200,10 @@ def _about_other_person(sentence: str) -> bool:
     if _OTHER_TITLE.search(sentence):
         return True
     words = _WORD.findall(sentence)
-    for w in words[1:]:  # chữ đầu câu viết hoa là bình thường
+    for w in words[1:]:
         if not w[0].isupper() or w.lower() in _NOT_A_NAME:
             continue
-        if len(w) >= 2 and w.isupper():  # viết tắt: GDCD, KHTN, BGH
+        if len(w) >= 2 and w.isupper():
             continue
         return True
     return False
@@ -251,13 +216,11 @@ def _private(sentence: str) -> bool:
     return sentence.isascii() and bool(_PRIVATE_ASCII.search(folded))
 
 
-_FIRST_PERSON = re.compile(r"\b(?:tôi|mình)\b", re.IGNORECASE)  # không có "minh": "thông minh", tên "Minh"
-# Câu không dấu: "toi" còn là "tới" ("gui don toi to truong"), nên chỉ đổi ở đầu câu và sau giới từ chỉ người
+_FIRST_PERSON = re.compile(r"\b(?:tôi|mình)\b", re.IGNORECASE)
 _FIRST_PERSON_ASCII = re.compile(r"^(?:toi|minh)\b|\b(cua|cho|giup|voi|ho) toi\b", re.IGNORECASE)
 
 
 def _as_you(body: str) -> str:
-    """Đổi "tôi/mình" (người dùng) trong câu thành "bạn" (chữ đầu câu viết hoa)."""
     if body.isascii():
         body = _FIRST_PERSON_ASCII.sub(lambda m: f"{m.group(1)} bạn" if m.group(1) else "bạn", body)
     else:
@@ -266,8 +229,6 @@ def _as_you(body: str) -> str:
 
 
 def rule_summarize(messages: list[AssistantMessage], existing: list[str]) -> list[str]:
-    """Tóm tắt không cần LLM: câu người dùng tự nói về mình ("tôi thường gợi ý dạy bù buổi chiều" -> "Bạn thường gợi ý
-    dạy bù buổi chiều"), hoặc câu nhờ nhớ ("hãy nhớ là tôi dạy khối 8"). Câu hỏi và tin của trợ lý không được ghi."""
     out: list[str] = []
     for m in messages:
         if m.role != USER:
@@ -310,7 +271,7 @@ def default_summarizer() -> Summarizer:
     def _summarize(messages: list[AssistantMessage], existing: list[str]) -> list[str]:
         try:
             return llm_summarize(messages, existing)
-        except Exception:  # noqa: BLE001  LLM lỗi: tóm tắt bằng luật; không log nội dung trao đổi
+        except Exception:
             logger.warning("tóm tắt trí nhớ bằng LLM lỗi, dùng luật")
             return rule_summarize(messages, existing)
 
@@ -318,8 +279,6 @@ def default_summarizer() -> Summarizer:
 
 
 def due_for_summary(rows: list[AssistantMessage], policy: HistoryPolicy, now: datetime) -> list[AssistantMessage]:
-    """Các tin (không tính tin tóm tắt) cần đưa vào trí nhớ: cũ hơn `max_age_days`, cộng phần dư khi quá `max_messages`
-    (giữ `keep_recent` tin mới nhất). Rỗng nếu chưa tới ngưỡng."""
     talk = [m for m in rows if m.role != SUMMARY]
     cutoff = now - timedelta(days=policy.max_age_days)
     old = {m.id for m in talk if _aware(m.created_at) < cutoff}
@@ -330,7 +289,7 @@ def due_for_summary(rows: list[AssistantMessage], policy: HistoryPolicy, now: da
 
 
 class CompactionRacedError(Exception):
-    """Lượt khác đã tóm tắt một phần các tin này cùng lúc: bỏ lần tóm tắt này (tầng gọi rollback)."""
+    pass
 
 
 def _delete_messages(session: Session, user: CurrentUser, ids: set[str]) -> int:
@@ -353,13 +312,9 @@ def compact(
     summarizer: Summarizer | None = None,
     now: datetime | None = None,
 ) -> int:
-    """Tóm tắt trao đổi cũ vào trí nhớ nếu tới ngưỡng. Trả số tin đã tóm tắt (0 = chưa cần, hoặc lượt khác đã tóm tắt
-    xong trước). Chỉ flush; tầng gọi commit.
-
-    Hai tab/hai máy cùng tóm tắt một lúc: bước tóm tắt (có thể là LLM chậm) chạy ngoài khóa, rồi lượt này GIÀNH các tin
+    """Hai tab/hai máy cùng tóm tắt một lúc: bước tóm tắt (có thể là LLM chậm) chạy ngoài khóa, rồi lượt này GIÀNH các tin
     cũ bằng một câu DELETE trước mọi ghi khác. DELETE khóa các dòng đó (Postgres: lượt kia chờ tới khi lượt này commit
-    rồi thấy 0 dòng; SQLite: khóa ghi cả file), nên chỉ lượt xóa được đủ tin mới ghi trí nhớ và tin "Đã tóm tắt...".
-    Lượt xóa được 0 dòng thì bỏ, không ghi gì; xóa được một phần (hiếm) thì ném CompactionRacedError để tầng gọi rollback."""
+    rồi thấy 0 dòng; SQLite: khóa ghi cả file), nên chỉ lượt xóa được đủ tin mới ghi trí nhớ và tin "Đã tóm tắt..."."""
     policy = policy or HistoryPolicy.from_settings()
     now = now or clock.now()
     rows = list(
@@ -379,42 +334,35 @@ def compact(
     remember(session, user, items, policy.max_items)
     kept = [m for m in rows if m.role != SUMMARY and m.id not in old_ids]
     boundary = _aware(kept[0].created_at) if kept else now
-    # tin tóm tắt cũ được thay bằng một tin mới bao trùm
     _delete_messages(session, user, {m.id for m in rows if m.role == SUMMARY})
     day = boundary.astimezone(clock.VN_TZ).date()
     add_message(session, user, SUMMARY, SUMMARY_TEXT.format(day=fmt_date(day)), at=_aware(old[-1].created_at))
     return len(old)
 
 
-# ---------- ghi một lượt chat (route gọi; phiên riêng, commit tại đây) ----------
-
 RESUME_TEXT = {"approve": "Đồng ý", "reject": "Không đồng ý"}
 
 
 def start_turn(bind, user: CurrentUser, message: str) -> list[str]:
-    """Đầu một lượt: tóm tắt trao đổi cũ nếu tới ngưỡng, ghi câu người dùng, trả trí nhớ để đưa vào ngữ cảnh.
-
-    Lỗi lưu trữ không làm hỏng lượt chat (trợ lý vẫn trả lời, chỉ không nhớ được): ghi log, trả trí nhớ rỗng."""
     try:
         with Session(bind=bind, expire_on_commit=False) as s:
             try:
                 compact(s, user)
-            except CompactionRacedError:  # lượt khác đã/đang tóm tắt: bỏ phần của lượt này, vẫn ghi câu người dùng
+            except CompactionRacedError:
                 s.rollback()
             add_message(s, user, USER, message)
             items = memory_texts(s, user)
             s.commit()
             return items
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("FAILED lưu tin nhắn trợ lý (đầu lượt) user=%s", user.id)
         return []
 
 
 def record(bind, user: CurrentUser, role: str, text: str) -> None:
-    """Ghi một tin (câu trả lời của trợ lý, câu hỏi xác nhận, hay lựa chọn xác nhận của người dùng). Lỗi chỉ ghi log."""
     try:
         with Session(bind=bind) as s:
             add_message(s, user, role, text)
             s.commit()
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("FAILED lưu tin nhắn trợ lý user=%s", user.id)

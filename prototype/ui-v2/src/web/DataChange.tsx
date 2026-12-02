@@ -3,7 +3,6 @@ import { Badge, Banner, Button } from '../ui/kit'
 import { fx, tLabel } from '../data/school'
 import { useStore } from '../state/store'
 
-/** Ví dụ một thay đổi quản trị nói với trợ lý sau khi đã nạp dữ liệu: đổi giáo viên dạy Toán một lớp từ 14/12/2026. */
 export const CHANGE = (() => {
   const c = fx.cells.find((x) => x.kind === 'lesson' && x.subject === 'toan' && x.teachers.length === 1)!
   const from = c.teachers[0]
@@ -13,8 +12,6 @@ export const CHANGE = (() => {
   return { cls: c.class, from, to: to.id, n, clash, loadTo: to.total, text: `Từ 14/12, Toán lớp ${c.class} chuyển cho ${tLabel(to.id)}` }
 })()
 
-/** Sau khi trường đã nạp dữ liệu (go-production), sửa nhỏ làm qua trợ lý: trợ lý soạn thay đổi, người quản trị xem trước rồi áp dụng.
- *  Không phải sửa file Excel rồi nạp lại. Nạp lại cả file chỉ dùng cho học kỳ mới. */
 export function DataChange() {
   const { s, d } = useStore()
   const st = s.dataChange

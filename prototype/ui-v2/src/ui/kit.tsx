@@ -7,7 +7,7 @@ export function Button({ v = 'secondary', icon, big, className = '', children, .
   const size = big ? 'min-h-12 px-5 text-[15px]' : 'min-h-11 px-4 text-sm'
   const look = {
     primary: 'bg-btn-primary text-white shadow-[0_8px_20px_rgba(0,0,0,0.28)] hover:bg-black',
-    secondary: 'bg-white text-ink border border-input-edge hover:bg-neutral-bg', // nút phụ viền trắng: xám đặc trông như nút bị khóa
+    secondary: 'bg-white text-ink border border-input-edge hover:bg-neutral-bg',
     ghost: 'bg-transparent text-ink hover:bg-white/50',
     danger: 'bg-white text-danger border border-danger hover:bg-danger-bg',
   }[v]
@@ -29,7 +29,6 @@ const TONE: Record<Tone, string> = {
   info: 'bg-info-bg text-info-fg border-info-fg',
 }
 const TONE_ICON: Record<Tone, string> = { pending: 'warn', proposed: 'spark', committed: 'check', danger: 'warn', neutral: 'clock', info: 'eye' }
-/** Huy hiệu trạng thái: luôn có biểu tượng + chữ + kiểu viền, không chỉ màu. */
 export function Badge({ tone = 'neutral', children, icon }: { tone?: Tone; children: ReactNode; icon?: string }) {
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${TONE[tone]}`}>
@@ -39,7 +38,6 @@ export function Badge({ tone = 'neutral', children, icon }: { tone?: Tone; child
   )
 }
 
-/** Hộp thoại kính. Bật data-dialog-open để các lớp kính bên dưới bỏ mờ; nền phủ đặc. */
 export function Dialog({ title, onClose, children, actions, sheet, wide, aside }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; sheet?: boolean; wide?: boolean; aside?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {

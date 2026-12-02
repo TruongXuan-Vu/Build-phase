@@ -5,7 +5,6 @@ import { LEAVE_TEXT } from '../data/scenario'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Mọi "việc của trợ lý" là kịch bản cố định: không LLM, không backend. */
 export function useActions() {
   const { s, d } = useStore()
   return useMemo(() => {

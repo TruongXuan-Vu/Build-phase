@@ -5,13 +5,12 @@ import { buildPackage, type Plan, type PeriodPlan } from '../data/planner'
 import { tLabel } from '../data/school'
 import type { Day, Role } from '../data/types'
 
-export type View = 'overview' | 'timetable' | 'leave' | 'approve' | 'inbox' | 'report' | 'import' | 'audit' // inbox = trang "Lịch sử"; approve = "Đơn cần duyệt" của giáo viên
+export type View = 'overview' | 'timetable' | 'leave' | 'approve' | 'inbox' | 'report' | 'import' | 'audit'
 export type LeavePhase = 'idle' | 'drafting' | 'draft' | 'submitted' | 'committed'
 export type UiState = 'normal' | 'loading' | 'empty' | 'agentError' | 'conflict'
 export type PlansMode = 'cover' | 'flat'
 export type ImportPhase = 'idle' | 'reading' | 'review' | 'applied'
-/** Trả lời của giáo viên cho yêu cầu dạy thay (COVER_REQ). */
-export type CoverReply = 'pending' | 'accepted' | 'declined' | 'exempt' // exempt: đã nhận rồi xin miễn (có việc đột xuất)
+export type CoverReply = 'pending' | 'accepted' | 'declined' | 'exempt'
 
 export interface State {
   role: Role
@@ -19,52 +18,50 @@ export interface State {
   ui: UiState
   plans: PlansMode
   instant: boolean
-  tt: { mode: 'class' | 'teacher'; subject: string; week: number; peek: string | null } // peek: lớp giáo viên đang xem (null = lịch của mình)
+  tt: { mode: 'class' | 'teacher'; subject: string; week: number; peek: string | null }
   leave: {
     phase: LeavePhase
     text: string
-    choice: Record<string, string> // pkey -> plan id
-    override: Record<string, string> // pkey -> người được chọn lại (kế hoạch dạy thay)
+    choice: Record<string, string>
+    override: Record<string, string>
     edited: Record<string, boolean>
     selected: string | null
     log: { at: string; text: string }[]
-    pref: Record<string, string> // pkey -> giờ dạy bù giáo viên gợi ý ("ngày|tiết")
-    makeupAt: Record<string, string> // pkey -> giờ dạy bù người duyệt chọn theo gợi ý ("ngày|tiết")
-    detail: string | null // đơn đang mở popup chi tiết (trang của giáo viên)
-    planOpen: boolean // popup phương án của tiết đang chọn (trang duyệt)
-    prefNote: Record<string, string> // pkey -> chú thích người duyệt gõ kèm lý do tự suy khi không dùng giờ gợi ý
-    // Nội dung đơn giáo viên sửa được ở bản nháp
-    day: Day // ngày nghỉ trong tuần sau (tuần 1)
-    off: string[] // pkey các tiết của ngày đó KHÔNG xin nghỉ (rỗng = cả ngày)
+    pref: Record<string, string>
+    makeupAt: Record<string, string>
+    detail: string | null
+    planOpen: boolean
+    prefNote: Record<string, string>
+    day: Day
+    off: string[]
     type: string
     reason: string
-    cert: string | null // tên file giấy khám đã nộp
-    withdrawn: boolean // giáo viên đã rút đơn (hoặc hủy nghỉ được đồng ý)
-    cancelReq: boolean // đơn đã duyệt, giáo viên xin hủy nghỉ, chờ phó hiệu trưởng
-    returned: string | null // phó hiệu trưởng trả gói cho tổ trưởng, kèm lý do
-    held: string[] // pkey phó hiệu trưởng giữ lại chờ tổ trưởng chốt khi duyệt phần còn lại
-    handover: Record<string, string> // pkey -> ghi chú bàn giao người nghỉ viết cho người dạy thay
-    handoverDraft: boolean // ghi chú đang là bản nháp trợ lý tách từ giáo án, chưa lưu
-    makeupDone: string[] // pkey các tiết đã dạy bù xong
-    approver: 'vice' | 'principal' // người trong Ban Giám hiệu đã duyệt
+    cert: string | null
+    withdrawn: boolean
+    cancelReq: boolean
+    returned: string | null
+    held: string[]
+    handover: Record<string, string>
+    handoverDraft: boolean
+    makeupDone: string[]
+    approver: 'vice' | 'principal'
   }
   agent: { working: boolean; steps: string[]; done: number }
   extra: { id: number; from: 'user' | 'agent'; text: string }[]
-  cover: { reply: CoverReply; reason: string; asking: boolean } // asking: đang mở hộp chọn lý do từ chối
+  cover: { reply: CoverReply; reason: string; asking: boolean }
   imp: { phase: ImportPhase; progress: number; answers: Record<string, string>; replan: boolean; files: number }
   inboxSel: string | null
-  picks: Record<string, string> // tổ trưởng PHÂN CÔNG người cho tiết gấp (OpenSlot.key -> giáo viên)
-  asks: Record<string, string> // tổ trưởng GỬI LỜI NHỜ cho tiết chưa gấp, chờ người đó trả lời
-  seen: Record<string, boolean> // thông báo đã xem (chuông chỉ đếm việc chưa xem / chưa xử lý)
-  chatOpen: boolean // mobile: bottom sheet
-  authed: boolean // đã đăng nhập (mặc định có, ?login=1 để xem màn đăng nhập)
-  memory: Record<Role, string[]> // điều trợ lý ghi nhớ về người dùng (một cuộc trò chuyện liên tục, không có "phiên mới")
-  confirm: { act: string; text: string } | null // trợ lý hỏi xác nhận trước việc báo cho người khác / không hoàn tác được
-  noshow: Record<string, boolean> // tổ trưởng báo người dạy thay không có mặt (tiết hôm nay quay lại "cần người")
-  dataChange: 'none' | 'proposed' | 'applied' // quản trị sửa dữ liệu qua trợ lý sau khi đã nạp
+  picks: Record<string, string>
+  asks: Record<string, string>
+  seen: Record<string, boolean>
+  chatOpen: boolean
+  authed: boolean
+  memory: Record<Role, string[]>
+  confirm: { act: string; text: string } | null
+  noshow: Record<string, boolean>
+  dataChange: 'none' | 'proposed' | 'applied'
 }
 
-/** Trợ lý nhớ về giáo viên (ví dụ; backend sẽ tự rút ra từ các lần trò chuyện và người dùng xóa được). */
 export const HANDOVER_SAMPLE = (cls: string) => `Lớp ${cls}: tiếp bài đang học trong sách giáo khoa, cho học sinh làm bài tập cuối bài; thu vở cuối tiết để trên bàn giáo viên.`
 export const MEMORY_DEFAULT: Record<Role, string[]> = {
   teacher: ['Bạn dạy Ngữ văn và Nội dung giáo dục địa phương, khối 6 đến 9', 'Bạn thường gợi ý dạy bù vào buổi chiều', 'Bạn muốn được nhắc nộp giấy khám sau khi nghỉ ốm'],
@@ -113,7 +110,6 @@ function reducer(s: State, a: Action): State {
   switch (a.t) {
     case 'patch': {
       const n = { ...s, ...a.v }
-      // Giáo viên mở "Đơn của tôi" sau khi đơn được duyệt = đã xem kết quả; chuông không đếm nữa
       if (n.role === 'teacher' && n.view === 'leave' && n.leave.phase === 'committed' && !n.seen.result) n.seen = { ...n.seen, result: true }
       return n
     }
@@ -130,19 +126,15 @@ function reducer(s: State, a: Action): State {
   }
 }
 const omit = (o: Record<string, string>, k: string) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k))
-/** Tiết dạy thay của giáo viên quay lại cho tổ trưởng: từ chối, hoặc đã xác nhận rồi xin miễn. */
 export const coverOpen = (s: State) => s.cover.reply === 'declined' || s.cover.reply === 'exempt'
 export const defaultView = (r: Role): View => (r === 'admin' ? 'import' : 'overview')
 
-// ---------------- đơn nghỉ theo nội dung giáo viên đã sửa ----------------
 const pkgCache = new Map<Day, PeriodPlan[]>([[LEAVE_DAY, PACKAGE]])
-/** Các tiết của người xin nghỉ trong một ngày của tuần sau, kèm phương án (tính một lần mỗi ngày). */
 export function packageFor(day: Day): PeriodPlan[] {
   let p = pkgCache.get(day)
   if (!p) { p = buildPackage(ABSENT, day); pkgCache.set(day, p) }
   return p
 }
-/** Các tiết thật sự xin nghỉ (bỏ các tiết giáo viên bỏ chọn). */
 export const pkg = (s: State) => packageFor(s.leave.day).filter((p) => !s.leave.off.includes(p.key))
 export const findPP = (s: State, key: string | null) => pkg(s).find((p) => p.key === key)
 export const leaveDate = (s: State) => `${DAY_NAMES[s.leave.day]} ${fmt(dateOf(1, s.leave.day))}`
@@ -153,13 +145,11 @@ export const leaveScope = (s: State) => {
   return m && all.some((p) => p.cell.period > 5) ? 'buổi sáng' : c && all.some((p) => p.cell.period <= 5) ? 'buổi chiều' : `${n}/${all.length} tiết trong ngày`
 }
 
-/** Tiết ngoại lệ: người dạy thay có cảnh báo hoặc không đúng chuyên môn (tổ trưởng cần xem). */
 export function isException(plan: Plan | undefined): boolean {
   if (!plan || plan.kind !== 'sub') return false
   return plan.warnings.length > 0 || !plan.reasons.some((r) => r.startsWith('Đúng chuyên môn') || r.startsWith('Đang đứng lớp'))
 }
 
-/** Phương án đang có hiệu lực cho một tiết (sau khi người duyệt chỉnh). */
 export function effectivePlan(s: State, key: string): Plan | undefined {
   const pp = findPP(s, key)
   if (!pp) return undefined
@@ -170,7 +160,7 @@ export function effectivePlan(s: State, key: string): Plan | undefined {
     return { ...base, id: 'sub', who, title: `${tLabel(who)} dạy thay`, reasons: c?.reasons.slice(0, 4) ?? base.reasons, warnings: c?.warnings ?? [], effect: 'Giáo viên được chọn thêm 1 tiết' }
   }
   const at = s.leave.makeupAt[key]
-  if (base.kind === 'makeup' && at === 'none') return { ...base, makeup: null, title: 'Tự học có người coi, dạy bù sau (chưa có giờ)' } // không tìm được giờ trống: giáo viên hẹn sau
+  if (base.kind === 'makeup' && at === 'none') return { ...base, makeup: null, title: 'Tự học có người coi, dạy bù sau (chưa có giờ)' }
   if (base.kind === 'makeup' && at) {
     const { week, day, period } = parseSlot(at)
     const w = `${DAY_NAMES[day]} ${fmt(dateOf(week, day))}, ${periodLabel(period).toLowerCase()}`
@@ -179,19 +169,17 @@ export function effectivePlan(s: State, key: string): Plan | undefined {
   return base
 }
 
-// ---------------- liên kết sâu ----------------
 const ROLES: Role[] = ['teacher', 'head', 'vice', 'principal', 'admin']
 const VIEWS: View[] = ['overview', 'timetable', 'leave', 'approve', 'inbox', 'report', 'import', 'audit']
 function fromUrl(): State {
   const q = new URLSearchParams(location.search)
-  // role=cover (cũ) = giáo viên được phân công dạy thay: nay là giáo viên bình thường
   const role = (ROLES.includes(q.get('role') as Role) ? q.get('role') : 'teacher') as Role
   let s: State = { ...initialState, role, view: defaultView(role), instant: q.get('instant') === '1' }
   const view = q.get('view') as View
   if (VIEWS.includes(view)) s.view = view
   const flow = q.get('flow'); const step = q.get('step')
   if (flow === 'leave') {
-    s.view = VIEWS.includes(view) ? view : 'leave' // ?view= thắng flow (ví dụ mở Lịch sử khi đơn đã duyệt)
+    s.view = VIEWS.includes(view) ? view : 'leave'
     const ph = (['idle', 'drafting', 'draft', 'submitted', 'committed'].includes(step ?? '') ? step : 'draft') as LeavePhase
     s.leave = { ...s.leave, phase: ph, text: ph === 'idle' ? '' : LEAVE_TEXT, selected: PACKAGE.some((p) => p.key === q.get('sel')) ? q.get('sel') : ph === 'idle' ? null : PACKAGE[0].key }
     if (q.get('sel') === 'today') s.inboxSel = 'today'
@@ -205,7 +193,6 @@ function fromUrl(): State {
       const alt = PACKAGE[1].candidates[1]
       s.leave = { ...s.leave, choice: { ...s.leave.choice, [k]: 'sub' }, override: { [k]: alt.id }, edited: { [k]: true } }
     }
-    // Trạng thái mới: trả lại tổ trưởng, duyệt một phần, xin hủy, giấy khám, rút đơn, nghỉ buổi sáng, ngày khác
     if (q.get('ret') === '1') s.leave.returned = 'Tiết 3 lớp 9B nên xếp người đúng môn Văn.'
     if (q.get('held') === '1') s.leave.held = PACKAGE.filter((p) => isException(effectivePlan(s, p.key))).map((p) => p.key)
     if (q.get('cancel') === '1') s.leave.cancelReq = true
@@ -213,7 +200,7 @@ function fromUrl(): State {
     if (q.get('withdrawn') === '1') s.leave.withdrawn = true
     if (q.get('half') === 'am') s.leave.off = PACKAGE.filter((p) => p.cell.period > 5).map((p) => p.key)
     if (q.get('day')) s.leave.day = Number(q.get('day')) as Day
-    if (q.get('mk')) { const k = PACKAGE[PACKAGE.length - 1].key; s.leave.choice = { ...s.leave.choice, [k]: 'makeup' }; if (q.get('mk') === 'open') s.leave.makeupAt = { ...s.leave.makeupAt, [k]: 'none' } } // tiết cuối dạy bù; mk=open: chưa có giờ
+    if (q.get('mk')) { const k = PACKAGE[PACKAGE.length - 1].key; s.leave.choice = { ...s.leave.choice, [k]: 'makeup' }; if (q.get('mk') === 'open') s.leave.makeupAt = { ...s.leave.makeupAt, [k]: 'none' } }
     if (q.get('handover') === 'draft') { s.leave.handoverDraft = true; s.leave.handover = Object.fromEntries(PACKAGE.map((p) => [p.key, HANDOVER_SAMPLE(p.cell.class)])) }
   }
   if (q.get('ask') === '1') s.asks = { coverReq: 'gv01' }
@@ -224,7 +211,6 @@ function fromUrl(): State {
   if (q.get('mem') === '0') s.memory = { ...s.memory, [s.role]: [] }
   if (q.get('seen') === '1') s.seen = { result: true }
   if (q.get('peek')) s.tt = { ...s.tt, peek: q.get('peek') }
-  // Yêu cầu dạy thay gửi tới giáo viên: ?cover=pending|accepted|declined|asking (flow=cover cũ vẫn mở được)
   const cv = q.get('cover') ?? (flow === 'cover' ? ({ notif: 'pending', today: 'accepted', decline: 'asking', done: 'declined' } as Record<string, string>)[step ?? 'notif'] : null)
   if (cv) {
     if (flow === 'cover') { s.role = 'teacher'; s.view = 'overview' }
@@ -245,7 +231,6 @@ function fromUrl(): State {
   if (q.get('week')) s.tt = { ...s.tt, week: Number(q.get('week')) }
   return s
 }
-// Bước trợ lý làm khi giáo viên xin nghỉ: KHÔNG nói tới người dạy thay (người xin nghỉ không cần biết trước khi duyệt).
 export const AGENT_STEPS = ['Đang đọc thời khóa biểu…', 'Tìm thấy 4 tiết bị ảnh hưởng', 'Đang đối chiếu quy chế nghỉ phép…', 'Đang tìm giờ bạn và lớp cùng trống để dạy bù…', 'Đã soạn đơn']
 
 const Ctx = createContext<{ s: State; d: Dispatch<Action> } | null>(null)

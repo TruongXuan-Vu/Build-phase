@@ -1,20 +1,3 @@
-"""Kho quy chế để agent trích dẫn (T-015): đoạn văn có mã, dựng TỪ PACK và từ các file `policy_corpus` của pack.
-
-Hai nguồn, cùng một hình dạng `PolicySnippet(id, source, title, text)`:
-1. Sinh từ cấu hình pack (loại nghỉ, người duyệt, điều phối, xin miễn...). Vì sinh từ chính cấu hình mà code
-   dùng, câu trích không thể lệch với điều hệ thống thật sự làm. Mã dạng `PACK-...`.
-2. File markdown trong `policy_corpus` (nếu có trên đĩa): mỗi mục `## [MÃ] Tiêu đề` là một đoạn. File không có thì bỏ
-   qua (pack mẫu trỏ tới văn bản chưa đưa vào repo).
-
-Tìm kiếm: nếu đã dựng index vector (`scripts/build_policy_index.py`, model e5 cục bộ, Chroma ở `data/chroma`) thì xếp
-theo độ giống ngữ nghĩa cộng điểm từ khóa (`src/services/policy_index.py`); không có index, thiếu gói hay index cũ so với
-kho thì rơi về so khớp từ khóa đã bỏ dấu (tất định, không cần mạng hay API key). Kết quả cùng một hình dạng.
-
-Trích dẫn (`citation`): đoạn từ pack (`kind="pack"`, sinh từ chính cấu hình đang chạy) và đoạn từ file `verbatim: true`
-(nguyên văn văn bản gốc) được đánh dấu đã đối chiếu khi câu trích khớp từng chữ với đoạn trong kho (`verify_quote`).
-Ghi chép của nhóm (`verbatim: false`) luôn là "chưa đối chiếu".
-"""
-
 from __future__ import annotations
 
 import logging
@@ -30,14 +13,13 @@ from src.services.timetable_import import fold
 log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[2]
 _SECTION = re.compile(r"^##\s*\[([A-Za-z0-9_.-]+)\]\s*(.+)$")
-# Từ quá chung, bỏ khi chấm điểm khớp
 _STOP = frozenset("toi ban la co khong the nao bao nhieu duoc cho cua va hay voi nhu thi gi ai khi de mot cac nhung".split())
 
 
 @dataclass(frozen=True)
 class PolicySnippet:
     id: str
-    source: str  # tên văn bản hiển thị, vd "Quy chế của trường (cấu hình hệ thống)"
+    source: str
     title: str
     text: str
     kind: Literal["pack", "verbatim", "note"] = "pack"
@@ -49,7 +31,6 @@ class PolicySnippet:
 
     @property
     def verifiable(self) -> bool:
-        """Nguồn là cấu hình đang chạy hoặc nguyên văn văn bản gốc (không phải ghi chép, tóm tắt)."""
         return self.kind in ("pack", "verbatim")
 
 
@@ -117,7 +98,7 @@ def pack_snippets(pack: Pack) -> list[PolicySnippet]:
             caps.append(f"tối đa {hc.max_periods_per_day} tiết mỗi ngày")
         if hc.max_periods_per_week:
             caps.append(f"tối đa {hc.max_periods_per_week} tiết mỗi tuần")
-        if caps:  # engine đếm tổng tiết, không chỉ tiết dạy thay (sửa chỗ lệch giữa quy chế và bộ lọc của PR #25)
+        if caps:
             caps[-1] += " (tính cả tiết dạy chính, tiết dạy thay và tiết đã gợi ý trong cùng phương án)"
         caps_text = "; ".join(caps) if caps else "không giới hạn số tiết dạy thay mỗi ngày hay mỗi tuần"
         out.append(
@@ -189,7 +170,6 @@ def _file_snippets(
     return out
 
 
-# Cache theo đối tượng pack (pack đã nạp là dùng chung, không đổi sau khi nạp; reload_pack tạo đối tượng mới)
 _CACHE: dict[int, tuple[Pack, tuple[PolicySnippet, ...]]] = {}
 
 
@@ -212,15 +192,12 @@ def _terms(text: str) -> list[str]:
     return [w for w in fold(text).split() if len(w) > 1 and w not in _STOP]
 
 
-# Cách hỏi thường gặp -> chữ trong văn bản (đã bỏ dấu), thêm vào câu hỏi trước khi tìm từ khóa. Giữ nhỏ: chỉ những cặp
-# mà eval cho thấy tìm từ khóa trượt. Tìm vector không cần bảng này.
 _SYNONYMS = (
     ("toi da", "gioi han"),
     ("tran so tiet", "gioi han"),
     ("dam cuoi", "ket hon"),
     ("cuoi vo", "ket hon"),
     ("cuoi chong", "ket hon"),
-    # viết tắt cấp học: văn bản luật luôn viết đầy đủ
     ("thcs", "trung hoc co so"),
     ("thpt", "trung hoc pho thong"),
     ("bhxh", "bao hiem xa hoi"),
@@ -234,7 +211,6 @@ def expand_question(question: str) -> str:
 
 
 def keyword_scores(pack: Pack, question: str) -> dict[str, float]:
-    """{mã đoạn: điểm} theo số từ và cặp từ chung với câu hỏi (bỏ dấu, thêm từ đồng nghĩa); chỉ đoạn có điểm > 0."""
     q = _terms(expand_question(question))
     if not q:
         return {}
@@ -248,10 +224,6 @@ def keyword_scores(pack: Pack, question: str) -> dict[str, float]:
             df[w] = df.get(w, 0) + 1
         for pr in pairs:
             pair_df[pr] = pair_df.get(pr, 0) + 1
-    # Trọng số theo độ hiếm (IDF), áp cho cả từ lẫn cặp từ liền nhau: có trong <= RARE_DOCS đoạn thì đủ điểm (1 cho từ,
-    # 2 cho cặp), càng phổ biến càng ít điểm. Kho nhiều điều luật thì "phổ" (phổ thông), "này" (Điều này) và các cặp như
-    # "giáo viên", "lao động" xuất hiện khắp nơi; tính đủ điểm thì "Cách nấu phở bò" hay "Giáo viên nên mặc gì" cũng khớp.
-    # Kho rất nhỏ (<= RARE_DOCS đoạn) thì mọi từ đều coi là hiếm.
     n_docs = len(docs)
     if n_docs <= RARE_DOCS:
 
@@ -273,15 +245,11 @@ def keyword_scores(pack: Pack, question: str) -> dict[str, float]:
     return out
 
 
-# Từ có trong không quá chừng này đoạn được coi là hiếm (1 điểm khi trùng); xem keyword_scores
 RARE_DOCS = 3
-# Ngưỡng nhận một đoạn: tương đương một cặp từ hiếm, hoặc khoảng hai từ hiếm. Một từ chung là chưa đủ vì bỏ dấu làm trùng
-# nghĩa ("thời tiết" và "tiết dạy", "bò" và "bố trí")
 MIN_KEYWORD_SCORE = 2
 
 
 def keyword_search(pack: Pack, question: str, k: int = 3) -> list[PolicySnippet]:
-    """Đoạn khớp từ khóa nhất (điểm >= MIN_KEYWORD_SCORE); hòa thì theo thứ tự trong kho. Không khớp gì thì rỗng."""
     scores = keyword_scores(pack, question)
     ranked = sorted(
         (-scores[s.id], i, s) for i, s in enumerate(corpus(pack)) if scores.get(s.id, 0) >= MIN_KEYWORD_SCORE
@@ -290,14 +258,13 @@ def keyword_search(pack: Pack, question: str, k: int = 3) -> list[PolicySnippet]
 
 
 def search(pack: Pack, question: str, k: int = 3) -> list[PolicySnippet]:
-    """Đoạn liên quan nhất: index vector nếu có và khớp kho hiện tại, không thì từ khóa."""
     from src.services import policy_index
 
     index = policy_index.active_index()
     if index is not None:
         try:
             hits = index.search(pack, question, k)
-        except Exception as exc:  # index hỏng hay model lỗi giữa chừng: không làm Trợ lý gãy
+        except Exception as exc:
             log.warning("Tìm vector lỗi (%s): dùng từ khóa", exc)
             hits = None
         if hits is not None:
@@ -310,13 +277,11 @@ def _norm(text: str) -> str:
 
 
 def verify_quote(pack: Pack, snippet_id: str, quote: str) -> bool:
-    """Câu trích khớp từng chữ (chỉ gộp khoảng trắng) với một đoạn có nguồn kiểm chứng được trong kho."""
     s = by_id(pack, snippet_id)
     return bool(s and s.verifiable and _norm(quote) and _norm(quote) in _norm(s.text))
 
 
 def cite(pack: Pack, s: PolicySnippet) -> dict[str, object]:
-    """Trích dẫn gửi cho Trợ lý và giao diện: mã, nguồn, nguyên văn, đã đối chiếu chưa, đường dẫn văn bản gốc."""
     return {
         "id": s.id, "source": s.source, "title": s.title, "text": s.text,
         "verified": verify_quote(pack, s.id, s.text), "url": s.source_url,

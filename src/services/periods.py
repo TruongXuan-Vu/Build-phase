@@ -1,15 +1,3 @@
-"""Tiết cần dạy thay của một ca (`CasePeriod`) và thời khóa biểu (`TimetableSlot`).
-
-Sinh tiết khi ca được GỬI duyệt (và lúc gửi lại/duyệt nếu chưa có), để tổ trưởng chuẩn bị phương án trước khi Ban Giám
-hiệu duyệt: thời khóa biểu của người nghỉ x các ngày trong [date_from, date_to] khớp thứ. Người nghỉ
-không có thời khóa biểu (hoặc không có tiết nào rơi vào khoảng nghỉ) thì có MỘT tiết đại diện cả ca, để luồng bố trí
-vẫn chạy và người điều phối xử lý cả ca như trước.
-
-Định dạng thời khóa biểu (T-025, do M4 nạp): mỗi dòng `timetable_slots` là một tiết cố định hằng tuần
-`{teacher_id (users.id), class_id, subject, weekday (1 = T2 ... 6 = T7), period (1, 2, 3...), room?}`.
-Service này chỉ đọc; không có thuật toán xếp hạng hay gợi ý (chỗ nối ở src/services/substitutes.py).
-"""
-
 from __future__ import annotations
 
 import uuid
@@ -27,12 +15,10 @@ from src.services import substitutes
 from src.services.calendar import teaching_days
 from src.services.timetable_lock import lock_timetable
 
-# Ca nghỉ không còn "sống": không chặn người đó đi dạy thay
 LEAVE_IGNORED_STATES = ("draft", "rejected", "cancelled")
 
 
 def list_periods(session: Session, case: Case) -> list[CasePeriod]:
-    """Các tiết của ca theo thứ tự ngày, tiết, rồi id (tiết đại diện không có số tiết nên xếp cuối ngày)."""
     rows = session.scalars(
         select(CasePeriod).where(CasePeriod.case_id == case.id, CasePeriod.tenant_id == case.tenant_id)
     )
@@ -40,7 +26,6 @@ def list_periods(session: Session, case: Case) -> list[CasePeriod]:
 
 
 def current_proposals(session: Session, case: Case) -> dict[str, SubstituteProposal]:
-    """{period_id: bản ghi bố trí hiện tại} gồm assigned, exemption_requested và done (bản mới nhất theo rank)."""
     current: dict[str, SubstituteProposal] = {}
     keep = (*substitutes.ACTIVE_STATUSES, substitutes.DONE)
     for prop in substitutes.list_proposals(session, case):
@@ -51,12 +36,10 @@ def current_proposals(session: Session, case: Case) -> dict[str, SubstitutePropo
 
 
 def slot_valid_on(slot: TimetableSlot, day: date) -> bool:
-    """Dòng thời khóa biểu có hiệu lực vào `day` (khoảng ngày gồm cả hai đầu; `valid_to` trống = chưa kết thúc)."""
     return slot.valid_from <= day and (slot.valid_to is None or day <= slot.valid_to)
 
 
 def teacher_slots(session: Session, tenant_id: str, teacher_id: str) -> list[TimetableSlot]:
-    """Mọi dòng thời khóa biểu của giáo viên (mọi bản); lọc theo ngày bằng `slot_valid_on`."""
     return list(
         session.scalars(
             select(TimetableSlot)
@@ -67,18 +50,17 @@ def teacher_slots(session: Session, tenant_id: str, teacher_id: str) -> list[Tim
 
 
 def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
-    """Sinh tiết của ca khi gửi duyệt (gọi trong cùng giao dịch với chuyển trạng thái). Chạy lại không sinh thêm."""
     existing = list_periods(session, case)
     if existing:
         return existing
-    lock_timetable(session, case.tenant_id)  # không gắn tiết vào dòng mà thay đổi dữ liệu đang đóng hay xóa
+    lock_timetable(session, case.tenant_id)
     by_weekday: dict[int, list[TimetableSlot]] = defaultdict(list)
     for slot in teacher_slots(session, case.tenant_id, case.requester_id):
         by_weekday[slot.weekday].append(slot)
     created: list[CasePeriod] = []
     for day in teaching_days(case.date_from, case.date_to):
         for slot in by_weekday.get(day.isoweekday(), []):
-            if not slot_valid_on(slot, day):  # nhiều bản thời khóa biểu (học kỳ): chỉ dùng bản đang áp dụng vào ngày đó
+            if not slot_valid_on(slot, day):
                 continue
             created.append(
                 CasePeriod(
@@ -93,7 +75,7 @@ def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
                     status=pf.OPEN,
                 )
             )
-    if not created:  # không có thời khóa biểu (hoặc không tiết nào trong khoảng nghỉ): một tiết đại diện cả ca
+    if not created:
         created.append(
             CasePeriod(
                 id=uuid.uuid4().hex, tenant_id=case.tenant_id, case_id=case.id, date=case.date_from, status=pf.OPEN
@@ -105,12 +87,10 @@ def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
 
 
 def discard_for_case(session: Session, case: Case) -> int:
-    """Xóa các tiết và phương án chuẩn bị của ca CHƯA DUYỆT (đơn bị yêu cầu sửa: giáo viên có thể đổi ngày, lần gửi sau
-    sinh lại từ đầu). Lịch sử phương án vẫn còn trong nhật ký. Trả số tiết đã xóa."""
     rows = list_periods(session, case)
     if not rows:
         return 0
-    if any(p.status != pf.OPEN for p in rows):  # bất biến: ca chưa duyệt thì mọi tiết còn open
+    if any(p.status != pf.OPEN for p in rows):
         raise VersionConflict("Ca đã có tiết được bố trí; tải lại rồi thử lại")
     ids = [p.id for p in rows]
     for prop in session.scalars(select(SubstituteProposal).where(SubstituteProposal.case_period_id.in_(ids))):
@@ -123,13 +103,6 @@ def discard_for_case(session: Session, case: Case) -> int:
 
 
 def find_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str | None:
-    """Lý do `teacher_id` không dạy thay được `period` (trùng lịch), hoặc None.
-
-    Trùng khi người đó đang nghỉ (có ca xin nghỉ khác, trạng thái không phải draft/rejected/cancelled, bao ngày của tiết),
-    hoặc đã có tiết dạy của chính mình (thời khóa biểu) vào đúng thứ và tiết đó, hoặc đã nhận dạy thay
-    một tiết khác cùng ngày và cùng số tiết, hoặc đã hẹn dạy bù một tiết của mình (ca nghỉ khác) vào đúng giờ đó.
-    Tiết đại diện (không có số tiết) không kiểm được nên không bao giờ trùng.
-    """
     on_leave = find_leave_conflict(session, period, teacher_id)
     if on_leave is not None:
         return on_leave
@@ -179,11 +152,6 @@ def find_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str 
 
 
 def find_leave_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str | None:
-    """Lý do `teacher_id` đang nghỉ vào ngày của `period`, hoặc None.
-
-    Ca nghỉ của chính người đó đang "sống" (mọi trạng thái trừ draft, rejected, cancelled: kể cả đang chờ duyệt, đã duyệt
-    hay đã hoàn thành) mà khoảng nghỉ bao ngày của tiết thì không bố trí người đó dạy thay được.
-    """
     other = session.scalars(
         select(Case)
         .where(
@@ -205,7 +173,6 @@ def find_leave_conflict(session: Session, period: CasePeriod, teacher_id: str) -
 
 
 def period_label(period: CasePeriod) -> str:
-    """Tên tiết dùng trong thông báo lỗi: \"tiết 3 ngày 2026-11-23\" (tiết đại diện: \"ngày 2026-11-23\")."""
     return _label(period)
 
 
@@ -216,7 +183,6 @@ def _label(period: CasePeriod) -> str:
 
 
 def set_status(session: Session, period: CasePeriod, from_status: str, to_status: str, **values: Any) -> None:
-    """Đổi trạng thái tiết có điều kiện `status == from_status`: hai người cùng đổi một tiết thì một người thua (409)."""
     result = session.execute(
         update(CasePeriod)
         .where(CasePeriod.id == period.id, CasePeriod.tenant_id == period.tenant_id, CasePeriod.status == from_status)

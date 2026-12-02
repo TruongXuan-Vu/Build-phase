@@ -1,11 +1,3 @@
-"""Endpoint ca nghỉ theo docs/api-contract.md (Quy trình v2).
-
-Vai trò đọc từ pack (ApprovalConfig) bằng `require_config_roles(...)` ngay trên từng route; engine (src/core/fsm.py) kiểm tra thêm quyền
-chi tiết theo trạng thái (đúng người duyệt trong Ban Giám hiệu, cùng tổ, đúng người thay).
-`tenant_id` luôn lấy từ token, client không gửi. Mỗi thao tác ghi commit MỘT lần ở cuối;
-lỗi giữa chừng thì rollback cả ca lẫn audit.
-"""
-
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -30,13 +22,8 @@ from src.services import substitutes
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
-# Vai trò đọc từ ApprovalConfig (pack, PACK_PATH) tại thời điểm request, không viết cứng ở đây. Luật nằm ở
-# src/core/role_rules.py để card builder (src/services/cards.py) dùng chung: nút trên thẻ không lệch với route.
-# Ai tạo/gửi/sửa/hủy đơn: requester_roles. Người duyệt (approver_role) xin nghỉ NGOÀI hệ thống.
 REQUESTER = require_config_roles(rules.requester_roles, denied=rules.requester_denied)
-# Ai bố trí người thay, xử lý xin miễn, xếp dạy bù, gửi lại gói bị trả: coordinator_roles (engine kiểm tra thêm cùng tổ)
 COORDINATOR = require_config_roles(rules.coordinator_roles)
-# Ai duyệt: Ban Giám hiệu (approver_role và co_approver_role), cùng quyền, không ủy quyền
 DECIDER = require_config_roles(rules.deciding_roles, denied=rules.decider_denied)
 
 
@@ -69,14 +56,12 @@ class HoldItem(BaseModel):
 
 
 class DecisionBody(BaseModel):
-    # approve | reject | request_changes | return (kiểm tra ở service để trả validation_failed có `fields`)
     action: str
-    note: str | None = Field(default=None, max_length=2000)  # bắt buộc với request_changes và return
+    note: str | None = Field(default=None, max_length=2000)
     version: int = Field(ge=1)
-    # Duyệt một phần: các tiết ngoại lệ giữ lại chờ tổ trưởng chốt (chỉ dùng với approve), theo ngày + số tiết hoặc id tiết
     hold: list[HoldItem] = Field(default_factory=list, max_length=200)
     hold_period_ids: list[str] = Field(default_factory=list, max_length=500)
-    partial: bool = False  # nút "duyệt một phần": bắt buộc có tiết giữ lại (không ngầm duyệt cả gói)
+    partial: bool = False
 
 
 class PlanItem(BaseModel):
@@ -106,7 +91,7 @@ class CancelRequestBody(VersionBody):
 
 
 class CancelDecisionBody(VersionBody):
-    action: str  # approve (đồng ý hủy nghỉ) | reject (không đồng ý)
+    action: str
     note: str | None = Field(default=None, max_length=2000)
 
 
@@ -115,7 +100,7 @@ class AssignmentItem(BaseModel):
 
     period_id: str = Field(min_length=1, max_length=64)
     teacher_id: str | None = Field(default=None, min_length=1, max_length=64)
-    makeup_date: date | None = None  # chỉ khi xếp dạy bù
+    makeup_date: date | None = None
     note: str | None = Field(default=None, max_length=2000)
 
 
@@ -125,12 +110,12 @@ class AssignBody(BaseModel):
     version: int = Field(ge=1)
     teacher_id: str | None = Field(default=None, min_length=1, max_length=64)
     assignments: list[AssignmentItem] | None = Field(default=None, max_length=500)
-    note: str | None = Field(default=None, max_length=2000)  # lý do chọn lệch gợi ý (dạng cũ `teacher_id`)
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class PeriodsBody(BaseModel):
     version: int = Field(ge=1)
-    period_ids: list[str] | None = Field(default=None, max_length=500)  # bỏ trống = mọi tiết hợp lệ của người gọi
+    period_ids: list[str] | None = Field(default=None, max_length=500)
 
 
 class ReportDoneBody(PeriodsBody):
@@ -145,10 +130,10 @@ class ExemptionBody(PeriodsBody):
 
 
 class ResolveExemptionBody(PeriodsBody):
-    option: str  # keep | replace | makeup (kiểm tra ở service)
-    teacher_id: str | None = Field(default=None, max_length=64)  # bắt buộc khi option = replace
+    option: str
+    teacher_id: str | None = Field(default=None, max_length=64)
     note: str | None = Field(default=None, max_length=2000)
-    makeup_date: date | None = None  # tùy chọn khi option = makeup
+    makeup_date: date | None = None
 
 
 class MakeupBody(BaseModel):
@@ -160,12 +145,12 @@ class MakeupBody(BaseModel):
 class SubstituteOut(BaseModel):
     id: str
     case_id: str
-    case_period_id: str | None  # tiết được bố trí (trống ở dữ liệu cũ)
+    case_period_id: str | None
     teacher_id: str
     rank: int
     reason: str | None
     violations: list[Any]
-    status: str  # assigned | exemption_requested | done | released
+    status: str
     exemption_reason: str | None
     created_at: datetime
 
@@ -180,18 +165,14 @@ class PeriodOut(BaseModel):
     class_id: str | None
     subject: str | None
     period: int | None
-    status: str  # open | assigned | exemption_requested | makeup | done
-    held: bool = False  # tiết ngoại lệ BGH giữ lại khi duyệt một phần, chờ tổ trưởng chốt (chỉ người xem được phương án)
-    # Người dự kiến trong phương án chuẩn bị trước duyệt (chưa được báo); chỉ BGH và tổ trưởng cùng tổ thấy
+    status: str
+    held: bool = False
     planned_teacher_id: str | None = None
     makeup_date: date | None
     teacher_id: str | None
     proposal_id: str | None
-    exemption_reason: str | None  # ẩn (null) với người xin nghỉ
-    # Số lần xin miễn còn lại trong ca của người gọi, chỉ có ở tiết đang do chính người gọi dạy (assigned hoặc
-    # exemption_requested) và khi cấu hình có giới hạn; null ở các trường hợp còn lại (UI ẩn nút khi bằng 0).
+    exemption_reason: str | None
     exemptions_left: int | None = None
-    # Phân công tiết ngày khác (src/services/cover.py): hạn xác nhận / từ chối (null = có hiệu lực ngay) và lúc xác nhận
     respond_by: datetime | None = None
     confirmed_at: datetime | None = None
 
@@ -218,8 +199,8 @@ class CaseOut(BaseModel):
     state: str
     version: int
     created_at: datetime
-    approver_id: str | None = None  # người trong Ban Giám hiệu đã duyệt
-    cancel_requested_at: datetime | None = None  # có yêu cầu xin hủy nghỉ đang chờ BGH
+    approver_id: str | None = None
+    cancel_requested_at: datetime | None = None
     cancel_reason: str | None = None
 
 
@@ -227,7 +208,6 @@ class CaseDetail(CaseOut):
     approval_steps: list[StepOut]
     substitutes: list[SubstituteOut] = []
     periods: list[PeriodOut] = []
-    # Chưa có: impact (tính hệ quả TKB/kiểm tra) và citations (RAG); trả null / rỗng để khớp hình dạng contract
     impact: dict[str, Any] | None = None
     citations: list[Any] = []
 
@@ -263,13 +243,11 @@ def _out(case: Case) -> CaseOut:
 
 
 def _step(s: ApprovalStep, hide_return_note: bool = False) -> StepOut:
-    """`hide_return_note`: người xin nghỉ không thấy lý do BGH trả gói cho tổ trưởng (chỉ thấy "đang bố trí lại")."""
     note = None if hide_return_note and s.decision == "return" else s.note
     return StepOut(level=s.level, approver_id=s.approver_id, decision=s.decision, note=note, decided_at=s.decided_at)
 
 
 def _substitute(p: SubstituteProposal, hide_reason: bool = False) -> SubstituteOut:
-    """`hide_reason`: người xin nghỉ không xem được lý do xin miễn của người thay."""
     return SubstituteOut(
         id=p.id,
         case_id=p.case_id,
@@ -322,7 +300,6 @@ def _period(
 
 
 def _periods_for(session: Session, case: Case, user: CurrentUser, config: ApprovalConfig) -> list[PeriodOut]:
-    """Các tiết của ca như `user` được thấy: người xin nghỉ không thấy lý do xin miễn; người thay thấy số lượt còn lại."""
     hide = user.id == case.requester_id
     left = svc.exemptions_left(session, case, user.id, config)
     show_plan = svc.sees_plan(session, user, case, config)
@@ -341,7 +318,6 @@ def _periods_for(session: Session, case: Case, user: CurrentUser, config: Approv
 
 
 def _proposals_for(session: Session, case: Case, user: CurrentUser, config: ApprovalConfig) -> list[SubstituteOut]:
-    """Bản ghi bố trí như `user` được thấy: phương án dự kiến (`planned`) chỉ hiện với người xem được phương án."""
     hide = user.id == case.requester_id
     show_plan = svc.sees_plan(session, user, case, config)
     return [
@@ -361,13 +337,10 @@ def _detail(session: Session, case: Case, user: CurrentUser, config: ApprovalCon
     )
 
 
-# Phần của nhật ký duyệt chỉ người thấy gói phương án được xem (tiết bị giữ, phương án không dùng được)
 _PLAN_ONLY_KEYS = ("partial", "plan_conflicts")
 
 
 def _audit(a: AuditLog, hide_reason: bool = False, coordinator: bool = False, show_plan: bool = True) -> AuditOut:
-    """`hide_reason`: người xin nghỉ. `coordinator`: người thấy được lý do từ chối phân công (cover.sees_decline_reason).
-    `show_plan`: người thấy gói phương án (svc.sees_plan); người khác không thấy tiết nào bị giữ khi duyệt một phần."""
     result = a.tool_result
     if not show_plan and result and a.action == "case.approve":
         result = {k: v for k, v in result.items() if k not in _PLAN_ONLY_KEYS}
@@ -376,17 +349,14 @@ def _audit(a: AuditLog, hide_reason: bool = False, coordinator: bool = False, sh
                 {k: v for k, v in e.items() if k != "held"} if isinstance(e, dict) else e for e in result["periods"]
             ]
     if not coordinator and result and "reason" in result and a.action in cover_svc.COORDINATOR_ONLY_REASON_ACTIONS:
-        result = {k: v for k, v in result.items() if k != "reason"}  # lý do từ chối chỉ tổ trưởng thấy
+        result = {k: v for k, v in result.items() if k != "reason"}
     if hide_reason and result and "reason" in result and a.action == "case.request_exemption":
-        result = {k: v for k, v in result.items() if k != "reason"}  # lý do xin miễn không lộ qua audit
+        result = {k: v for k, v in result.items() if k != "reason"}
     if hide_reason and result and "note" in result and a.action == "case.return":
-        result = {k: v for k, v in result.items() if k != "note"}  # lý do trả lại chỉ dành cho tổ trưởng
+        result = {k: v for k, v in result.items() if k != "note"}
     return AuditOut(
         id=a.id, action=a.action, actor_id=a.actor_id, tool_result=result, pack_version=a.pack_version, at=a.at
     )
-
-
-# ---------- đọc ----------
 
 
 @router.get("", response_model=list[CaseOut])
@@ -421,7 +391,7 @@ def case_audit(
 ) -> list[AuditOut]:
     case = svc.get_case(session, user, case_id, config)
     hide = user.id == case.requester_id
-    show_plan = svc.sees_plan(session, user, case, config)  # phương án dự kiến chưa báo ai, không lộ qua nhật ký
+    show_plan = svc.sees_plan(session, user, case, config)
     coordinator = cover_svc.sees_decline_reason(session, user, case, config)
     return [
         _audit(a, hide, coordinator, show_plan)
@@ -464,9 +434,6 @@ def list_substitutes(
     """Các lần bố trí người thay của ca. Chưa có xếp hạng (xem src/services/substitutes.py). Người xin nghỉ (dù là tổ
     trưởng hay BGH) không thấy `exemption_reason`."""
     return _proposals_for(session, svc.get_case(session, user, case_id, config), user, config)
-
-
-# ---------- người tạo đơn ----------
 
 
 @router.post("", response_model=CaseOut, status_code=201)
@@ -553,9 +520,6 @@ def decide_cancel(
     return _out(case)
 
 
-# ---------- duyệt (một bước) ----------
-
-
 @router.post("/{case_id}/decision", response_model=CaseOut)
 def decide_case(
     case_id: str,
@@ -610,9 +574,6 @@ def plan_case(
     )
     session.commit()
     return _detail(session, case, user, config)
-
-
-# ---------- sau duyệt: bố trí, báo hoàn thành, xin miễn, dạy bù ----------
 
 
 @router.post("/{case_id}/assignment", response_model=CaseDetail)
@@ -726,9 +687,6 @@ def schedule_makeup(
     return _detail(session, case, user, config)
 
 
-# ---------- bàn giao bài dạy từ giáo án (docs/api-contract.md mục "Bàn giao bài dạy") ----------
-
-
 class HandoverDraftBody(BaseModel):
     text: str = Field(min_length=1, max_length=handover_svc.MAX_TEXT)
 
@@ -746,7 +704,7 @@ class HandoverNoteBody(BaseModel):
 
 class HandoverSaveBody(BaseModel):
     notes: list[HandoverNoteBody] = Field(min_length=1, max_length=100)
-    source: str = "manual"  # llm | manual: nút xác nhận của bản nháp gửi lại đúng nguồn của bản nháp
+    source: str = "manual"
 
 
 class HandoverPatchBody(BaseModel):
