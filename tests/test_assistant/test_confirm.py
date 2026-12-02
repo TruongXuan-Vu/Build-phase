@@ -125,7 +125,7 @@ async def test_stream_emits_interrupt_with_a_plain_question(client, auth, new_ca
     ]
     name, data = events[-1]
     assert name == "interrupt"
-    assert data["action"] == "Gửi đơn tới Ban Giám hiệu" and "Ban Giám hiệu" in data["question"]
+    assert data["action"] == "Gửi đơn tới Hiệu trưởng hoặc Thành viên Ban Giám hiệu" and "Ban Giám hiệu" in data["question"]
     assert data["resume_path"] == RESUME and "submit_my_leave" not in r.text  # không lộ tên công cụ
 
 
@@ -188,6 +188,39 @@ def test_negated_submit_requests_do_not_route_to_submit(query):
     assert submit_route(query) is None
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Gửi đơn làm gì, không cần nữa",  # phủ định đứng SAU động từ
+        "gửi đơn nữa làm gì",
+        "dung gui don",  # "đừng" viết không dấu
+        "hủy gửi đơn",
+    ],
+)
+def test_negation_after_the_verb_or_without_accents_does_not_submit(query):
+    assert submit_route(query) is None
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Thôi, gửi đơn đi",  # "thôi" ở mệnh đề khác, không phủ định động từ gửi
+        "Không sao, gửi đơn giúp tôi",
+        "Tôi chưa gửi đơn, gửi giúp tôi",  # mệnh đề cuối là yêu cầu gửi
+        "Gửi đơn đi thôi",
+    ],
+)
+def test_negation_in_another_clause_does_not_block_a_real_submit(query):
+    decision = submit_route(query)
+    assert decision is not None and decision.tool_name == "submit_my_leave"
+
+
+async def test_not_yet_sent_then_asked_to_send_gets_the_confirmation(client, auth, new_case, offline_agent):
+    await new_case()
+    out = await ask_to_submit(client, auth, message="Tôi chưa gửi đơn, gửi giúp tôi")
+    assert out["confirmation"] is not None  # không bị câu từ chối "Trợ lý không tự ... gửi"
+
+
 async def resume(client, auth, session_id, answer="approve", who="u-teacher"):
     return await client.post(RESUME, json={"session_id": session_id, "resume": answer}, headers=auth(who))
 
@@ -205,6 +238,44 @@ async def test_resume_after_a_new_message_is_refused_and_nothing_is_sent(client,
     assert r.status_code == 409 and r.json()["error"]["message"] == "Không còn việc nào chờ xác nhận"
     assert await state_of(client, auth, case) == "draft"
     assert "Đồng ý" not in [m["text"] for m in (await conversation(client, auth))["messages"]]
+
+
+async def test_two_simultaneous_approves_send_once_and_record_once(client, auth, new_case, offline_agent):
+    """Bấm "Đồng ý" hai lần CÙNG LÚC (hai tab): khóa của thread cho đúng một lần chạy (200), lần kia 409; cuộc trò
+    chuyện chỉ có một "Đồng ý" và một câu trả lời, không có câu "Không tìm thấy đơn" trái ngược."""
+    case = await new_case()
+    first = await ask_to_submit(client, auth)
+    a, b = await asyncio.gather(resume(client, auth, first["session_id"]), resume(client, auth, first["session_id"]))
+    assert sorted([a.status_code, b.status_code]) == [200, 409]
+    assert "Đơn đã được gửi" in (a if a.status_code == 200 else b).json()["response"]
+    assert await state_of(client, auth, case) == "awaiting_approval"
+    texts = [m["text"] for m in (await conversation(client, auth))["messages"]]
+    assert texts.count("Đồng ý") == 1 and not any("Không tìm thấy đơn" in t for t in texts)
+
+
+@pytest.mark.parametrize("path", [CHAT, STREAM])
+async def test_a_new_message_during_a_running_approve_is_saved_after_its_answer(
+    client, auth, new_case, offline_agent, path
+):
+    """Đang gửi đơn sau "Đồng ý" thì tab khác gửi "xin chào": câu của tab kia được lưu SAU cặp "Đồng ý" / "Đơn đã được
+    gửi", để mở lại khung chat câu trả lời không lệch câu hỏi."""
+    await new_case()
+    first = await ask_to_submit(client, auth)
+    sid = first["session_id"]
+
+    async def hello_once_approve_holds_the_lock():
+        for _ in range(500):
+            if (lock := routes._thread_locks.get(sid)) is not None and lock.locked():
+                break
+            await asyncio.sleep(0)
+        return await client.post(path, json={"message": "xin chào"}, headers=auth("u-teacher"))
+
+    approved, hello = await asyncio.gather(resume(client, auth, sid), hello_once_approve_holds_the_lock())
+    assert approved.status_code == 200 and hello.status_code == 200
+    msgs = [(m["role"], m["text"]) for m in (await conversation(client, auth))["messages"]]
+    assert [r for r, _ in msgs] == ["user", "assistant", "user", "assistant", "user", "assistant"]
+    assert msgs[2] == ("user", "Đồng ý") and "Đơn đã được gửi" in msgs[3][1]
+    assert msgs[4] == ("user", "xin chào")
 
 
 async def test_double_resume_is_refused_and_not_recorded_twice(client, auth, new_case, offline_agent):
@@ -238,6 +309,19 @@ async def test_conversation_reports_the_pending_confirmation_until_answered(clie
     assert (await conversation(client, auth))["pending"] is None
 
 
+async def test_conversation_still_loads_when_the_checkpointer_fails(client, auth, new_case, offline_agent, monkeypatch):
+    await new_case()
+    await ask_to_submit(client, auth)
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("checkpointer không đọc được")
+
+    monkeypatch.setattr(offline_agent, "aget_state", broken)
+    r = await client.get("/api/v1/assistant/conversation", headers=auth("u-teacher"))
+    assert r.status_code == 200
+    assert r.json()["pending"] is None and len(r.json()["messages"]) == 2
+
+
 async def test_pending_confirmation_is_cleared_by_a_new_message(client, auth, new_case, offline_agent):
     await new_case()
     await ask_to_submit(client, auth)
@@ -258,8 +342,58 @@ async def test_confirmation_question_describes_what_submitting_really_does(clien
     await new_case()
     question = (await ask_to_submit(client, auth))["confirmation"]["question"]
     assert "bắt đầu bố trí" not in question
-    assert "Sau khi được duyệt, tổ trưởng sẽ phân công dạy thay" in question
+    assert "Tổ trưởng chuyên môn sẽ chuẩn bị phân công dạy thay trong lúc chờ duyệt" in question
     assert "rút được khi chưa duyệt" in question
+
+
+@pytest.mark.parametrize(
+    ("who", "approvers", "coordinator"),
+    [
+        # giáo viên tổ Toán (tổ có tổ trưởng): tổ trưởng điều phối
+        ("u-teacher", "Hiệu trưởng hoặc Thành viên Ban Giám hiệu", "Tổ trưởng chuyên môn"),
+        # tổ trưởng duy nhất của tổ Văn xin nghỉ: Ban Giám hiệu điều phối dự phòng, không phải "tổ trưởng"
+        ("u-head-van", "Hiệu trưởng hoặc Thành viên Ban Giám hiệu", "Hiệu trưởng hoặc Thành viên Ban Giám hiệu"),
+        # phó hiệu trưởng (không thuộc tổ) xin nghỉ: hiệu trưởng duyệt, Ban Giám hiệu điều phối
+        ("u-bgh-a", "Hiệu trưởng", "Hiệu trưởng hoặc Thành viên Ban Giám hiệu"),
+    ],
+)
+async def test_confirmation_names_who_really_approves_and_coordinates(
+    client, auth, new_case, offline_agent, who, approvers, coordinator
+):
+    await new_case(owner=who)
+    conf = (await ask_to_submit(client, auth, who=who))["confirmation"]
+    assert conf["question"].startswith("Gửi đơn")
+    assert f"tới {approvers}?" in conf["question"]
+    assert f"{coordinator} sẽ chuẩn bị phân công dạy thay" in conf["question"]
+    if coordinator != "Tổ trưởng chuyên môn":
+        assert "Tổ trưởng" not in conf["question"] and "tổ trưởng" not in conf["question"]
+    assert conf["action"] == f"Gửi đơn tới {approvers}"  # nút đồng ý cùng nguồn với câu hỏi
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tôi đã gửi đơn và đã báo tổ trưởng.",  # việc khác trong CÙNG câu với lời nhận hợp lệ
+        "Mình đã gửi đơn, đồng thời bố trí người dạy thay.",
+        "Tôi đã gửi đơn; tổ trưởng đã được thông báo.",
+        "Em đã gửi email cho cô Lan.",  # "gửi" nhưng không phải gửi đơn
+    ],
+)
+def test_other_writes_in_the_same_sentence_as_the_submit_claim_are_dropped(text):
+    verdict = verify(text, citation_ids=set(), looked_up_policy=False, performed={"submit_my_leave"})
+    assert verdict.issues == ["claimed_write"] and text not in verdict.answer
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tôi đã gửi đơn của bạn.",
+        "Tôi đã gửi giúp bạn đơn nghỉ phép năm, đơn đang chờ được duyệt.",
+        "Tôi đã gửi đơn tới Hiệu trưởng, bạn vẫn rút được khi chưa duyệt.",
+    ],
+)
+def test_the_confirmed_submit_claim_itself_is_kept(text):
+    assert verify(text, citation_ids=set(), looked_up_policy=False, performed={"submit_my_leave"}).answer == text
 
 
 def test_confirmed_submit_does_not_license_other_write_claims():

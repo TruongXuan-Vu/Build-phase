@@ -112,9 +112,10 @@ def confirmation(interrupts: Any) -> dict[str, str]:
     payload = getattr(first, "value", first)
     tool = payload.get("tool") if isinstance(payload, dict) else None
     question = payload.get("question") if isinstance(payload, dict) else None
+    action = payload.get("action") if isinstance(payload, dict) else None  # tool tự soạn nhãn (vd người duyệt thật)
     return {
         "question": question if isinstance(question, str) and question else DEFAULT_QUESTION,
-        "action": ACTION_LABELS.get(tool, DEFAULT_ACTION_LABEL),
+        "action": action if isinstance(action, str) and action else ACTION_LABELS.get(tool, DEFAULT_ACTION_LABEL),
         "resume_path": RESUME_PATH,
     }
 

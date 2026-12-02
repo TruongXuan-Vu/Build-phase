@@ -60,7 +60,7 @@ async def act_node(state: AgentState, config: RunnableConfig | None = None) -> d
             trace = [*state.get("tool_trace", []), {"tool": tool_name, "args": tool_args, "output": prep.text, "ok": prep.ok}]
             return {"tool_trace": trace, "pending_action": None, "stage": "act"}
         logger.warning("act — tool rủi ro %s hoãn sang human_review", tool_name)
-        pending = {"tool": tool_name, "args": prep.args, "question": prep.question}
+        pending = {"tool": tool_name, "args": prep.args, "question": prep.question, "action": prep.action}
         return {"pending_action": pending, "stage": "human_review"}
 
     if tool_name not in TOOL_REGISTRY:

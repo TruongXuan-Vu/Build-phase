@@ -37,7 +37,7 @@ class PendingConfirmation(BaseModel):
     """Việc trợ lý đang chờ người dùng xác nhận (Đồng ý / Không). Không chứa tên công cụ hay tham số nội bộ."""
 
     question: str = Field(..., description="Câu hỏi xác nhận, viết cho người dùng")
-    action: str = Field(..., description='Nhãn hành động cho nút, vd "Gửi đơn tới Ban Giám hiệu"')
+    action: str = Field(..., description='Nhãn hành động cho nút, vd "Gửi đơn tới Hiệu trưởng hoặc Thành viên Ban Giám hiệu"')
     resume_path: str = Field(..., description="POST tới đây với session_id và resume='approve' | 'reject'")
 
 

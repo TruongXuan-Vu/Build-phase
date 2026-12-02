@@ -47,6 +47,7 @@ class Confirmation:
 
     question: str
     args: dict[str, Any]
+    action: str | None = None  # nhãn nút đồng ý (vd "Gửi đơn tới Hiệu trưởng…"); None = nhãn chung theo tên tool
 
 
 DEFAULT_CONFIRM_QUESTION = "Bạn có đồng ý cho trợ lý thực hiện hành động này không?"

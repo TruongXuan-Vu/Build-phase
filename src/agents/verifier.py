@@ -30,6 +30,15 @@ _CLAIM = re.compile(
 # Câu "đã làm" chỉ được giữ khi đúng việc người dùng đã xác nhận và đã chạy: gửi đơn cho phép "đã gửi/nộp", KHÔNG cho phép
 # câu kèm theo như "đã báo tổ trưởng", "đã bố trí người thay" (động từ viết không dấu).
 ALLOWED_CLAIMS: dict[str, frozenset[str]] = {"submit_my_leave": frozenset({"gui", "nop"})}
+# Việc được phép thì tân ngữ phải đúng: "đã gửi ĐƠN", không phải "đã gửi email cho cô Lan"
+ALLOWED_OBJECTS: dict[str, str] = {"gui": "don", "nop": "don"}
+# Trong câu đã có lời nhận "đã làm", dò thêm các việc ghi khác nối vào bằng "và/đồng thời/cũng/rồi/đã/vừa" hoặc bị động
+# "được thông báo" (trên chữ không dấu). "chờ được duyệt", "khi được duyệt" là nói việc sắp tới, không phải nhận đã làm.
+_MORE_ACTS = re.compile(
+    r"\b(?:da|vua|dong thoi|cung|va|roi|(?<!cho )(?<!khi )duoc)\s+(?:giup ban\s+|duoc\s+)?"
+    r"(gui|duyet|tao|huy|bo tri|phan cong|luu|xac nhan|nop|cap nhat|xoa|thu hoi|uy quyen|thong bao|bao)\b"
+    r"(?=((?:\s+\w+){0,3}))"  # tân ngữ: nhìn trước, không nuốt việc kế tiếp ("gửi đơn và đã báo")
+)
 _CITE = re.compile(r"\[([A-Z][A-Z0-9_.-]{1,40})\]")
 _POLICY_HINT = ("quy dinh", "quy che", "ngay moi nam", "giay kham", "giay to", "duoc phep")
 # "tối đa" dò trên chữ CÓ dấu: bỏ dấu thì trùng "tôi đã" ("Tôi đã gửi đơn" không phải nêu quy định)
@@ -54,7 +63,17 @@ class Verdict:
 
 
 def _false_claim(sentence: str, allowed: frozenset[str]) -> bool:
-    return any(fold(m.group(4)) not in allowed for m in _CLAIM.finditer(sentence))
+    claims = list(_CLAIM.finditer(sentence))
+    if not claims:
+        return False
+    if any(fold(m.group(4)) not in allowed for m in claims):
+        return True
+    # Lời nhận hợp lệ ("Tôi đã gửi đơn"): mọi việc ghi khác trong CÙNG câu cũng phải đúng việc đã làm, đúng tân ngữ
+    for m in _MORE_ACTS.finditer(fold(sentence[claims[0].start() :])):
+        verb, obj = m.group(1), m.group(2).split()
+        if verb not in allowed or (verb in ALLOWED_OBJECTS and ALLOWED_OBJECTS[verb] not in obj):
+            return True
+    return False
 
 
 def verify(answer: str, *, citation_ids: set[str], looked_up_policy: bool, performed: Iterable[str] = ()) -> Verdict:

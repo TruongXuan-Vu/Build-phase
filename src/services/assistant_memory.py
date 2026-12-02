@@ -207,21 +207,57 @@ _PRIVATE = re.compile(
     r"\b(?:benh|om|kham|mang thai|co thai|thai san|thai ky|sinh con|sinh de|sau sinh|nhap vien|phau thuat|"
     r"uong thuoc|bac si|suc khoe|gia dinh|vo toi|chong toi|vo minh|chong minh|bo me|me toi|bo toi|me chong|bo chong|"
     r"ong ba|dam hieu|con nho|con toi|con minh|con gai|con trai|con be|cac con|chau toi|chau minh|cham con|cham bo|"
-    r"cham me|ly hon|tram cam)\b"
+    r"cham me|ly hon|tram cam|ung thu|dieu tri|huyet ap|da day|benh vien|nam vien|di vien|xet nghiem|cap cuu|"
+    r"tieu duong|be nha|chau nha|dua don|dua be|don be|dua con|don con)\b"
 )
-# Người khác được gọi bằng danh xưng + tên riêng viết hoa ("cô Lan", "thầy Bình"): câu đó nói về người khác, không nhớ
-_TITLES = r"(?:cô|thầy|anh|chị|ông|bà|em|bạn|đồng chí|đ/c|co|thay|chi|ong|ba)"
-_OTHER_PERSON = re.compile(rf"\b{_TITLES}\s+([^\W\d_])", re.IGNORECASE)
-_FIRST_PERSON = re.compile(r"\b(?:tôi|toi|mình)\b", re.IGNORECASE)  # không có "minh": "thông minh", tên "Minh"
+# Từ mà bỏ dấu thì lẫn với từ thường ("đau" ~ "đầu" trong "tiết đầu", "mệt" ~ "mét", "cháu" ~ "Châu"): so trên chữ CÓ
+# dấu; câu viết không dấu hẳn thì so chữ không dấu (thà bỏ sót điều nên nhớ còn hơn nhớ nhầm điều riêng tư)
+_PRIVATE_ACCENTED = re.compile(r"\b(?:đau|sốt|mệt|viện|cháu|bé|thuốc)\b", re.IGNORECASE)
+_PRIVATE_ASCII = re.compile(r"\b(?:dau|sot|met|vien|chau|be|thuoc)\b")
+# Câu có danh xưng người khác ("cô lan", "thầy Bình", "đ/c ...") là nói về người khác. So trên chữ có dấu: "co" ~ "có"
+_OTHER_TITLE = re.compile(r"(?<!\w)(?:cô|thầy|đồng chí|đ/c)\s+\w", re.IGNORECASE)
+# Chữ viết hoa giữa câu mà không phải thứ/tháng/buổi, lớp/khối/tiết, môn học, chức vụ hay đại từ: coi là tên riêng của
+# người khác ("nhờ Lan dạy thay", "Hiệu trưởng Nguyễn Văn A"). "Tiếng Anh Lớp 7" không phải tên người.
+_NOT_A_NAME = frozenset(
+    "thứ hai ba tư năm sáu bảy chủ nhật tháng sáng chiều tối buổi lớp khối tiết tuần học kỳ kì "
+    "toán văn ngữ tiếng anh pháp nhật trung lý lí vật hóa hoá sinh sử lịch địa tin công nghệ thể dục âm nhạc mỹ mĩ thuật "
+    "khoa tự nhiên xã hội giáo dân quốc phòng hoạt động trải nghiệm hướng nghiệp "
+    "hiệu trưởng phó ban giám tổ chuyên môn trợ tôi mình bạn".split()
+)
+_WORD = re.compile(r"[^\W\d_][\w/]*")
 
 
 def _about_other_person(sentence: str) -> bool:
-    return any(m.group(1).isupper() for m in _OTHER_PERSON.finditer(sentence))
+    if _OTHER_TITLE.search(sentence):
+        return True
+    words = _WORD.findall(sentence)
+    for w in words[1:]:  # chữ đầu câu viết hoa là bình thường
+        if not w[0].isupper() or w.lower() in _NOT_A_NAME:
+            continue
+        if len(w) >= 2 and w.isupper():  # viết tắt: GDCD, KHTN, BGH
+            continue
+        return True
+    return False
+
+
+def _private(sentence: str) -> bool:
+    folded = fold(sentence)
+    if _PRIVATE.search(folded) or _PRIVATE_ACCENTED.search(sentence):
+        return True
+    return sentence.isascii() and bool(_PRIVATE_ASCII.search(folded))
+
+
+_FIRST_PERSON = re.compile(r"\b(?:tôi|mình)\b", re.IGNORECASE)  # không có "minh": "thông minh", tên "Minh"
+# Câu không dấu: "toi" còn là "tới" ("gui don toi to truong"), nên chỉ đổi ở đầu câu và sau giới từ chỉ người
+_FIRST_PERSON_ASCII = re.compile(r"^(?:toi|minh)\b|\b(cua|cho|giup|voi|ho) toi\b", re.IGNORECASE)
 
 
 def _as_you(body: str) -> str:
-    """Đổi MỌI "tôi/mình" trong câu thành "bạn" (chữ đầu câu viết hoa)."""
-    body = _FIRST_PERSON.sub("bạn", body)
+    """Đổi "tôi/mình" (người dùng) trong câu thành "bạn" (chữ đầu câu viết hoa)."""
+    if body.isascii():
+        body = _FIRST_PERSON_ASCII.sub(lambda m: f"{m.group(1)} bạn" if m.group(1) else "bạn", body)
+    else:
+        body = _FIRST_PERSON.sub("bạn", body)
     return body[:1].upper() + body[1:]
 
 
@@ -236,12 +272,12 @@ def rule_summarize(messages: list[AssistantMessage], existing: list[str]) -> lis
             s = sentence.strip()
             if not s or s.endswith("?") or _DAY.search(s) or any(w in fold(s) for w in _ONE_OFF):
                 continue
-            if _PRIVATE.search(fold(s)) or _about_other_person(s):
+            if _private(s) or _about_other_person(s):
                 continue
             if r := _REMEMBER.match(s):
                 out.append(_as_you(r.group(1).strip()))
             elif h := _HABIT.search(s):
-                out.append(_as_you("tôi " + h.group(1).strip()))
+                out.append(_as_you(h.group(0).strip()))
     return [x.rstrip(" .") for x in out]
 
 

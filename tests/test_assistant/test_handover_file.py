@@ -128,9 +128,9 @@ def test_many_small_flate_streams_cannot_inflate_past_the_whole_file_limit(monke
     real = dt._inflate
 
     def counting(raw, budget=None):
-        out = real(raw, budget) if budget is not None else real(raw)
-        inflated.append(len(out or b""))
-        return out
+        out, used = real(raw, budget) if budget is not None else real(raw)
+        inflated.append(used)
+        return out, used
 
     monkeypatch.setattr(dt, "_inflate", counting)
     monkeypatch.setattr(dt, "MAX_EXTRACTED_CHARS", 10**9)  # chỉ hạn mức giải nén (tính cả file) chặn được
@@ -138,6 +138,57 @@ def test_many_small_flate_streams_cannot_inflate_past_the_whole_file_limit(monke
     assert sum(inflated) <= dt.MAX_UNPACKED_BYTES and len(text) <= dt.MAX_UNPACKED_BYTES
     monkeypatch.setattr(dt, "MAX_EXTRACTED_CHARS", 60_000)  # và tổng chữ lấy ra cũng có trần
     assert len(dt._pdf_simple(data)) <= 60_000
+
+
+class _CountingDecompress:
+    """Bọc zlib.decompressobj: đếm MỌI byte zlib thật sự giải nén, kể cả luồng bị bỏ vì vượt hạn mức."""
+
+    def __init__(self, real, total: list[int]):
+        self._d, self._total = real(), total
+
+    def decompress(self, data, max_length=0):
+        before = self._d.copy()
+        try:
+            out = self._d.decompress(data, max_length)
+        except zlib.error:  # zlib đã nhả byte rồi mới gặp chỗ hỏng: đo lại phần đó bằng bản sao, nạp từng mẩu nhỏ
+            done = 0
+            for i in range(0, len(data), 256):
+                try:
+                    done += len(before.decompress(data[i : i + 256], max(max_length - done, 0) if max_length else 0))
+                except zlib.error:
+                    break
+            self._total[0] += done
+            raise
+        self._total[0] += len(out)
+        return out
+
+    def __getattr__(self, name):
+        return getattr(self._d, name)
+
+
+def _corrupt_after(payload: bytes) -> bytes:
+    """Luồng Flate nhả hết `payload` rồi mới hỏng (zlib.error ở phần đuôi)."""
+    c = zlib.compressobj(9)
+    return c.compress(payload) + c.flush(zlib.Z_SYNC_FLUSH) + b"\xff" * 64
+
+
+@pytest.mark.parametrize("corrupt_tail", [False, True])
+def test_streams_bigger_than_the_remaining_budget_still_use_it_up(monkeypatch, corrupt_tail):
+    """Luồng to hơn phần hạn mức còn lại: phần đã giải nén vẫn trừ vào hạn mức của cả file, nên luồng sau không được
+    giải nén thêm tới trần nữa (trước đây 243 luồng × 20 MB = ~5 GB giải nén cho một request). Luồng hỏng giữa chừng
+    (zlib.error sau khi đã nhả nhiều byte) cũng bị tính."""
+    monkeypatch.setattr(dt, "MAX_UNPACKED_BYTES", 1_000_000)
+    if corrupt_tail:
+        body = _corrupt_after(b"BT (A) Tj ET" + b"0" * 600_000)  # mỗi luồng nhả ~600 KB rồi hỏng
+    else:
+        body = zlib.compress(b"BT (A) Tj ET" + b"0" * 1_100_000, 9)  # mỗi luồng to hơn cả hạn mức của file
+    one = b"1 0 obj << /Filter /FlateDecode >>\nstream\n" + body + b"\nendstream\nendobj\n"
+    data = b"%PDF-1.4\n" + one * 30 + b"%%EOF"
+    total = [0]
+    real = zlib.decompressobj
+    monkeypatch.setattr(dt.zlib, "decompressobj", lambda *a, **k: _CountingDecompress(real, total))
+    dt._pdf_simple(data)
+    assert total[0] <= dt.MAX_UNPACKED_BYTES
 
 
 async def test_no_permission_means_the_file_body_is_not_read(client, auth, approved, llm_off):  # noqa: F811

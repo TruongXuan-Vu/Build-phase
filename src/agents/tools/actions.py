@@ -17,7 +17,7 @@ from src.agents.tools.domain import Confirmation, DomainTool, ToolResult, _Args,
 from src.core.errors import ApiError, NotFound
 from src.core.fsm import EDITABLE_STATES
 from src.core.labels import fmt_range
-from src.db.models import Case
+from src.db.models import Case, User
 from src.services import cases as case_svc
 from src.services import periods
 
@@ -27,6 +27,28 @@ def _approvers(ctx: ToolContext) -> str:
     người duyệt (vd phó hiệu trưởng) thì không tự duyệt đơn của mình."""
     roles = [r for r in ctx.cfg.deciding_roles if r != ctx.user.role] or list(ctx.cfg.deciding_roles)
     return " hoặc ".join(ctx.cfg.role_label(r) for r in roles)
+
+
+def _coordinators(ctx: ToolContext, session, case: Case) -> str:
+    """Ai phân công dạy thay cho đơn này, cùng luật với quyền điều phối (fsm._coordinator_authority): tổ trưởng cùng tổ
+    (khác người xin nghỉ); tổ không có tổ trưởng khác, hoặc người xin nghỉ là Ban Giám hiệu, thì Ban Giám hiệu điều phối
+    dự phòng (leadership_backup_only). Nhãn vai trò lấy từ pack, không gõ cứng."""
+    cfg = ctx.cfg
+    dept = [r for r in cfg.coordinator_roles if cfg.coordinator_scope(r) == "department"]
+    tenant = [r for r in cfg.coordinator_roles if cfg.coordinator_scope(r) == "tenant"]
+    requester = session.get(User, case.requester_id)
+    if dept and case_svc.department_head_available(session, case, requester, cfg):
+        roles = dept
+    elif cfg.leadership_backup_only:
+        roles = tenant
+    else:  # không dự phòng: tổ trưởng cùng tổ (nếu có) và Ban Giám hiệu đều điều phối được
+        roles = (dept if requester is not None and requester.department else []) + tenant
+    return " hoặc ".join(cfg.role_label(r) for r in roles) or "Người điều phối"
+
+
+def _action_label(ctx: ToolContext) -> str:
+    """Nhãn nút đồng ý: cùng nguồn người duyệt với câu hỏi xác nhận."""
+    return f"Gửi đơn tới {_approvers(ctx)}"
 
 
 class SubmitArgs(_Args):
@@ -73,12 +95,13 @@ def confirm_submit(ctx: ToolContext, args: SubmitArgs) -> Confirmation | ToolRes
         if isinstance(case, ToolResult):
             return case
         what = _describe(ctx, s, case)
-        # Tiết dạy thay chỉ sinh ra khi đơn ĐƯỢC DUYỆT (cases._transition -> generate_for_case); gửi đơn chưa bố trí gì
+        # Gửi đơn sinh các tiết (cases._transition -> generate_for_case) để người điều phối chuẩn bị phân công trước
+        # duyệt; phân công chỉ có hiệu lực khi đơn được duyệt
         question = (
-            f"Gửi {what} tới {_approvers(ctx)}? Sau khi được duyệt, tổ trưởng sẽ phân công dạy thay; "
-            "bạn vẫn rút được khi chưa duyệt."
+            f"Gửi {what} tới {_approvers(ctx)}? {_coordinators(ctx, s, case)} sẽ chuẩn bị phân công dạy thay trong lúc "
+            "chờ duyệt; bạn vẫn rút được khi chưa duyệt."
         )
-        return Confirmation(question, {"case_id": case.id, "version": case.version})
+        return Confirmation(question, {"case_id": case.id, "version": case.version}, action=_action_label(ctx))
 
 
 def submit_my_leave(ctx: ToolContext, args: SubmitArgs) -> ToolResult:
@@ -107,7 +130,7 @@ def submit_my_leave(ctx: ToolContext, args: SubmitArgs) -> ToolResult:
 ACTION_TOOLS: dict[str, DomainTool] = {
     "submit_my_leave": DomainTool(
         "submit_my_leave",
-        "Gửi đơn nháp của chính người hỏi tới Ban Giám hiệu (case_id không bắt buộc nếu chỉ có một đơn nháp). Hệ thống "
+        "Gửi đơn nháp của chính người hỏi tới người duyệt (case_id không bắt buộc nếu chỉ có một đơn nháp). Hệ thống "
         "tự hỏi người dùng xác nhận trước khi gửi",
         SubmitArgs,
         submit_my_leave,
