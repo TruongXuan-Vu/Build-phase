@@ -2,7 +2,7 @@ import { Icon } from '../ui/Icon'
 import { Badge, Button, Dialog, EmptyState, Skeleton } from '../ui/kit'
 import { Legend, Timetable } from '../ui/Timetable'
 import { ABSENT, COVER_REQ } from '../data/scenario'
-import { DAY_NAMES, dateOf, fmt, periodLabel, weekLabel } from '../data/dates'
+import { BELL, DAY_NAMES, dateOf, fmt, hhmm, periodLabel, weekLabel } from '../data/dates'
 import { SUBJECTS } from '../data/subjects'
 import { tLabel } from '../data/school'
 import { handoverMissing, makeupTodo, todayOverlays } from '../state/derive'
@@ -24,7 +24,7 @@ export function CoverRequest({ mobile = false }: { mobile?: boolean }) {
   const badge = c.reply === 'accepted' ? <Badge tone="committed" icon="check">Bạn đã xác nhận</Badge> : c.reply === 'declined' ? <Badge tone="neutral">Bạn đã từ chối</Badge> : c.reply === 'exempt' ? <Badge tone="pending" icon="clock">Đã xin miễn, chờ tổ trưởng</Badge> : <Badge tone="pending" icon="clock">Chờ bạn xác nhận</Badge>
   const blocked = conflict && c.reply === 'pending'
   const note = blocked ? 'Người khác đã xử lý trước bạn: tổ trưởng đã phân công người khác cho tiết này lúc 07:20. Bạn không cần làm gì.'
-    : c.reply === 'pending' ? `Tổ trưởng phân công vì bạn trống tiết này và dạy cùng môn. Bạn đang ở ${load}/19 tiết tuần này; tiết dạy thay tính là tiết dạy thêm. Không dạy được thì từ chối kèm lý do trước 17:00 hôm nay; không trả lời thì coi như bạn nhận.`
+    : c.reply === 'pending' ? `Tổ trưởng phân công vì bạn trống tiết này và dạy cùng môn. Bạn đang ở ${load}/19 tiết tuần này; tiết dạy thay tính là tiết dạy thêm. Không dạy được thì từ chối kèm lý do trước ${hhmm(BELL[cell.period][0])} hôm nay (24 giờ trước giờ vào tiết); không trả lời thì coi như bạn nhận.`
     : c.reply === 'accepted' ? 'Tiết đã vào thời khóa biểu của bạn. Hết tiết, nếu bạn không báo gì, tiết tự ghi là đã dạy; có sự cố thì bấm "Có việc đột xuất".'
     : c.reply === 'exempt' ? `Bạn đã xin miễn (${c.reason || COVER_REASONS[1]}). Tổ trưởng đang tìm người khác; tới khi có người, tiết vẫn ghi tên bạn. Có người thay, bạn sẽ được báo.`
     : `Bạn đã từ chối (${c.reason || COVER_REASONS[1]}). Tổ trưởng đang tìm người khác; bạn không cần làm gì thêm.`
@@ -73,7 +73,7 @@ export function CoverNotice({ mobile = false }: { mobile?: boolean }) {
   return (
     <section className={`${mobile ? 'surface-solid' : 'surface'} flex flex-wrap items-center gap-3 px-4 py-3`} aria-label="Việc chờ bạn">
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pending-bg text-pending"><Icon n="clock" size={20} /></span>
-      <p className="min-w-[200px] flex-1 text-[14px] text-ink"><b>1 yêu cầu dạy thay chờ bạn trả lời</b><span className="block text-ink-2">Lớp {cell.class}, {DAY_NAMES[day]} {fmt(dateOf(0, day))} {periodLabel(cell.period).toLowerCase()} · thay cho {tLabel(from)}</span></p>
+      <p className="min-w-[200px] flex-1 text-[14px] text-ink"><b>1 tiết dạy thay được phân công, chờ bạn xác nhận</b><span className="block text-ink-2">Lớp {cell.class}, {DAY_NAMES[day]} {fmt(dateOf(0, day))} {periodLabel(cell.period).toLowerCase()} · thay cho {tLabel(from)}</span></p>
       <Button v="secondary" className="!min-h-11" onClick={() => d({ t: 'patch', v: { view: 'approve' } })}>Mở Việc cần trả lời<Icon n="right" size={16} /></Button>
     </section>
   )

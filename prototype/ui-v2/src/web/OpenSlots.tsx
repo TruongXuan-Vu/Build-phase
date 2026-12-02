@@ -92,7 +92,7 @@ export function OpenSlots() {
             : <Button v="primary" icon="send" disabled={!who} onClick={() => { d({ t: 'patch', v: { asks: { ...s.asks, [open.key]: who } } }); setOpen(null) }}>Phân công và báo giáo viên</Button>}</>}>
           <p className="mb-2 text-[14px] text-ink-2">{open.urgent
             ? 'Tiết hôm nay, không kịp chờ: người được chọn nhận thông báo ngay và tiết vào lịch của họ.'
-            : 'Tiết chưa gấp: người được chọn nhận thông báo phân công. Họ có tới 17:00 hôm trước để từ chối kèm lý do; từ chối thì tiết quay lại đây, không trả lời thì coi như nhận.'} Trợ lý xếp theo: trống tiết, đúng chuyên môn, còn dưới định mức 19 tiết, cùng cơ sở. Người đầu danh sách là gợi ý.</p>
+            : 'Tiết chưa gấp: người được chọn nhận thông báo phân công. Họ có thể từ chối kèm lý do chậm nhất 24 giờ trước giờ vào tiết; từ chối thì tiết quay lại đây, không trả lời thì coi như nhận.'} Trợ lý xếp theo: trống tiết, đúng chuyên môn, còn dưới định mức 19 tiết, cùng cơ sở. Người đầu danh sách là gợi ý.</p>
           <fieldset><legend className="sr-only">Người dạy thay</legend>
             <div className="grid gap-1.5 md:grid-cols-2">{open.candidates.map((c, i) => (
               <label key={c.id} className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${who === c.id ? 'border-ink bg-neutral-bg ring-2 ring-ink' : 'border-line bg-white'}`}>

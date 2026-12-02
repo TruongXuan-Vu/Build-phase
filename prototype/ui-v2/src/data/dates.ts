@@ -23,10 +23,11 @@ export const periodShort = (p: number) => (p <= 5 ? `${p}` : `C${p - 5}`)
 export const num1 = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',')
 
 /** Giờ chuông (phút từ 00:00). GIẢ ĐỊNH lịch phổ biến; file thời khóa biểu của trường không có giờ chuông (câu hỏi mở trong docs). */
-export const BELL: Record<number, [number, number]> = {
-  1: [7 * 60, 7 * 60 + 45], 2: [7 * 60 + 50, 8 * 60 + 35], 3: [8 * 60 + 50, 9 * 60 + 35], 4: [9 * 60 + 40, 10 * 60 + 25], 5: [10 * 60 + 30, 11 * 60 + 15],
-  6: [13 * 60 + 30, 14 * 60 + 15], 7: [14 * 60 + 20, 15 * 60 + 5], 8: [15 * 60 + 15, 16 * 60],
-}
+/** Giờ chuông thật của trường: mỗi tiết 45 phút, nghỉ 5 phút giữa hai tiết. Sáng mùa đông (01/11–31/03) vào 06:45,
+ *  mùa hè 07:00; chiều vào 14:00. Ngày demo 02/12/2026 là mùa đông. */
+const bells = (start: number, n: number, first: number): Record<number, [number, number]> => Object.fromEntries(Array.from({ length: n }, (_, i) => [first + i, [start + i * 50, start + i * 50 + 45] as [number, number]]))
+export const MORNING_START = { winter: 6 * 60 + 45, summer: 7 * 60 }
+export const BELL: Record<number, [number, number]> = { ...bells(MORNING_START.winter, 5, 1), ...bells(14 * 60, 3, 6) }
 export const hhmm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`
 export type NowPos =
   | { kind: 'in'; period: number; frac: number; left: number }
