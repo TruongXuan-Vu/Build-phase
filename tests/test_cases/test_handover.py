@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.agents.tools import TOOL_REGISTRY
+from src.core.errors import VersionConflict
 from src.db.models import AuditLog, LessonHandover
 from src.services import handover as hv
 from tests.test_cases.conftest import FRI
@@ -456,3 +457,24 @@ async def test_locked_handover_buttons_are_refused_by_the_endpoint(client, auth,
     assert btn["disabled_reason"]
     r = await client.request(btn["method"], btn["path"], json=fill_body(btn), headers=auth("u-teacher"))
     assert r.status_code == 409
+
+
+async def test_two_saves_from_the_same_version_do_not_overwrite_each_other(engine, approved):
+    case, a, _b, _c = approved
+    ctx = ctx_for(engine, "u-teacher")
+
+    def save(session, title, version):
+        item = hv.NoteInput(period_id=a, lesson_title=title, version=version)
+        hv.save_notes(session, ctx.user, case["id"], [item], ctx.cfg, source="manual")
+        session.commit()
+
+    with Session(engine) as first:
+        save(first, "Bản đầu", 0)
+    with Session(engine) as slow, Session(engine) as fast:
+        held = slow.scalars(select(LessonHandover)).all()
+        assert [n.version for n in held] == [1]
+        save(fast, "Người lưu trước", 1)
+        with pytest.raises(VersionConflict):
+            save(slow, "Người lưu sau", 1)
+    with Session(engine) as s:
+        assert [(n.lesson_title, n.version) for n in s.scalars(select(LessonHandover))] == [("Người lưu trước", 2)]

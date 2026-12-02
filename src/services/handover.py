@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -315,7 +315,19 @@ def save_notes(
         planned.append((p, values, cur, it.version))
     now = clock.now()
     saved: list[LessonHandover] = []
-    for p, values, cur, _v in planned:
+    for _p, _values, cur, version in planned:
+        if cur is None:
+            continue
+        claimed = session.execute(
+            update(LessonHandover)
+            .where(LessonHandover.id == cur.id, LessonHandover.version == version)
+            .values(version=version + 1)
+        )
+        if claimed.rowcount != 1:
+            session.rollback()
+            raise VersionConflict("Ghi chú vừa được người khác lưu; tải lại rồi thử lại")
+        session.refresh(cur)
+    for p, values, cur, _version in planned:
         if cur is None:
             cur = LessonHandover(
                 id=str(uuid.uuid4()),
@@ -327,8 +339,6 @@ def save_notes(
                 created_at=now,
             )
             session.add(cur)
-        else:
-            cur.version += 1
         for name, value in values.items():
             setattr(cur, name, value or None)
         cur.source, cur.updated_by, cur.updated_at = source, user.id, now
