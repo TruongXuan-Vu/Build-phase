@@ -238,11 +238,71 @@ async def test_only_the_requester_can_draft_or_save(client, auth, approved, llm_
     assert (await client.get(f"{API}/{case['id']}/handover", headers=auth("u-teacher-t2"))).status_code == 404
 
 
-async def test_not_approved_case_has_no_periods_to_hand_over(client, auth, new_case, flow, llm_off):
-    case = await new_case(date_to=FRI)
+@pytest.fixture
+def sent(flow, new_case, timetable, set_today):
+    timetable(SLOTS)
+    set_today("2026-11-20")
+
+    async def _send():
+        return await flow.submit(await new_case(date_to=FRI))
+
+    return _send
+
+
+async def _periods(flow, case):
+    return (await flow.get(case, "u-teacher"))["periods"]
+
+
+async def _note(client, auth, case, period, title, version=0):
+    return await client.patch(
+        f"{API}/{case['id']}/handover/{period['id']}",
+        json={"version": version, "lesson_title": title},
+        headers=auth("u-teacher"),
+    )
+
+
+async def _titles(client, auth, case, who="u-teacher"):
+    r = await client.get(f"{API}/{case['id']}/handover", headers=auth(who))
+    return {(n["date"], n["period"]): n["lesson_title"] for n in r.json()} if r.status_code == 200 else r.status_code
+
+
+async def test_handover_can_be_written_while_waiting_for_approval(client, auth, new_case, flow, sent, llm_off):
+    case = await new_case(date_from=FRI, date_to=FRI)
     assert (await draft(client, auth, case)).status_code == 409
-    case = await flow.submit(case)
-    assert (await draft(client, auth, case)).status_code == 409
+    await flow.cancel(case)
+    case = await sent()
+    first = (await _periods(flow, case))[0]
+    assert (await draft(client, auth, case)).status_code == 200
+    assert (await _note(client, auth, case, first, "Phân số")).status_code == 200
+    case = await flow.decide(case, "u-principal", "approve")
+    assert await _titles(client, auth, case) == {(first["date"], first["period"]): "Phân số"}
+
+
+async def test_notes_survive_request_changes_and_follow_the_lesson(client, auth, flow, sent, llm_off):
+    case = await sent()
+    rows = await _periods(flow, case)
+    first, last = rows[0], rows[-1]
+    assert first["date"] != last["date"]
+    await _note(client, auth, case, first, "Giữ lại")
+    await _note(client, auth, case, last, "Bỏ ngày này")
+    case = await flow.decide(case, "u-principal", "request_changes", note="Rút ngắn lại")
+    assert (await _note(client, auth, case, first, "Lúc đang sửa", 1)).status_code == 409
+    case = await flow.submit(await flow.patch(case, date_to=first["date"]))
+    assert {p["date"] for p in await _periods(flow, case)} == {first["date"]}
+    assert await _titles(client, auth, case) == {(first["date"], first["period"]): "Giữ lại"}
+
+
+@pytest.mark.parametrize("end", ["reject", "cancel"])
+async def test_a_request_with_notes_can_still_be_rejected_or_cancelled(
+    client, auth, flow, sent, llm_off, end
+):
+    case = await sent()
+    await _note(client, auth, case, (await _periods(flow, case))[0], "Phân số")
+    if end == "reject":
+        case = await flow.decide(case, "u-principal", "reject", note="Không đủ người")
+    else:
+        await flow.cancel(case)
+    assert await _titles(client, auth, case) == {}
 
 
 async def test_past_periods_cannot_be_written(client, auth, approved, set_today):

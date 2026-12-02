@@ -54,7 +54,7 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 
 | Vai | Làm gì, ở trang nào |
 |---|---|
-| Giáo viên | Nhắn Trợ lý một câu, hoặc bấm "Tạo đơn" ở **Đơn của tôi**, rồi gửi duyệt. Trước khi duyệt không thấy ai dạy thay; duyệt rồi thì thấy tên từng tiết và viết ghi chú bàn giao |
+| Giáo viên | Nhắn Trợ lý một câu, hoặc bấm "Tạo đơn" ở **Đơn của tôi**, rồi gửi duyệt. Trước khi duyệt không thấy ai dạy thay; duyệt rồi thì thấy tên từng tiết. Gửi đơn xong là viết được ghi chú bàn giao, không phải đợi duyệt |
 | Tổ trưởng | **Đơn trong tổ**: chọn người dự kiến cho từng tiết của đơn đang chờ; phân công tiết chưa có người |
 | Phó hiệu trưởng, Hiệu trưởng | **Đơn cần duyệt**: xem đơn và người dạy thay đề xuất cạnh nhau (hệ thống gợi ý, tổ trưởng chọn), thời khóa biểu ở dưới; duyệt cả đơn, duyệt phần đã ổn, trả lại cho tổ trưởng, yêu cầu sửa hoặc từ chối |
 | Người được phân công dạy thay | **Việc cần trả lời**: xác nhận, hoặc từ chối kèm lý do trước hạn; không trả lời thì coi như nhận. Tiết trùng đơn nghỉ đang chờ duyệt nằm ở nhóm "Chờ kết quả đơn nghỉ của bạn" |
@@ -158,12 +158,12 @@ Popup chọn người dạy thay dùng danh sách phẳng, vì người chọn c
 
 Đã thêm:
 
-- **Đăng nhập, đổi vai trò:** người có nhiều vai trò chọn vai khi đăng nhập. Đổi vai và đăng xuất ở menu tài khoản. Vào trang không thuộc vai trò thì thấy trang "không có quyền", có nút về Tổng quan.
+- **Đăng nhập, đổi vai trò:** đăng xuất hoặc người khác đăng nhập thì về trang đầu; đổi vai thì giữ trang nếu vai mới xem được. người có nhiều vai trò chọn vai khi đăng nhập. Đổi vai và đăng xuất ở menu tài khoản. Vào trang không thuộc vai trò thì thấy trang "không có quyền", có nút về Tổng quan.
 - **Trợ lý chỉ có một cuộc trò chuyện liên tục.**
   - Trao đổi cũ được tóm tắt vào *trí nhớ*, mở bằng nút "Nhớ · N". Người dùng xem và xóa từng điều, hoặc quên hết.
   - Câu trả lời hiện dần, có nút **Dừng**.
   - Việc báo cho người khác (như gửi đơn) thì trợ lý **hỏi xác nhận** ngay trong chat.
-- **Ghi chú bàn giao:** người nghỉ viết cho từng tiết. Trợ lý tách bản nháp từ giáo án; người nghỉ xem lại rồi lưu. Người dạy thay chỉ thấy sau khi đơn được duyệt.
+- **Ghi chú bàn giao:** người nghỉ viết cho từng tiết. Trợ lý tách bản nháp từ giáo án; người nghỉ xem lại rồi lưu. Viết được ngay khi đơn chờ duyệt; người dạy thay chỉ thấy sau khi đơn được duyệt. Đơn bị yêu cầu sửa thì ghi chú giữ lại cho những tiết còn trong đơn.
 - **Dạy bù sau khi duyệt:** hiện giờ đã hẹn, đổi giờ, hoặc hẹn giờ nếu chưa có. Hết giờ thì tự ghi là đã dạy bù.
 - **Xin miễn:** người đã nhận dạy thay báo "có việc đột xuất" kèm lý do. Tiết quay lại "Tiết cần người" của tổ trưởng.
 - **Trạng thái tiết hôm nay:** sắp dạy, đang dạy, đã dạy (tự ghi). Tổ trưởng "báo người thay vắng" thì tiết quay lại cần người, để phân công gấp.

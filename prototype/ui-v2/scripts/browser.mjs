@@ -21,6 +21,10 @@ export async function newPage(browser, problems, who, options = WEB) {
 
 export async function signIn(page, account) {
   await page.goto(BASE)
+  await fillLogin(page, account)
+}
+
+export async function fillLogin(page, account) {
   await page.getByLabel('Email trường').fill(`${account}@demo.vn`)
   await page.getByLabel('Mật khẩu', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Đăng nhập' }).click()

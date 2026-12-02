@@ -326,10 +326,12 @@ def _transition(
         session.add(
             ApprovalStep(case_id=case.id, level=APPROVAL_LEVEL, approver_id=user.id, decision=action.value, note=note)
         )
-    if action in (Action.SUBMIT, Action.RESUBMIT):
+    if action is Action.SUBMIT:
+        periods.regenerate_for_case(session, case)
+    if action is Action.RESUBMIT:
         periods.generate_for_case(session, case)
     if action in (Action.REQUEST_CHANGES, Action.REJECT, Action.CANCEL):
-        discarded = periods.discard_for_case(session, case)
+        discarded = periods.discard_for_case(session, case, keep_noted=action is Action.REQUEST_CHANGES)
         if discarded:
             detail["discarded_periods"] = discarded
     if package is not None:
