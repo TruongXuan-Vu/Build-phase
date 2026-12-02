@@ -12,7 +12,7 @@ from src.agents.guards import submit_route
 from src.agents.verifier import WRITE_NOTE, verify
 from src.api import routes
 from src.models.schemas import AgentDecision
-from src.services import chat_stream
+from src.services import chat_stream, chat_threads
 from tests.conftest import fake_generate
 
 CHAT, RESUME, STREAM = "/api/v1/chat", "/api/v1/chat/resume", "/api/v1/chat/stream"
@@ -296,7 +296,7 @@ async def test_a_new_message_during_a_running_approve_is_saved_after_its_answer(
 
     async def hello_once_approve_holds_the_lock():
         for _ in range(500):
-            if (lock := routes._thread_locks.get(sid)) is not None and lock.locked():
+            if (lock := chat_threads._locks.get(sid)) is not None and lock.locked():
                 break
             await asyncio.sleep(0)
         return await client.post(path, json={"message": "xin chào"}, headers=auth("u-teacher"))
@@ -310,14 +310,14 @@ async def test_a_new_message_during_a_running_approve_is_saved_after_its_answer(
 
 
 async def test_thread_locks_do_not_pile_up_after_many_threads():
-    before = len(routes._thread_locks)
+    graph = build_graph()
+    before = len(chat_threads._locks)
     for i in range(1000):
-        async with routes._thread_lock(f"thread-{i}"):
+        async with chat_threads.turn(graph, f"thread-{i}"):
             pass
-    assert len(routes._thread_locks) == before
-    async with routes._thread_lock("held"):
-        held = routes._thread_locks.get("held")
-        assert held is not None and held.locked() and routes._thread_lock("held") is held
+    assert len(chat_threads._locks) == before
+    async with chat_threads.turn(graph, "held"):
+        assert chat_threads._locks["held"].locked()
 
 
 async def test_double_resume_is_refused_and_not_recorded_twice(client, auth, new_case, agent):

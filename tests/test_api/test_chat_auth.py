@@ -1,10 +1,9 @@
-"""/chat và /chat/resume: cần đăng nhập, thread gắn với (tenant, người dùng), session_id do server sinh."""
+"""/chat và /chat/resume: cần đăng nhập, thread gắn với (tenant, người dùng), session_id do server đặt."""
 
 import pytest
 
 from src.api import routes
 from src.models.schemas import AgentDecision
-from src.services.chat_threads import ChatThreadRegistry
 from tests.conftest import ScriptedReasoner, make_test_graph
 
 CHAT = "/api/v1/chat"
@@ -72,7 +71,7 @@ async def test_server_generates_session_id_when_omitted(client, auth, interrupti
     r = await client.post(CHAT, json={"message": "Gửi email"}, headers=auth("u-teacher"))
     assert r.status_code == 200
     session_id = r.json()["session_id"]
-    assert len(session_id) == 32 and int(session_id, 16) >= 0  # uuid4 hex do server sinh
+    assert len(session_id) == 32 and int(session_id, 16) >= 0  # uuid hex do server đặt
 
 
 @pytest.mark.asyncio
@@ -152,13 +151,3 @@ async def test_unknown_and_foreign_threads_look_the_same(client, auth, interrupt
     unknown = await client.post(RESUME, json={"session_id": "0" * 32, "resume": "approve"}, headers=auth("u-teacher2"))
     assert foreign.status_code == unknown.status_code == 404
     assert foreign.json() == unknown.json()
-
-
-def test_registry_is_per_tenant_and_user():
-    reg = ChatThreadRegistry()
-    sid = reg.create("t1", "u1")
-    assert reg.owns(sid, "t1", "u1")
-    assert not reg.owns(sid, "t1", "u2")
-    assert not reg.owns(sid, "t2", "u1")  # cùng user_id nhưng khác tenant
-    assert not reg.owns("khong-co", "t1", "u1")
-    assert reg.create("t1", "u1") != sid

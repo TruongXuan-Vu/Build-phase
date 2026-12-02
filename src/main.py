@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.api import routes
 from src.api.assistant import router as assistant_router
 from src.api.auth import router as auth_router
 from src.api.cases import router as cases_router
@@ -38,13 +39,16 @@ async def lifespan(app: FastAPI):
 
     asyncio.get_running_loop().run_in_executor(None, policy_index.active_index)
     from src.core import bell
-    from src.services import cover
+    from src.services import chat_threads, cover
 
     bell.check_config()
     sweeper = None
     if settings.cover_sweep_minutes > 0 and settings.app_env != "test":
         sweeper = asyncio.create_task(cover.sweep_loop(settings.cover_sweep_minutes))
-    yield
+    async with chat_threads.persist(routes.agent, settings.database_url) as persistent:
+        if not persistent:
+            print("Trợ lý: câu hỏi chờ xác nhận chỉ ở trong bộ nhớ (không phải Postgres), chỉ chạy một worker")
+        yield
     if sweeper is not None:
         sweeper.cancel()
     print("Shutting down...")
