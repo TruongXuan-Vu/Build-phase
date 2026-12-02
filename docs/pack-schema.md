@@ -38,11 +38,9 @@ leave_types:
     yearly_quota_days: 3
     needs_attachment: false
 
-approval:                            # Quy trình v2: MỘT bước duyệt, định tuyến theo cơ sở của người tạo đơn
-  approver_role: principal           # duyệt đơn của mọi cơ sở trong tenant
-  allow_delegation: true             # cho phép hiệu trưởng ủy quyền (bảng delegations)
-  delegate_role: bgh                 # vai trò được ủy quyền duyệt theo cơ sở; đơn của chính vai trò này chỉ approver_role duyệt
-  route_by: campus                   # chỉ hỗ trợ "campus"; KHÔNG định tuyến theo số ngày hay loại nghỉ
+approval:                            # Quy trình v2: MỘT bước duyệt bởi Ban Giám hiệu, một cơ sở, không ủy quyền
+  approver_role: principal           # hiệu trưởng: duyệt đơn, xem cả trường
+  co_approver_role: bgh              # phó hiệu trưởng: cùng quyền duyệt; ai duyệt trước thì người kia nhận 409
   requester_roles: [teacher, dept_head, bgh]   # ai tạo/gửi đơn được; approver_role xin nghỉ ngoài hệ thống
   coordinator_roles: [dept_head, principal, bgh]  # bố trí người thay, xử lý xin miễn, xếp dạy bù
   leadership_backup_only: true       # đã xác nhận với trường 18/11: tổ trưởng cùng tổ điều phối; hiệu trưởng/BGH chỉ dự phòng
@@ -93,7 +91,7 @@ notifications:
 - **Chỉ khai báo, không có logic.** Logic (tính số dư, kiểm tra trùng lịch, định tuyến) nằm trong code lõi và đọc giá trị từ YAML.
 - **Kiểm tra khi nạp.** Pack Loader dùng Pydantic để xác thực. Thiếu trường bắt buộc hoặc kiểu sai thì từ chối khởi động và nêu rõ dòng lỗi.
 - **Đánh số phiên bản.** Mỗi lần đổi tăng `version`; `AuditLog` ghi `pack_version` đang dùng.
-- **Pack doanh nghiệp:** bỏ khối `substitute` và các khóa bố trí người thay (`coordinator_roles`, `substitute_roles`); chỉ giữ `leave_types`, `approval` (`approver_role`, `delegate_role`, `route_by`), `holidays`, `policy_corpus`.
+- **Pack doanh nghiệp:** bỏ khối `substitute` và các khóa bố trí người thay (`coordinator_roles`, `substitute_roles`); chỉ giữ `leave_types`, `approval` (`approver_role`, `co_approver_role`), `holidays`, `policy_corpus`.
 
 ## Pack Loader (`src/packs/`)
 - `load_pack(path)` đọc YAML bằng `yaml.safe_load`, kiểm tra bằng model Pydantic v2 (`strict`, `extra="forbid"`: sai kiểu hoặc gõ sai tên khóa là lỗi, không tự ép kiểu hay bỏ qua), rồi trả `Pack` bất biến. Lỗi ném `PackError` nêu file và đường dẫn khóa, ví dụ `substitute.hard_constraints.max_periods_per_day: phải >= 1 (nhận -3)`.
@@ -101,7 +99,7 @@ notifications:
 - **An toàn `PACK_PATH`:** biến này do bên deploy kiểm soát, không phải input của người dùng cuối. Ở production chỉ trỏ tới file trong `packs/`, không trỏ ra ngoài (loader dùng `yaml.safe_load` nên không thực thi mã; thông báo lỗi có thể in lại giá trị sai nên không nên trỏ vào file nhạy cảm).
 - `get_pack()` trả pack đang dùng, nạp một lần rồi cache; chọn file bằng biến môi trường `PACK_PATH` (mặc định `packs/truong-thcs.yaml`, đường dẫn tương đối tính từ thư mục gốc repo). `reload_pack()` bỏ cache.
 - Pack có sẵn: `packs/truong-thcs.yaml` (Trường THCS) và `packs/bo07.yaml` (doanh nghiệp tối thiểu, duyệt một bước, không có khối `substitute`).
-- Kiểm tra chéo khi nạp: mọi vai trò được nhắc phải có trong `roles`; `approver_role` không nằm trong `requester_roles`; `delegate_role` khác `approver_role` và bắt buộc khi `allow_delegation`; có khối `substitute` thì phải có `coordinator_roles` và `substitute_roles`, không có thì hai khóa này phải trống; `max_periods_per_day` không lớn hơn `max_periods_per_week`.
+- Kiểm tra chéo khi nạp: mọi vai trò được nhắc phải có trong `roles`; `approver_role` không nằm trong `requester_roles`; `co_approver_role` (nếu có) khác `approver_role`; khóa cũ `allow_delegation`, `delegate_role`, `route_by` bị từ chối kèm lý do (đã bỏ ủy quyền); có khối `substitute` thì phải có `coordinator_roles` và `substitute_roles`, không có thì hai khóa này phải trống; `max_periods_per_day` không lớn hơn `max_periods_per_week`.
 - Tham số thêm, đều có mặc định và đang **chờ phỏng vấn**: `approval.principal_scope` (chỉ `tenant`, PRD #9), `substitute.max_exemption_requests` (mặc định 1; bỏ trống = không giới hạn, PRD #10), `substitute.hard_constraints.require_same_subject` (mặc định false), `substitute.rank_candidates` (mặc định true; false = chỉ lọc cứng, ghi "chưa xếp hạng"), `response_timeout_hours` (giá trị mẫu).
 - **Đã xác nhận với trường 18/11:** BGH duyệt đơn; tổ trưởng cùng tổ điều phối người dạy thay, hiệu trưởng/BGH chỉ dự phòng (`leadership_backup_only`); tổ trưởng không duyệt; bỏ trần 5 tiết/ngày và 18 tiết/tuần (`max_periods_per_day`, `max_periods_per_week` mặc định trống = không giới hạn, vẫn cấu hình được); định mức 19 tiết/tuần (THCS), 23 (tiểu học), 35 tuần chỉ để thống kê (`workload_standard`); xếp hạng ưu tiên người dạy thay ít nhất (`rotation` đứng đầu).
 - Engine duyệt và router đọc pack qua `from_pack(get_pack().model_dump())` (`src/core/approval_config.py`); pack doanh nghiệp (không có `coordinator_roles`) được chấp nhận.
@@ -111,12 +109,10 @@ notifications:
 | Khóa | Kiểu | Mặc định | Ý nghĩa |
 |---|---|---|---|
 | `approver_role` | chuỗi, bắt buộc | `principal` | Vai trò duyệt đơn của mọi cơ sở; cũng là vai trò xem cả trường và tự xử lý mọi đơn |
-| `allow_delegation` | bool | `true` | Cho phép ủy quyền duyệt (và điều phối) cho `delegate_role` theo cơ sở |
-| `delegate_role` | chuỗi | `bgh` | Vai trò được ủy quyền; phải khác `approver_role`. Có ủy quyền hiệu lực cho cơ sở của đơn thì duyệt và điều phối được đơn đó (trừ duyệt đơn của chính vai trò này) |
-| `route_by` | `campus` | `campus` | Duyệt định tuyến theo `Case.campus_id` (cơ sở của người tạo) |
+| `co_approver_role` | chuỗi | trống (pack Trường: `bgh`) | Phó hiệu trưởng: cùng quyền duyệt với `approver_role`, không cần ủy quyền; phải khác `approver_role`. Ai quyết định trước thì người kia nhận `409` nêu tên người đã quyết định |
 | `requester_roles` | danh sách chuỗi | `[teacher, dept_head, bgh]` | Ai tạo/gửi đơn; vai trò ngoài danh sách (hiệu trưởng) nhận `403` |
-| `coordinator_roles` | danh sách chuỗi | `[dept_head, principal, bgh]` | Bố trí người thay, xử lý xin miễn, xếp dạy bù. Phạm vi suy từ vai trò: `approver_role` là cả trường, `delegate_role` theo cơ sở được ủy quyền, vai trò còn lại (tổ trưởng) theo tổ (`department`) của người xin nghỉ |
-| `leadership_backup_only` | bool | `false` (pack Trường: `true`) | Đã xác nhận 18/11. `true`: `approver_role` và `delegate_role` chỉ điều phối khi tổ của người xin nghỉ không có tổ trưởng khác (không có, hoặc tổ trưởng là người xin nghỉ); ngược lại nhận `403` và nút trên thẻ bị khóa có lý do |
+| `coordinator_roles` | danh sách chuỗi | `[dept_head, principal, bgh]` | Bố trí người thay, xử lý xin miễn, xếp dạy bù. Phạm vi suy từ vai trò: `approver_role` và `co_approver_role` là cả trường (một cơ sở), vai trò còn lại (tổ trưởng) theo tổ (`department`) của người xin nghỉ |
+| `leadership_backup_only` | bool | `false` (pack Trường: `true`) | Đã xác nhận 18/11. `true`: `approver_role` và `co_approver_role` chỉ điều phối khi tổ của người xin nghỉ không có tổ trưởng khác (không có, hoặc tổ trưởng là người xin nghỉ); ngược lại nhận `403` và nút trên thẻ bị khóa có lý do |
 | `substitute_roles` | danh sách chuỗi | `[teacher, dept_head]` | Ai được bố trí dạy thay |
 | `urgent.notify_priority` | chuỗi | (không dùng) | Ưu tiên thông báo cho đơn `urgent`; chưa làm |
 | `urgent.pin_to_top` | bool | `true` | C-15: luồng đơn đột xuất cần xử lý đứng đầu `/threads` |

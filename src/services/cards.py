@@ -833,7 +833,12 @@ def _pending_approval(inp: CaseCardInput) -> Card:
                     "Duyệt phần đã ổn, giữ lại tiết ngoại lệ",
                     "secondary",
                     path=path,
-                    body={"action": "approve", "version": c.version, "hold_period_ids": "{{hold_period_ids}}"},
+                    body={
+                        "action": "approve",
+                        "version": c.version,
+                        "hold_period_ids": "{{hold_period_ids}}",
+                        "partial": True,  # server từ chối nếu không chọn tiết nào (không ngầm duyệt cả gói)
+                    },
                     inputs=[
                         ActionInput(
                             name="hold_period_ids",
@@ -906,6 +911,19 @@ def _pending_approval(inp: CaseCardInput) -> Card:
     if c.state == AWAITING_APPROVAL and inp.periods:  # gói phương án tổ trưởng đã chuẩn bị, để duyệt cả gói hay một phần
         rows = [_period_row(inp, p, prop, editable=False, show_reason=False, show_plan=True) for p, prop in inp.periods]
         blocks.append(PeriodRowsBlock(title="Gói phương án theo tiết", rows=rows))
+        n_unplanned = unplanned_count(inp) if rules.coordinator_roles(cfg) else 0  # pack không có tổ trưởng: không có gói
+        if n_unplanned:  # gói chưa đủ: duyệt cả gói thì các tiết này chưa có ai, tổ trưởng bố trí sau
+            blocks.append(
+                FactsBlock(
+                    rows=[
+                        Fact(
+                            label="Gói chưa đủ",
+                            value=f"Còn {n_unplanned}/{len(inp.periods)} tiết chưa có phương án: duyệt thì các tiết này "
+                            "chưa có người dạy thay, tổ trưởng bố trí sau",
+                        )
+                    ]
+                )
+            )
     blocks.extend(_extras_blocks(inp, checks=True))
     stamp = _stamp(
         inp,
@@ -1097,6 +1115,11 @@ def held_open_count(inp: CaseCardInput) -> int:
     return sum(1 for p, _ in inp.periods if p.held and p.status == pf.OPEN)
 
 
+def unplanned_count(inp: CaseCardInput) -> int:
+    """Số tiết của đơn chờ duyệt chưa có phương án dự kiến."""
+    return sum(1 for p, _ in inp.periods if p.id not in inp.planned and p.status == pf.OPEN)
+
+
 def _prep_plan(inp: CaseCardInput) -> Card:
     """Thẻ tổ trưởng chuẩn bị gói phương án TRƯỚC khi Ban Giám hiệu duyệt (đơn chờ duyệt hoặc bị trả lại). Người được dự
     kiến chưa được báo; BGH duyệt thì phương án của tiết không bị giữ thành phân công."""
@@ -1111,12 +1134,14 @@ def _prep_plan(inp: CaseCardInput) -> Card:
         for p, _ in unplanned
         if (s := inp.extras.suggestions.get(p.id)) is not None and s.teacher is not None
     ]
+    # Còn tiết chưa có phương án khi đơn chờ duyệt: chuẩn bị gói là việc của tổ trưởng (nút chính, luồng "Cần làm")
+    needs_prep = c.state == AWAITING_APPROVAL and bool(unplanned)
     actions: list[CardAction] = [
         _action(
             inp,
             "plan_save",
             "Dùng gợi ý cho các tiết chưa có phương án",
-            "secondary",
+            "primary" if needs_prep and suggested else "secondary",
             path=f"{path}/plan",
             body={"version": c.version, "assignments": suggested},
             disabled_reason=authority_err
@@ -1126,7 +1151,7 @@ def _prep_plan(inp: CaseCardInput) -> Card:
             inp,
             "plan_pick",
             "Chọn người dự kiến",
-            "secondary",
+            "primary" if needs_prep and not suggested else "secondary",
             path=f"{path}/plan",
             body={"version": c.version, "teacher_id": "{{teacher_id}}", "period_ids": "{{period_ids}}", "note": "{{note}}"},
             inputs=[
@@ -1532,6 +1557,8 @@ _NEED_HINTS = {
     "approve": "Cần bạn duyệt",
     "approve_cancel": "Cần quyết định xin hủy nghỉ",
     "resubmit": "Gói bị trả lại, cần bố trí lại rồi gửi lại",
+    "plan_save": "Cần chuẩn bị phương án",
+    "plan_pick": "Cần chuẩn bị phương án",
     "assign_plan": "Cần bố trí người thay",
     "assign_one": "Cần bố trí người thay",
     "resolve_replace": "Cần xử lý xin miễn",

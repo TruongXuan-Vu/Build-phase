@@ -36,9 +36,9 @@ def restore(engine, copy: sqlite3.Connection) -> None:
 def sample(inp: dict):
     if inp["default"] is not None:
         return inp["default"]
-    return {"note": "Ghi chú thử", "date": SAMPLE_DATE, "teacher_picker": SAMPLE_TEACHER, "period_selection": None}[
-        inp["kind"]
-    ]
+    if inp["kind"] == "period_selection":  # không có mặc định: chọn tiết đầu tiên (vd giữ lại một tiết khi duyệt một phần)
+        return [inp["options"][0]["value"]] if inp.get("options") else None
+    return {"note": "Ghi chú thử", "date": SAMPLE_DATE, "teacher_picker": SAMPLE_TEACHER}[inp["kind"]]
 
 
 def fill(action: dict) -> tuple[dict | None, dict]:

@@ -337,7 +337,7 @@ def _transition(
     Gửi/gửi lại sinh các tiết của ca (nếu chưa có) để tổ trưởng chuẩn bị phương án trước duyệt (`plan`). Duyệt chốt gói:
     tiết không bị giữ mà có phương án thì phương án thành phân công thật (người thay được báo); tiết bị giữ (duyệt một
     phần) vẫn open, phương án vẫn chỉ là dự kiến, chờ tổ trưởng chốt. Yêu cầu sửa xóa tiết và phương án (giáo viên có
-    thể đổi ngày)."""
+    thể đổi ngày); từ chối và rút đơn trước duyệt cũng xóa (ca không còn tiết nào cần người)."""
     cfg = _cfg(config)
     case = get_case_for_action(session, user, case_id, cfg)
     if action in DECISION_ACTIONS or action in CANCEL_DECISION_ACTIONS:
@@ -378,7 +378,7 @@ def _transition(
         )
     if action in (Action.SUBMIT, Action.RESUBMIT):  # tiết có sẵn để tổ trưởng chuẩn bị phương án trước duyệt
         periods.generate_for_case(session, case)
-    if action is Action.REQUEST_CHANGES:
+    if action in (Action.REQUEST_CHANGES, Action.REJECT, Action.CANCEL):  # ca chưa duyệt khép lại hoặc về người tạo
         discarded = periods.discard_for_case(session, case)
         if discarded:
             detail["discarded_periods"] = discarded
@@ -524,7 +524,8 @@ def _approval_package(session: Session, case: Case, hold: list[HoldRef], hold_id
 
 def _apply_package(session: Session, pkg: _Package) -> dict[str, Any]:
     """Ghi gói đã chốt: phương án của tiết không bị giữ thành phân công (`assigned`, người thay thấy việc); tiết bị giữ
-    đánh dấu `held`, phương án của nó vẫn `planned` (người được dự kiến KHÔNG được báo)."""
+    đánh dấu `held`, phương án của nó vẫn `planned` (người được dự kiến KHÔNG được báo). Phương án không còn dùng được
+    (trùng lịch phát sinh sau khi chuẩn bị) bị bỏ: tiết open, chưa có ai, là việc của tổ trưởng; lý do ở `plan_conflicts`."""
     teacher = {p.id: prop.teacher_id for p, prop in pkg.activate}
     for p, prop in pkg.activate:
         prop.status = substitutes.ASSIGNED
@@ -533,6 +534,8 @@ def _apply_package(session: Session, pkg: _Package) -> dict[str, Any]:
     for p in pkg.rows:
         if p.id in pkg.held:
             p.held = True
+    for item in pkg.skipped:  # phương án không dùng được: bỏ, để thẻ tổ trưởng không còn "Dự kiến" (tiết cần người)
+        substitutes.release_planned(session, next(p for p in pkg.rows if p.id == item["period_id"]))
     session.flush()
     entries = []
     for p in pkg.rows:
@@ -560,11 +563,12 @@ def decide(
     note: str | None = None,
     hold: list[HoldRef] | None = None,
     hold_period_ids: list[str] | None = None,
+    partial: bool = False,
     config: ApprovalConfig | None = None,
 ) -> Case:
     """Duyệt (một bước, Ban Giám hiệu): approve (cả gói, hoặc một phần khi có `hold`/`hold_period_ids`: tiết ngoại lệ
-    giữ lại cho tổ trưởng), reject, request_changes, hoặc return (trả gói cho tổ trưởng, bắt buộc lý do). Người đến sau
-    người đã quyết định nhận 409 kèm tên người đó."""
+    giữ lại cho tổ trưởng), reject, request_changes, hoặc return (trả gói cho tổ trưởng, bắt buộc lý do). `partial`:
+    yêu cầu từ nút duyệt một phần, phải có tiết giữ lại. Người đến sau người đã quyết định nhận 409 kèm tên người đó."""
     try:
         act = Action(action)
     except ValueError:
@@ -576,8 +580,10 @@ def decide(
         raise ValidationFailed("Yêu cầu sửa phải kèm ghi chú cho giáo viên", fields=["note"])
     if act is Action.RETURN and not note:
         raise ValidationFailed("Trả lại phải kèm lý do cho tổ trưởng", fields=["note"])
-    if (hold or hold_period_ids) and act is not Action.APPROVE:
+    if (hold or hold_period_ids or partial) and act is not Action.APPROVE:
         raise ValidationFailed("Chỉ giữ lại tiết khi duyệt (duyệt một phần)", fields=["hold"])
+    if partial and not (hold or hold_period_ids):  # nút "duyệt một phần" mà không chọn tiết: không ngầm duyệt cả gói
+        raise ValidationFailed("Duyệt một phần phải chọn ít nhất một tiết giữ lại", fields=["hold_period_ids"])
     return _transition(
         session, user, case_id, version, act, config, note=note, hold=hold, hold_period_ids=hold_period_ids
     )
@@ -865,6 +871,16 @@ def _period_action(
     else:
         steps = [_Step(p, t) for p, t in choose(action)]
 
+    if action is Action.REQUEST_EXEMPTION:  # còn hạn trả lời phân công: từ chối, không tốn lượt xin miễn
+        from src.services import cover
+
+        now = clock.now()
+        for st in steps:
+            prop = current.get(st.period.id)
+            if prop is not None and cover.reply_open(prop, now):
+                raise InvalidTransition(
+                    f"{periods.period_label(st.period)}: còn trong hạn trả lời phân công, hãy dùng từ chối kèm lý do"
+                )
     if action is Action.REQUEST_EXEMPTION and cfg.max_exemption_requests is not None:
         used = exemptions_used(session, case, user.id)
         if used >= cfg.max_exemption_requests:
@@ -965,6 +981,7 @@ def _period_action(
             if active is not None:
                 active.status = substitutes.ASSIGNED
                 active.exemption_reason = None  # lý do cũ còn trong audit
+                active.confirmed_at = clock.now()  # tổ trưởng đã quyết định giữ: không còn từ chối được
             periods.set_status(session, p, t.from_status, t.to_status)
         else:  # REPORT_DONE: người thay báo xong (bản ghi thành done) hoặc người điều phối xác nhận đã dạy bù
             active = substitutes.active_proposal(session, p) if t.from_status == pf.ASSIGNED else None
