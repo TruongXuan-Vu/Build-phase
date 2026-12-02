@@ -16,14 +16,15 @@ guardrail ở **cả prompt LẪN code** → an toàn hơn hẳn. Đội 012 (AR
 
 2 lớp độc lập:
 
-**Lớp 1 — prompt** (`prompts/safeguards.md`):
+**Lớp 1 — prompt**:
 ```text
 <safeguards>
 KHẨN CẤP: dấu hiệu nguy hiểm → cảnh báo đỏ, không tư vấn chung.
 </safeguards>
 ```
 
-**Lớp 2 — code** (`nodes/safety_node.py`): check `DANGER_KEYWORDS` TRƯỚC khi qua LLM.
+**Lớp 2 — code**: check `DANGER_KEYWORDS` TRƯỚC khi qua LLM. Chọn từ khóa theo nghiệp vụ: app
+xin nghỉ của repo này không chặn "khó thở", vì đó là lý do nghỉ ốm (`src/agents/guards.py`).
 ```python
 DANGER_KEYWORDS = ("ra máu", "khó thở", "tự hại", ...)
 if any(kw in query for kw in DANGER_KEYWORDS):
@@ -51,7 +52,7 @@ Khi không đủ dẫn chứng → `verdict: "uncertain"`, KHÔNG claim "support
 Thà thiếu thông tin còn hơn bịa.
 ```
 
-Áp dụng trong schema (`models/schemas.py`):
+Áp dụng trong schema:
 ```python
 class AgentAnswer(BaseModel):
     verdict: Literal["supported", "partially_supported", "unsupported", "uncertain"]

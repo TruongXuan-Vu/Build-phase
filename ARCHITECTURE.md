@@ -91,7 +91,7 @@ graph TB
 
 1. Frontend gửi tin nhắn kèm JWT. Backend lấy người dùng, vai trò hiện tại và pack, rồi chạy graph theo `thread_id` của
    người đó (checkpointer `MemorySaver`, trong bộ nhớ tiến trình).
-2. `entry` đặt lại state của lượt. `guardrail_check` chặn prompt injection và yêu cầu ghi bằng code; bị chặn thì đi thẳng
+2. `entry` đặt lại state của lượt. `guardrail_check` chặn prompt injection bằng code; bị chặn thì đi thẳng
    tới `finalize` để trả lời từ chối.
 3. `reason` (luật của `guards.py`, rồi LLM) chọn tool. `act` chạy tool chỉ đọc trên DB với phạm vi của người hỏi (giáo viên chỉ
    thấy dữ liệu của mình). Có nhánh `human_review` (interrupt) cho tool rủi ro, hiện không tool nào đi qua.
@@ -135,7 +135,8 @@ Chưa dựng index hoặc thiếu model thì rơi về tìm từ khóa. Đoạn 
 ## Bảo mật và dữ liệu
 
 - JWT ký HMAC; `APP_ENV=production` bắt buộc `JWT_SECRET` dài ít nhất 32 ký tự (`src/config.py`).
-- Guardrail hai lớp: prompt (`prompts/safeguards.md`) và code (`src/agents/guardrails.py`).
+- Guardrail bằng code, chạy ngoài LLM: `src/agents/guardrails.py` (prompt injection, lộ khóa), `src/agents/guards.py`
+  (dấu hiệu tự hại, yêu cầu ghi hộ), `src/agents/verifier.py` (câu trả lời tự nhận đã ghi, trích dẫn bịa).
 - Thời khóa biểu thật chỉ nằm ở `data/` trên máy (gitignore), giáo viên ẩn danh thành mã `GV01`… Báo cáo eval chỉ in số
   đếm của bộ này.
 

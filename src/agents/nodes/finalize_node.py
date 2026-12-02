@@ -51,12 +51,12 @@ def _fixed_refusal(trace: list[dict]) -> FinalAnswer | None:
 
 
 async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
-    from src.agents.guards import WRITE_REFUSAL
+    from src.agents.guards import FIXED_ANSWERS
     from src.agents.nodes.reason_node import memory_context, viewing_context
 
     decision = state.get("last_decision") or {}
-    if not state.get("tool_trace") and decision.get("final_answer") == WRITE_REFUSAL:
-        return FinalAnswer(answer=WRITE_REFUSAL, confidence=1.0, used_tools=[])
+    if not state.get("tool_trace") and (answer := decision.get("final_answer")) in FIXED_ANSWERS:
+        return FinalAnswer(answer=answer, confidence=1.0, used_tools=[])
     if (fixed := _fixed_refusal(state.get("tool_trace", []))) is not None:
         return fixed
     trace ="\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))

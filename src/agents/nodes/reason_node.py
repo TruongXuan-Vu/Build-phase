@@ -81,12 +81,17 @@ def _tool_line(name: str, tool) -> str:
 
 
 def guard_route(state: AgentState) -> AgentDecision | None:
-    from src.agents.guards import colleague_stats_route, submit_route, write_refusal
+    from src.agents.guards import colleague_stats_route, crisis_reply, submit_route, write_refusal
 
     if state.get("tool_trace"):
         return None
     query = state.get("query", "")
-    return submit_route(query, state.get("viewing")) or write_refusal(query) or colleague_stats_route(query)
+    return (
+        crisis_reply(query)
+        or submit_route(query, state.get("viewing"))
+        or write_refusal(query)
+        or colleague_stats_route(query)
+    )
 
 
 async def llm_reason(state: AgentState) -> AgentDecision:

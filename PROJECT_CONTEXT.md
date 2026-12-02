@@ -15,9 +15,9 @@
 
 - **Source of truth kỹ thuật**: code trong `src/`. File `.md` chỉ tóm tắt — khi mâu thuẫn,
   **CODE WINS**. Inspire team 011 source-of-truth rule.
-- **Agent flow**: `src/agents/graph.py` (safety → retrieve → synthesize → validate).
+- **Agent flow**: `src/agents/graph.py` (guardrail → reason → act → assess → finalize → verify).
 - **Prompts**: `prompts/*.md` (external, `{{placeholder}}`).
-- **Safety**: DANGER_KEYWORDS ở `nodes/safety_node.py` (cập nhật theo domain app).
+- **Safety**: `src/agents/guardrails.py`, `src/agents/guards.py`, `src/agents/verifier.py`.
 
 ## 0.2 Known Ambiguities / Mismatches (inspire team 011)
 
