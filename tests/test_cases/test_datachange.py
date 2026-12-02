@@ -587,9 +587,9 @@ async def test_a_rejected_leave_on_the_new_rows_does_not_block_revert(client, au
     await flow.decide(case, "u-principal", "reject", note="Trùng kỳ thi")
     r = await client.post(f"{DC}/{a['id']}/revert", headers=auth("u-admin"))
     assert r.status_code == 200, r.text
-    with Session(engine) as s:  # tiết của đơn đã bị từ chối không trỏ tới dòng đã xóa
+    with Session(engine) as s:  # đơn bị từ chối đã bỏ tiết (src/services/cases.py), không còn tiết trỏ tới dòng đã xóa
         ids = [p.slot_id for p in s.scalars(select(CasePeriod).where(CasePeriod.case_id == case["id"]))]
-        assert ids and all(i is None or s.get(TimetableSlot, i) is not None for i in ids)
+        assert all(i is None or s.get(TimetableSlot, i) is not None for i in ids)
 
 
 async def test_leave_periods_take_the_same_timetable_lock(monkeypatch, client, auth, new_case, flow):
