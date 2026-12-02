@@ -123,6 +123,8 @@ def _safe_item(text: str) -> str | None:
     text = " ".join((text or "").split()).strip(" -•*")
     if len(text) < 4:
         return None
+    if any(_private(s) or _about_other_person(s) for s in map(str.strip, _SENTENCES.split(text))):
+        return None
     text = text[:MAX_ITEM_TEXT].rstrip()
     try:
         guardrails.check_input(text)
@@ -193,7 +195,7 @@ _NOT_A_NAME = frozenset(
     "khoa tự nhiên xã hội giáo dân quốc phòng hoạt động trải nghiệm hướng nghiệp "
     "hiệu trưởng phó ban giám tổ chuyên môn trợ tôi mình bạn".split()
 )
-_WORD = re.compile(r"[^\W\d_][\w/]*")
+_WORD = re.compile(r"\b[^\W\d_][\w/]*")
 
 
 def _about_other_person(sentence: str) -> bool:

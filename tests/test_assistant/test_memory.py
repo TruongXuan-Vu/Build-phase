@@ -382,3 +382,19 @@ def test_two_tabs_compacting_at_once_leave_one_summary(tmp_path):
         assert [m.role for m in rows] == ["summary", "user", "assistant"]
         assert [m.text for m in memo.memory_items(s, user)] == ["Bạn thường gợi ý dạy bù vào buổi chiều"]
     eng.dispose()
+
+
+def test_llm_summary_cannot_store_private_or_other_peoples_matters(engine, monkeypatch):
+    monkeypatch.setattr("src.services.llm.llm_enabled", lambda: True)
+    items = [
+        "Bạn hay nghỉ vì vợ sinh",
+        "Bạn hay bị cảm khi trời lạnh",
+        "Cô Lan thường xin nghỉ thứ Sáu",
+        "Bạn thường dạy bù. Con trai bạn học lớp 3",
+        "Bạn dạy môn Toán. Thường dạy bù vào buổi chiều",
+    ]
+    monkeypatch.setattr(memo, "llm_summarize", lambda *_: items)
+    user = ctx_for(engine, "u-teacher").user
+    with Session(engine) as s:
+        memo.remember(s, user, memo.default_summarizer()([], []), 30)
+        assert [m.text for m in memo.memory_items(s, user)] == ["Bạn dạy môn Toán. Thường dạy bù vào buổi chiều"]
