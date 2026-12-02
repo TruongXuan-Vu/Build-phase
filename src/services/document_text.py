@@ -1,0 +1,157 @@
+"""Lấy chữ từ file giáo án tải lên (.docx, .pdf, .txt) để Trợ lý tách ghi chú bàn giao (src/services/handover.py).
+
+Không thêm thư viện: .docx là file zip chứa XML (đọc bằng thư viện chuẩn); .pdf dùng `pypdf` nếu đã cài, không thì bộ
+đọc đơn giản cho PDF có chữ (luồng nén Flate, toán tử Tj/TJ). PDF scan (ảnh) hoặc phông mã hóa riêng không đọc được: báo
+rõ để người dùng dán nội dung. KHÔNG lưu file, KHÔNG log nội dung.
+Chặn file quá lớn và "bom nén": giới hạn kích thước file tải lên và kích thước sau giải nén.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+import zlib
+from xml.etree import ElementTree
+
+from src.core.errors import ValidationFailed
+
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_UNPACKED_BYTES = 20 * 1024 * 1024
+MIN_TEXT_CHARS = 20
+SUPPORTED = (".docx", ".pdf", ".txt")
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _ext(filename: str) -> str:
+    name = (filename or "").strip().lower()
+    return name[name.rfind(".") :] if "." in name else ""
+
+
+def _txt(data: bytes) -> str:
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1258", errors="replace")  # bảng mã tiếng Việt của Windows
+
+
+def _docx(data: bytes) -> str:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            info = z.getinfo("word/document.xml")
+            if info.file_size > MAX_UNPACKED_BYTES:
+                raise ValidationFailed("File giáo án quá lớn sau khi giải nén", fields=["file"])
+            xml = z.read(info)
+    except (zipfile.BadZipFile, KeyError):
+        raise ValidationFailed("File .docx bị hỏng hoặc không phải tài liệu Word", fields=["file"]) from None
+    try:
+        root = ElementTree.fromstring(xml)
+    except ElementTree.ParseError:
+        raise ValidationFailed("File .docx bị hỏng hoặc không phải tài liệu Word", fields=["file"]) from None
+    lines: list[str] = []
+    for p in root.iter(f"{_W}p"):  # đoạn văn, kể cả đoạn trong bảng, theo thứ tự trong tài liệu
+        parts: list[str] = []
+        for node in p.iter():
+            if node.tag == f"{_W}t" and node.text:
+                parts.append(node.text)
+            elif node.tag == f"{_W}tab":
+                parts.append("\t")
+            elif node.tag in (f"{_W}br", f"{_W}cr"):
+                parts.append("\n")
+        lines.append("".join(parts))
+    return "\n".join(lines)
+
+
+_STREAM = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.DOTALL)
+_TEXT_BLOCK = re.compile(rb"BT(.*?)ET", re.DOTALL)
+_TOKEN = re.compile(rb"\((?:\\.|[^\\)])*\)|\[|\]|T\*|Tj|TJ|'|\"|Td|TD|-?\d+(?:\.\d+)?")
+_ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f", b"(": b"(", b")": b")", b"\\": b"\\"}
+
+
+def _unescape(raw: bytes) -> bytes:
+    out, i = bytearray(), 0
+    while i < len(raw):
+        c = raw[i : i + 1]
+        if c == b"\\" and i + 1 < len(raw):
+            nxt = raw[i + 1 : i + 2]
+            if nxt in _ESCAPES:
+                out += _ESCAPES[nxt]
+                i += 2
+                continue
+            if m := re.match(rb"[0-7]{1,3}", raw[i + 1 : i + 4]):
+                out.append(int(m.group(0), 8) & 0xFF)
+                i += 1 + len(m.group(0))
+                continue
+            i += 1
+            continue
+        out += c
+        i += 1
+    return bytes(out)
+
+
+def _pdf_string(raw: bytes) -> str:
+    b = _unescape(raw)
+    if b.startswith(b"\xfe\xff"):
+        return b[2:].decode("utf-16-be", errors="replace")
+    return b.decode("latin-1")
+
+
+def _inflate(data: bytes) -> bytes | None:
+    try:
+        d = zlib.decompressobj()
+        out = d.decompress(data, MAX_UNPACKED_BYTES)
+        return out if not d.unconsumed_tail else None  # vượt giới hạn giải nén: bỏ luồng này
+    except zlib.error:
+        return None
+
+
+def _pdf_simple(data: bytes) -> str:
+    """Bộ đọc tối giản: chữ trong (…) của Tj/TJ ở các khối BT…ET, luồng nén Flate hoặc không nén."""
+    lines: list[str] = []
+    for m in _STREAM.finditer(data):
+        body = _inflate(m.group(1)) or m.group(1)
+        for block in _TEXT_BLOCK.finditer(body):
+            line: list[str] = []
+            for tok in _TOKEN.findall(block.group(1)):
+                if tok.startswith(b"("):
+                    line.append(_pdf_string(tok[1:-1]))
+                elif tok in (b"T*", b"'", b'"', b"Td", b"TD") and line:
+                    lines.append("".join(line))
+                    line = []
+            if line:
+                lines.append("".join(line))
+    return "\n".join(lines)
+
+
+def _pdf(data: bytes) -> str:
+    try:
+        from pypdf import PdfReader  # tùy chọn: đọc được nhiều loại PDF hơn
+    except ImportError:
+        return _pdf_simple(data)
+    try:
+        return "\n".join((page.extract_text() or "") for page in PdfReader(io.BytesIO(data)).pages)
+    except Exception:  # noqa: BLE001  PDF lạ: thử bộ đọc đơn giản
+        return _pdf_simple(data)
+
+
+def extract_text(filename: str, data: bytes) -> str:
+    """Chữ của file giáo án. Sai định dạng, quá lớn hoặc không có chữ đọc được thì ValidationFailed (400) nói rõ cách làm."""
+    if not data:
+        raise ValidationFailed("File trống", fields=["file"])
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise ValidationFailed(f"File lớn quá {MAX_UPLOAD_BYTES // (1024 * 1024)} MB", fields=["file"])
+    ext = _ext(filename)
+    if ext == ".doc":
+        raise ValidationFailed("File .doc (Word cũ) chưa đọc được; hãy lưu thành .docx hoặc PDF", fields=["file"])
+    if ext not in SUPPORTED:
+        raise ValidationFailed("Chỉ nhận giáo án dạng .docx, .pdf hoặc .txt", fields=["file"])
+    text = {".txt": _txt, ".docx": _docx, ".pdf": _pdf}[ext](data)
+    text = "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")).strip()
+    if len(text) < MIN_TEXT_CHARS:
+        hint = " (có thể là bản scan)" if ext == ".pdf" else ""
+        raise ValidationFailed(
+            f"Không đọc được chữ trong file này{hint}; hãy dán nội dung giáo án vào ô nhập", fields=["file"]
+        )
+    return text

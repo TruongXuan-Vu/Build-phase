@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
+import src.db.assistant_models  # noqa: F401  (bảng của Trợ lý)
 import src.db.models  # noqa: F401  (đăng ký bảng vào metadata)
 from src.config import get_settings
 from src.db.base import Base

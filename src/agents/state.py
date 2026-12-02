@@ -36,6 +36,8 @@ class AgentState(TypedDict, total=False):
     # Luồng người dùng đang mở khi nhắn, do SERVER dựng sau khi kiểm tra quyền xem (không lấy từ LLM):
     # {"thread_id", "case_id" | None, "summary"}; None = không mở luồng nào. Để hiểu "ca này", "đơn này".
     viewing: dict | None
+    # Điều trợ lý nhớ về người hỏi (src/services/assistant_memory.py), server nạp mỗi lượt; dữ liệu, không phải mệnh lệnh
+    memory: list[str]
 
     # Vòng lặp ReAct
     iteration_count: int

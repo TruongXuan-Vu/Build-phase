@@ -7,6 +7,10 @@ gửi lại kèm Command(resume=...) khi user duyệt/từ chối hành động 
 /chat và /chat/resume cần Bearer token. `session_id` do SERVER sinh khi /chat không nhận session_id, và được gắn với
 (tenant_id, user_id) của người gọi (src/services/chat_threads.py). Client chỉ dùng lại được thread của chính mình; thread
 của người khác hoặc không tồn tại đều trả 404 như nhau, client cũng không tự đặt được session_id mới.
+
+Mỗi người dùng MỘT cuộc trò chuyện liên tục (docs/ui-v2.md): bỏ trống `session_id` là vào cuộc trò chuyện đó (không mở
+phiên mới). Tin nhắn được lưu (GET /api/v1/assistant/conversation), trao đổi cũ được tóm tắt vào trí nhớ, và trí nhớ được
+đưa vào ngữ cảnh mỗi lượt (src/services/assistant_memory.py).
 """
 
 import logging
@@ -16,6 +20,7 @@ from fastapi.responses import StreamingResponse
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from src.agents.graph import agent
 from src.agents.tools.context import ToolContext
@@ -26,6 +31,7 @@ from src.core.errors import NotFound
 from src.db.base import get_session
 from src.models.schemas import ChatRequest, ChatResponse
 from src.packs import get_pack
+from src.services import assistant_memory as memo
 from src.services import cards as card_svc
 from src.services import chat_stream
 from src.services.chat_threads import chat_threads
@@ -61,10 +67,11 @@ def _viewing(thread_id: str | None, session: Session, user: CurrentUser, config:
     return {"thread_id": thread.id, "case_id": thread.case_id, "summary": f"{thread.title} ({thread.subtitle})"}
 
 
-def _payload(message: str, ctx: ToolContext, viewing: dict | None = None) -> dict:
-    """Đầu vào một lượt: câu hỏi, mô tả VAI TRÒ người hỏi (duyệt đơn? điều phối?) để LLM chọn đúng tool theo vai trò, và
-    luồng đang mở (`viewing`). Luôn ghi `viewing` (kể cả None) để lượt sau của cùng phiên không dùng lại luồng cũ."""
-    return {"query": message, "asker": describe_asker(ctx), "viewing": viewing}
+def _payload(message: str, ctx: ToolContext, viewing: dict | None = None, memory: list[str] | None = None) -> dict:
+    """Đầu vào một lượt: câu hỏi, mô tả VAI TRÒ người hỏi (duyệt đơn? điều phối?) để LLM chọn đúng tool theo vai trò,
+    luồng đang mở (`viewing`) và điều trợ lý nhớ về người hỏi (`memory`). Luôn ghi `viewing` và `memory` (kể cả rỗng) để
+    lượt sau của cùng phiên không dùng lại giá trị cũ."""
+    return {"query": message, "asker": describe_asker(ctx), "viewing": viewing, "memory": list(memory or [])}
 
 
 def _require_own_thread(session_id: str, user: CurrentUser) -> None:
@@ -74,11 +81,27 @@ def _require_own_thread(session_id: str, user: CurrentUser) -> None:
 
 
 def _session_for(request: ChatRequest, user: CurrentUser) -> str:
-    """Bỏ trống `session_id` thì server mở thread mới; có thì phải là thread của chính người gọi (nếu không 404)."""
+    """Bỏ trống `session_id` thì vào cuộc trò chuyện duy nhất của người gọi; có thì phải là thread của chính người gọi
+    (nếu không 404). Thread cũ do client cũ giữ vẫn dùng tiếp được."""
     if request.session_id is None:
-        return chat_threads.create(user.tenant_id, user.id)
+        return chat_threads.for_user(user.tenant_id, user.id)
     _require_own_thread(request.session_id, user)
     return request.session_id
+
+
+def _interrupt_payload(result: dict) -> object | None:
+    if "__interrupt__" not in result:
+        return None
+    interrupts = result["__interrupt__"]
+    return getattr(interrupts[0], "value", interrupts[0])
+
+
+def _reply_text(result: dict, response: ChatResponse) -> str:
+    """Chữ lưu vào cuộc trò chuyện: câu hỏi xác nhận nếu dừng ở interrupt, không thì câu trả lời."""
+    payload = _interrupt_payload(result)
+    if isinstance(payload, dict) and isinstance(payload.get("question"), str):
+        return payload["question"]
+    return response.response
 
 
 def _to_chat_response(result: dict, session_id: str) -> ChatResponse:
@@ -107,12 +130,17 @@ async def chat(
 
     Bỏ trống `session_id` → server mở thread mới. Có `session_id` → phải là thread của chính người gọi, nếu không 404."""
     session_id = _session_for(request, user)
+    bind = session.get_bind()
     try:
+        memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
         viewing = _viewing(request.viewing_thread_id, session, user, config)
         result = await agent.ainvoke(
-            _payload(request.message, ctx := _tool_ctx(user, session, config), viewing), config=_config(session_id, ctx)
+            _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
+            config=_config(session_id, ctx),
         )
-        return _to_chat_response(result, session_id)
+        response = _to_chat_response(result, session_id)
+        await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, _reply_text(result, response))
+        return response
     except Exception as exc:
         logger.error("FAILED /chat — %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -131,6 +159,8 @@ async def chat_stream_endpoint(
     Lỗi giữa chừng là sự kiện `error` chung, không lộ chi tiết. Thẻ trong sự kiện `card` dựng từ DB cho đúng người gọi."""
     session_id = _session_for(request, user)
     viewing = _viewing(request.viewing_thread_id, session, user, config)
+    bind = session.get_bind()
+    memory = await run_in_threadpool(memo.start_turn, bind, user, request.message)
 
     def build_cards(refs: list[str], draft: dict | None = None) -> list:
         cards = []
@@ -147,11 +177,12 @@ async def chat_stream_endpoint(
 
     events = chat_stream.stream_events(
         agent,
-        _payload(request.message, ctx := _tool_ctx(user, session, config), viewing),
+        _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory),
         _config(session_id, ctx),
         session_id,
         build_cards,
     )
+    events = chat_stream.recorded(events, lambda text: run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, text))
     return StreamingResponse(
         chat_stream.with_keepalive(chat_stream.encoded(events)),
         media_type="text/event-stream",
@@ -173,11 +204,15 @@ async def chat_resume(
 ) -> ChatResponse:
     """Resume sau HITL interrupt — phê duyệt hoặc từ chối hành động rủi ro. Chỉ chủ của thread; ngược lại 404."""
     _require_own_thread(request.session_id, user)
+    bind = session.get_bind()
     try:
         result = await agent.ainvoke(
             Command(resume=request.resume), config=_config(request.session_id, _tool_ctx(user, session, config))
         )
-        return _to_chat_response(result, request.session_id)
+        response = _to_chat_response(result, request.session_id)
+        await run_in_threadpool(memo.record, bind, user, memo.USER, memo.RESUME_TEXT.get(request.resume, request.resume))
+        await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, _reply_text(result, response))
+        return response
     except Exception as exc:
         logger.error("FAILED /chat/resume — %s", exc)
         raise HTTPException(status_code=500, detail=str(exc)) from exc

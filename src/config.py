@@ -53,6 +53,13 @@ class Settings(BaseSettings):
     # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
     agent_max_iterations: int = Field(default=8, ge=1, le=50)
 
+    # Trợ lý: một cuộc trò chuyện liên tục mỗi người (src/services/assistant_memory.py). Quá N tin hoặc tin cũ hơn X ngày
+    # thì tóm tắt vào trí nhớ, giữ lại `keep_recent` tin mới nhất. Trí nhớ tối đa `memory_max_items` điều (bỏ điều cũ).
+    assistant_history_max_messages: int = Field(default=40, ge=4, le=1000)
+    assistant_history_keep_recent: int = Field(default=10, ge=0, le=500)
+    assistant_history_max_age_days: int = Field(default=7, ge=1, le=365)
+    assistant_memory_max_items: int = Field(default=30, ge=1, le=200)
+
     # Database — PostgreSQL (pgvector cho Policy RAG) + Redis (job nền, nhắc lại S-06)
     database_url: str = "postgresql+psycopg://p069:p069@localhost:5432/p069"
     redis_url: str = "redis://localhost:6379/0"

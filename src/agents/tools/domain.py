@@ -40,6 +40,18 @@ class ToolResult:
     ok: bool = True
 
 
+@dataclass
+class Confirmation:
+    """Tool rủi ro trước khi chạy: câu hỏi xác nhận (tiếng Việt, đủ để người dùng hiểu ai sẽ được báo) và tham số đã
+    chốt (vd mã ca + version lúc hỏi, để trạng thái đổi giữa lúc hỏi và lúc đồng ý thì không gửi nhầm)."""
+
+    question: str
+    args: dict[str, Any]
+
+
+DEFAULT_CONFIRM_QUESTION = "Bạn có đồng ý cho trợ lý thực hiện hành động này không?"
+
+
 class _Args(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -84,6 +96,8 @@ class DomainTool:
     fn: Callable[[ToolContext, Any], ToolResult]
     read_only: bool = True  # mọi tool đều True; test khóa điều này
     needs_ctx: bool = True  # cần biết ai đang hỏi (mọi tool domain); tool giả trong test có thể không cần
+    # Tool rủi ro (read_only=False): soạn câu hỏi xác nhận trước khi chạy; trả ToolResult nếu không đủ điều kiện để hỏi
+    confirm: Callable[[ToolContext, Any], Confirmation | ToolResult] | None = None
 
     def signature(self) -> str:
         """Tham số cho prompt của LLM: `tên: kiểu (bắt buộc|tùy chọn) mô tả`, để model không đoán tên tham số."""
@@ -103,6 +117,20 @@ class DomainTool:
             fields = ", ".join(".".join(str(p) for p in e["loc"]) for e in exc.errors()) or "tham số"
             return ToolResult(f"Tham số không hợp lệ: {fields}", ok=False)
         return self.fn(ctx, parsed)
+
+    def ask(self, ctx: ToolContext | None, raw_args: dict) -> Confirmation | ToolResult:
+        """Bước trước interrupt của tool rủi ro: kiểm tham số và điều kiện, soạn câu hỏi xác nhận. Trả ToolResult (không
+        hỏi, không chạy) khi thiếu người hỏi, sai tham số hoặc không có gì để làm."""
+        if ctx is None and self.needs_ctx:
+            return ToolResult("Không xác định được người hỏi (chưa đăng nhập), không làm được.", ok=False)
+        try:
+            parsed = self.args.model_validate(raw_args or {})
+        except ValidationError as exc:
+            fields = ", ".join(".".join(str(p) for p in e["loc"]) for e in exc.errors()) or "tham số"
+            return ToolResult(f"Tham số không hợp lệ: {fields}", ok=False)
+        if self.confirm is None:
+            return Confirmation(DEFAULT_CONFIRM_QUESTION, parsed.model_dump(mode="json", exclude_none=True))
+        return self.confirm(ctx, parsed)
 
 
 # ---------- đọc ----------

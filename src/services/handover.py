@@ -9,7 +9,8 @@ Nguồn nội dung là GIÁO ÁN / LỜI của người xin nghỉ, không phả
 - Không có LLM (hoặc LLM lỗi): bộ tách bằng luật (tiêu đề "Tiết 3 lớp 8A", nhãn "Bài:", "Bài tập:", "Lưu ý:"); không tách
   được thì để trống cho người nghỉ nhập tay từng tiết. Luôn dùng được, không phụ thuộc LLM.
 - Quyền: chỉ người xin nghỉ ghi/sửa, và chỉ tiết chưa diễn ra (ngày >= hôm nay) và chưa báo xong. Đọc: người xin nghỉ
-  (mọi tiết), người điều phối/duyệt của ca (mọi tiết), người thay hiện tại của tiết (chỉ tiết của mình).
+  (mọi tiết), người điều phối/duyệt của ca (mọi tiết), người thay hiện tại của tiết (chỉ tiết của mình, và chỉ khi đơn
+  đang ở trạng thái đã duyệt: đơn bị hủy sau duyệt thì người thay không còn thấy).
 """
 
 from __future__ import annotations
@@ -42,6 +43,8 @@ FIELD_LIMITS = {"lesson_title": 300, "content": 4000, "homework": 2000, "remarks
 MAX_UNASSIGNED = 20
 SOURCES = ("llm", "offline", "manual")
 AUDIT_SAVE = "handover.save"
+# Người dạy thay chỉ thấy ghi chú sau khi đơn được duyệt (docs/ui-v2.md): các trạng thái sau duyệt, kể cả đã hoàn thành
+SUBSTITUTE_VISIBLE_STATES = pf.POST_APPROVAL_STATES | {pf.COMPLETED}
 
 
 # ---------- schema output của LLM ----------
@@ -162,6 +165,8 @@ def visible_notes(session: Session, user: CurrentUser, case: Case, cfg: Approval
     )
     if user.id == case.requester_id or is_observer(session, user, case, cfg):
         keep = rows
+    elif case.state not in SUBSTITUTE_VISIBLE_STATES:
+        keep = []  # người dạy thay chỉ thấy ghi chú khi đơn đang ở trạng thái đã duyệt (không còn khi đơn bị hủy)
     else:
         mine = {
             p.case_period_id

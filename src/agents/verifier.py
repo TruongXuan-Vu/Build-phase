@@ -2,8 +2,9 @@
 
 Ba luật, chạy sau finalize, trước khi câu trả lời tới người dùng:
 
-1. `claimed_write`: Trợ lý không có tool ghi, nên mọi câu nó tự nhận đã làm thao tác ghi ("tôi đã gửi đơn", "trợ lý vừa
-   bố trí...") là sai. Bỏ câu đó và nhắc người dùng bấm nút trên thẻ.
+1. `claimed_write`: Trợ lý chỉ ghi khi người dùng đã xác nhận (HITL), nên câu nó tự nhận đã làm thao tác ghi ("tôi đã
+   gửi đơn", "trợ lý vừa bố trí...") trong lượt KHÔNG có hành động đã xác nhận và chạy thành công là sai. Bỏ câu đó và
+   nhắc người dùng bấm nút trên thẻ.
 2. `unknown_citation`: mã trích dẫn dạng `[MÃ]` phải là đoạn quy chế tool đã trả trong lượt này. Mã lạ (LLM bịa) bị bỏ.
 3. `uncited_policy`: câu trả lời nói về quy định (số ngày, giấy tờ, ai duyệt) mà lượt này không tra quy chế thì gắn lời
    nhắc "chưa đối chiếu quy chế" thay vì để người dùng tin là quy định.
@@ -44,10 +45,11 @@ class Verdict:
         return not self.issues
 
 
-def verify(answer: str, *, citation_ids: set[str], looked_up_policy: bool) -> Verdict:
+def verify(answer: str, *, citation_ids: set[str], looked_up_policy: bool, performed_write: bool = False) -> Verdict:
+    """`performed_write`: lượt này có hành động người dùng đã xác nhận và chạy thành công (khi đó câu "đã gửi" là đúng)."""
     issues: list[str] = []
     sentences = [s for s in _SENTENCE.split(answer.strip()) if s]
-    kept = [s for s in sentences if not _CLAIM.search(s)]
+    kept = sentences if performed_write else [s for s in sentences if not _CLAIM.search(s)]
     if len(kept) != len(sentences):
         issues.append("claimed_write")
     # Không bỏ câu nào thì giữ nguyên văn (cả xuống dòng của danh sách); có bỏ thì nối các câu còn lại
