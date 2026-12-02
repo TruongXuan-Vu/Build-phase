@@ -21,7 +21,12 @@ from src.db.models import Case
 from src.services import cases as case_svc
 from src.services import periods
 
-APPROVER_GROUP = "Ban Giám hiệu"
+
+def _approvers(ctx: ToolContext) -> str:
+    """Người duyệt đơn này theo cấu hình của trường (nhãn vai trò trong pack), không gõ cứng. Người xin nghỉ là một
+    người duyệt (vd phó hiệu trưởng) thì không tự duyệt đơn của mình."""
+    roles = [r for r in ctx.cfg.deciding_roles if r != ctx.user.role] or list(ctx.cfg.deciding_roles)
+    return " hoặc ".join(ctx.cfg.role_label(r) for r in roles)
 
 
 class SubmitArgs(_Args):
@@ -68,8 +73,9 @@ def confirm_submit(ctx: ToolContext, args: SubmitArgs) -> Confirmation | ToolRes
         if isinstance(case, ToolResult):
             return case
         what = _describe(ctx, s, case)
+        # Tiết dạy thay chỉ sinh ra khi đơn ĐƯỢC DUYỆT (cases._transition -> generate_for_case); gửi đơn chưa bố trí gì
         question = (
-            f"Gửi {what} tới {APPROVER_GROUP}? Gửi xong, tổ trưởng và {APPROVER_GROUP} bắt đầu bố trí; "
+            f"Gửi {what} tới {_approvers(ctx)}? Sau khi được duyệt, tổ trưởng sẽ phân công dạy thay; "
             "bạn vẫn rút được khi chưa duyệt."
         )
         return Confirmation(question, {"case_id": case.id, "version": case.version})
@@ -92,7 +98,7 @@ def submit_my_leave(ctx: ToolContext, args: SubmitArgs) -> ToolResult:
             return ToolResult(f"Chưa gửi được: {exc.message}. Hãy xem lại đơn rồi thử lại.", ok=False)
         session.commit()
         return ToolResult(
-            f"Đơn đã được gửi: {what} đang chờ {APPROVER_GROUP} duyệt.", card_refs=[f"case:{case.id}"]
+            f"Đơn đã được gửi: {what} đang chờ {_approvers(ctx)} duyệt.", card_refs=[f"case:{case.id}"]
         )
     finally:
         session.close()

@@ -68,4 +68,4 @@ async def test_resume_surfaces_second_interrupt(client, auth, monkeypatch, fake_
     )
 
     assert resumed.status_code == 200
-    assert resumed.json()["response"].startswith("[CẦN PHÊ DUYỆT]")
+    assert resumed.json()["confirmation"] is not None

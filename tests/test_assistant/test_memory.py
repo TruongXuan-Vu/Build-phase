@@ -248,3 +248,69 @@ async def test_llm_prompt_contains_memory_as_data(monkeypatch):
 @pytest.mark.parametrize("memory", [None, [], ["  "]])
 def test_memory_context_is_empty_when_nothing_is_remembered(memory):
     assert reason_node.memory_context(memory) == ""
+
+
+# ---------- review backend v2 ----------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tôi hay nghỉ vì con nhỏ hay bị bệnh.",  # lý do sức khỏe / gia đình
+        "Tôi thường đi khám thai vào thứ Sáu.",
+        "Tôi muốn cô Lan dạy thay cho tôi.",  # nói về người khác
+        "Hãy nhớ là thầy Bình hay dạy thay cho tôi",
+        "Tôi luôn phải chăm bố mẹ già vào cuối tuần.",
+        "Tôi thường bị ốm khi trời lạnh.",
+    ],
+)
+def test_rule_summary_never_stores_private_reasons_or_other_people(text):
+    assert memo.rule_summarize([AssistantMessage(role="user", text=text)], []) == []
+
+
+def test_rule_summary_converts_every_first_person_pronoun():
+    rows = [AssistantMessage(role="user", text="Tôi thường dạy bù cho lớp của tôi vào buổi chiều.")]
+    assert memo.rule_summarize(rows, []) == ["Bạn thường dạy bù cho lớp của bạn vào buổi chiều"]
+
+
+def test_new_items_beyond_the_cap_are_trimmed_too(engine):
+    user = user_of(engine)
+    with Session(engine) as s:
+        memo.remember(s, user, ["Bạn dạy khối 9"], 5)
+        memo.remember(s, user, [f"Bạn thích điều số {i}" for i in range(12)], 5)
+        s.commit()
+    # tối đa 5 điều: giữ 5 điều mới nhất, kể cả khi một lần thêm đã vượt
+    assert memories(engine) == [f"Bạn thích điều số {i}" for i in range(7, 12)]
+
+
+def test_two_tabs_compacting_at_once_leave_one_summary(tmp_path):
+    """Tab A còn đang tóm tắt (LLM chậm) thì tab B chạy trọn start_turn: chỉ được một tin tóm tắt, không nhân đôi."""
+    from sqlalchemy import create_engine
+
+    from src.core.auth import CurrentUser
+    from src.db.base import Base
+
+    eng = create_engine(f"sqlite:///{tmp_path / 'race.db'}")
+    Base.metadata.create_all(eng)
+    user = CurrentUser(id="u-a", tenant_id="t-a", email="a@x.vn", name="Giáo viên A", role="teacher", teacher_id=None)
+    with Session(eng) as s:
+        for i, (role, text) in enumerate(TALK):
+            memo.add_message(s, user, role, text, at=T0 + i * timedelta(minutes=1))
+        s.commit()
+    policy = memo.HistoryPolicy(max_messages=4, keep_recent=2, max_age_days=365, max_items=30)
+    now = T0 + timedelta(hours=1)
+
+    def slow_summarizer(old, existing):  # trong lúc A "gọi LLM", tab B tóm tắt xong và commit
+        with Session(eng) as b:
+            memo.compact(b, user, policy=policy, summarizer=memo.rule_summarize, now=now)
+            b.commit()
+        return ["Bạn thường gợi ý dạy bù vào buổi chiều (cách nói khác)"]
+
+    with Session(eng) as a:
+        assert memo.compact(a, user, policy=policy, summarizer=slow_summarizer, now=now) == 0
+        a.commit()
+    with Session(eng) as s:
+        rows = s.scalars(select(AssistantMessage).order_by(AssistantMessage.created_at)).all()
+        assert [m.role for m in rows] == ["summary", "user", "assistant"]
+        assert [m.text for m in memo.memory_items(s, user)] == ["Bạn thường gợi ý dạy bù vào buổi chiều"]
+    eng.dispose()

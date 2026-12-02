@@ -78,7 +78,7 @@ async def test_server_generates_session_id_when_omitted(client, auth, interrupti
 @pytest.mark.asyncio
 async def test_owner_can_resume(client, auth, interrupting_agent):
     first = (await client.post(CHAT, json={"message": "Gửi email"}, headers=auth("u-teacher"))).json()
-    assert first["response"].startswith("[CẦN PHÊ DUYỆT]")
+    assert first["confirmation"] is not None
 
     resumed = await client.post(
         RESUME, json={"session_id": first["session_id"], "resume": "approve"}, headers=auth("u-teacher")

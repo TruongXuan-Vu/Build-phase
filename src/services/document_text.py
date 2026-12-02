@@ -18,6 +18,9 @@ from src.core.errors import ValidationFailed
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_UNPACKED_BYTES = 20 * 1024 * 1024
+# Đọc tới đây là dừng: hơn hẳn giới hạn giáo án của bàn giao (handover.MAX_TEXT = 20000) để tầng gọi vẫn biết file dài
+# quá và báo "chỉ đọc phần đầu"
+MAX_EXTRACTED_CHARS = 40_000
 MIN_TEXT_CHARS = 20
 SUPPORTED = (".docx", ".pdf", ".txt")
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -98,20 +101,33 @@ def _pdf_string(raw: bytes) -> str:
     return b.decode("latin-1")
 
 
-def _inflate(data: bytes) -> bytes | None:
+def _inflate(data: bytes, budget: int | None = None) -> bytes | None:
+    """Giải nén một luồng, tối đa `budget` byte (mặc định MAX_UNPACKED_BYTES). Vượt thì None (bỏ luồng này)."""
+    limit = MAX_UNPACKED_BYTES if budget is None else budget
+    if limit <= 0:
+        return None
     try:
         d = zlib.decompressobj()
-        out = d.decompress(data, MAX_UNPACKED_BYTES)
+        out = d.decompress(data, limit)
         return out if not d.unconsumed_tail else None  # vượt giới hạn giải nén: bỏ luồng này
     except zlib.error:
         return None
 
 
 def _pdf_simple(data: bytes) -> str:
-    """Bộ đọc tối giản: chữ trong (…) của Tj/TJ ở các khối BT…ET, luồng nén Flate hoặc không nén."""
+    """Bộ đọc tối giản: chữ trong (…) của Tj/TJ ở các khối BT…ET, luồng nén Flate hoặc không nén.
+
+    Giới hạn tính trên CẢ file: tổng byte giải nén của mọi luồng không quá MAX_UNPACKED_BYTES, tổng chữ lấy ra không quá
+    MAX_EXTRACTED_CHARS. Hết hạn mức thì dừng, trả phần đã đọc (nhiều luồng nhỏ nén cao không làm phình RAM/CPU)."""
     lines: list[str] = []
+    budget, chars = MAX_UNPACKED_BYTES, 0
     for m in _STREAM.finditer(data):
-        body = _inflate(m.group(1)) or m.group(1)
+        if budget <= 0 or chars > MAX_EXTRACTED_CHARS:
+            break
+        inflated = _inflate(m.group(1), budget)
+        if inflated is not None:
+            budget -= len(inflated)
+        body = inflated or m.group(1)
         for block in _TEXT_BLOCK.finditer(body):
             line: list[str] = []
             for tok in _TOKEN.findall(block.group(1)):
@@ -119,10 +135,14 @@ def _pdf_simple(data: bytes) -> str:
                     line.append(_pdf_string(tok[1:-1]))
                 elif tok in (b"T*", b"'", b'"', b"Td", b"TD") and line:
                     lines.append("".join(line))
+                    chars += len(lines[-1]) + 1
                     line = []
             if line:
                 lines.append("".join(line))
-    return "\n".join(lines)
+                chars += len(lines[-1]) + 1
+            if chars > MAX_EXTRACTED_CHARS:
+                break
+    return "\n".join(lines)[:MAX_EXTRACTED_CHARS]
 
 
 def _pdf(data: bytes) -> str:
@@ -131,7 +151,14 @@ def _pdf(data: bytes) -> str:
     except ImportError:
         return _pdf_simple(data)
     try:
-        return "\n".join((page.extract_text() or "") for page in PdfReader(io.BytesIO(data)).pages)
+        parts: list[str] = []
+        chars = 0
+        for page in PdfReader(io.BytesIO(data)).pages:
+            parts.append(page.extract_text() or "")
+            chars += len(parts[-1]) + 1
+            if chars > MAX_EXTRACTED_CHARS:  # đủ chữ: không đọc tiếp các trang sau
+                break
+        return "\n".join(parts)[:MAX_EXTRACTED_CHARS]
     except Exception:  # noqa: BLE001  PDF lạ: thử bộ đọc đơn giản
         return _pdf_simple(data)
 

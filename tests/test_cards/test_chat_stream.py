@@ -147,7 +147,7 @@ async def test_interrupt_ends_the_stream_without_done_and_resumes_over_http(clie
     for leak in ("fake_risky", "a@example.com"):
         assert leak not in r.text
     resumed = await client.post(RESUME, json={"session_id": data["session_id"], "resume": "approve"}, headers=auth("u-teacher"))
-    assert resumed.status_code == 200 and "[CẦN PHÊ DUYỆT]" not in resumed.json()["response"]
+    assert resumed.status_code == 200 and resumed.json()["confirmation"] is None
 
 
 async def test_unknown_risky_action_gets_a_generic_label(client, auth, use_agent):
