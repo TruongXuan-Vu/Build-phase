@@ -5,6 +5,7 @@ Mỗi kịch bản dựng ca MỘT lần, chụp DB (sqlite backup), rồi với
 phải dựng lại ca.
 """
 
+import re
 import sqlite3
 from datetime import UTC, date, datetime, time
 
@@ -154,10 +155,8 @@ async def test_new_operations_have_buttons_enabled_and_locked_for_the_right_peop
     assert set(locked) <= seen["locked"], seen
 
 
-@pytest.mark.parametrize("also_outside_window", [True, False])
-async def test_inside_the_reply_window_the_card_offers_confirm_and_decline_not_exemption(
-    also_outside_window, flow, timetable, client, auth, engine, monkeypatch, set_today
-):
+async def reply_window(flow, timetable, monkeypatch, set_today, *, also_outside_window=True) -> tuple[dict, str, str]:
+    """Hôm nay 02/12 08:00; u-teacher2 được phân công một tiết còn hạn trả lời (và một tiết đã hết hạn)."""
     local = datetime.combine(date(2026, 12, 2), time(8, 0), clock.VN_TZ)
     monkeypatch.setattr(clock, "now", lambda: local.astimezone(UTC))
     set_today("2026-12-02")
@@ -167,6 +166,83 @@ async def test_inside_the_reply_window_the_card_offers_confirm_and_decline_not_e
     mine = [in_window, out_of_window] if also_outside_window else [in_window]
     case = await flow.assign_periods(await flow.get(case), [{"period_id": p, "teacher_id": "u-teacher2"} for p in mine])
     assert next(p for p in case["periods"] if p["id"] == in_window)["respond_by"]
+    return case, in_window, out_of_window
+
+
+# Endpoint ghi của ca và dạy thay mà thẻ ca không có nút, kèm lý do. Thêm endpoint mới vào src/api/cases.py hay
+# src/api/cover.py thì thêm nút trong src/services/cards.py và kịch bản trong tests/test_cards/scenarios.py, hoặc ghi vào
+# đây vì sao người dùng không bấm nó trên thẻ ca.
+NO_CASE_CARD_BUTTON = {
+    ("POST", "/api/v1/cases"): "tạo đơn ở thẻ nháp của Trợ lý (cards.leave_draft_card), chưa có ca",
+    ("POST", "/api/v1/cases/{case_id}/handover"): "thẻ nháp bàn giao của Trợ lý (cards.handover_draft_card)",
+    ("POST", "/api/v1/cases/{case_id}/handover/draft"): "Trợ lý soạn nháp bàn giao, không phải thao tác của người dùng",
+    ("POST", "/api/v1/cover/periods/{period_id}/withdraw"): "màn Hôm nay của tổ trưởng (GET /cover/today)",
+    ("POST", "/api/v1/cover/periods/{period_id}/no-show"): "màn Hôm nay của tổ trưởng (GET /cover/today)",
+    ("POST", "/api/v1/cover/periods/{period_id}/self-study"): "màn Hôm nay của tổ trưởng (GET /cover/today)",
+    ("PUT", "/api/v1/cover/periods/{period_id}/makeup-slot"): "màn Hôm nay của tổ trưởng (GET /cover/today)",
+    ("POST", "/api/v1/cover/sweep"): "việc nền tự ghi đã dạy (src/main.py), không ai bấm",
+}
+
+
+def case_and_cover_write_routes(app) -> set[tuple[str, str]]:
+    return {
+        (method.upper(), path)
+        for path, ops in app.openapi()["paths"].items()
+        for method, op in ops.items()
+        if method != "get" and {"cases", "cover"} & set(op.get("tags", []))
+    }
+
+
+def matches(route: tuple[str, str], button: tuple[str, str]) -> bool:
+    pattern = re.sub(r"\\\{[^}]*\\\}", "[^/]+", re.escape(route[1]))
+    return route[0] == button[0] and re.fullmatch(pattern, button[1]) is not None
+
+
+async def buttons_of(client, auth, case) -> set[tuple[str, str]]:
+    found = set()
+    for viewer in sc.VIEWERS:
+        r = await client.get(f"/api/v1/cases/{case['id']}/cards", headers=auth(viewer))
+        if r.status_code == 200:
+            found |= {(a["method"], a["path"]) for card in r.json() for a in card["actions"]}
+    return found
+
+
+async def test_every_case_and_cover_write_endpoint_has_a_card_button(
+    app, flow, timetable, client, auth, engine, monkeypatch, set_today
+):
+    """Chiều ngược của ma trận: endpoint mới mà thẻ không có nút thì người dùng không bấm được trên web (đã xảy ra với
+    xác nhận/từ chối phân công, trả lại, duyệt một phần, xin hủy nghỉ)."""
+    empty = snapshot(engine)
+    buttons: set[tuple[str, str]] = set()
+    for build in sc.SCENARIOS.values():
+        restore(engine, empty)
+        timetable(sc.SLOTS)
+        buttons |= await buttons_of(client, auth, await build(flow))
+    restore(engine, empty)
+    case, _, _ = await reply_window(flow, timetable, monkeypatch, set_today)
+    buttons |= await buttons_of(client, auth, case)
+
+    missing = sorted(
+        route
+        for route in case_and_cover_write_routes(app)
+        if route not in NO_CASE_CARD_BUTTON and not any(matches(route, b) for b in buttons)
+    )
+    assert not missing, (
+        "Endpoint ghi không có nút trên thẻ ca nào: thêm nút trong src/services/cards.py và kịch bản trong "
+        "tests/test_cards/scenarios.py, hoặc ghi lý do vào NO_CASE_CARD_BUTTON: "
+        + ", ".join(f"{m} {p}" for m, p in missing)
+    )
+    stale = sorted(r for r in NO_CASE_CARD_BUTTON if r not in case_and_cover_write_routes(app))
+    assert not stale, f"NO_CASE_CARD_BUTTON còn endpoint đã xóa: {stale}"
+
+
+@pytest.mark.parametrize("also_outside_window", [True, False])
+async def test_inside_the_reply_window_the_card_offers_confirm_and_decline_not_exemption(
+    also_outside_window, flow, timetable, client, auth, engine, monkeypatch, set_today
+):
+    case, in_window, out_of_window = await reply_window(
+        flow, timetable, monkeypatch, set_today, also_outside_window=also_outside_window
+    )
 
     r = await client.get(f"/api/v1/cases/{case['id']}/cards", headers=auth("u-teacher2"))
     card = next(c for c in r.json() if c["type"] == "assigned_to_me")
