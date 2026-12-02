@@ -85,7 +85,7 @@ export function ChatPanel({ className = '' }: { className?: string }) {
     } else if (a === 'why') act.say('Vì sao đề xuất như vậy?', 'Mình ưu tiên người trống tiết, đúng chuyên môn, còn ít hơn định mức 19 tiết và cùng cơ sở. Bạn bấm vào một tiết trên bảng để xem lý do riêng của tiết đó.')
     else if (a === 'other' && pp) act.say('Tìm người khác cho tiết này', `Còn ${pp.candidates.length - 1} người trống tiết này. Gần nhất: ${pp.candidates.slice(1, 4).map((c) => tLabel(c.id)).join(', ')}. Bạn chọn ở mục "Đổi người dạy thay".`)
     else if (a === 'dataChange') { d({ t: 'say', from: 'user', text: CHANGE.text }); d({ t: 'patch', v: { dataChange: 'proposed', view: 'import', chatOpen: false } }) }
-    else if (a === 'coverView') d({ t: 'patch', v: { view: 'approve', chatOpen: false } }) // chỉ dẫn đường; nhận / không nhận làm ở trang riêng, có ghi chú và lịch lớp
+    else if (a === 'coverView') d({ t: 'patch', v: { view: 'approve', chatOpen: false } }) // chỉ dẫn đường; xác nhận / từ chối làm ở trang riêng, có ghi chú và lịch lớp
     else if (a === 'openException') { const k = exceptionKeys(s)[0]; if (k) d({ t: 'leave', v: { selected: k, planOpen: true } }) }
     else if (a === 'detail') { d({ t: 'patch', v: { view: 'leave', chatOpen: false } }); d({ t: 'leave', v: { detail: 'current' } }) }
   }

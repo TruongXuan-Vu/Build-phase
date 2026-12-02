@@ -13,12 +13,12 @@ Mở http://127.0.0.1:5273/ (cổng cố định). Ở góc phải thanh trên c
 Mỗi trạng thái đều mở thẳng được bằng địa chỉ, ví dụ:
 
 - `?role=vice&flow=leave&step=submitted`: phó hiệu trưởng duyệt gói nghỉ
-- `?role=teacher&cover=pending|accepted|declined|asking`: giáo viên được tổ trưởng nhờ dạy thay (nhận / không nhận). Được nhờ dạy thay là việc của mọi giáo viên, không còn vai riêng
+- `?role=teacher&cover=pending|accepted|declined|asking`: giáo viên được tổ trưởng phân công dạy thay (xác nhận, hoặc từ chối kèm lý do; không trả lời thì coi như nhận). Đây là việc của mọi giáo viên, không phải vai riêng
 - `?role=teacher&flow=leave&step=draft&detail=current`: bản nháp sửa được (loại nghỉ, ngày, buổi / từng tiết, lý do); thêm `&day=1` đổi ngày, `&half=am` nghỉ buổi sáng, `&cert=1` đã nộp giấy khám
 - `&step=submitted&detail=current`: giáo viên rút đơn; `&step=committed&cancel=1`: xin hủy nghỉ chờ phó hiệu trưởng; `&withdrawn=1`: đơn đã rút
 - `?role=vice&flow=leave&step=submitted`: còn tiết ngoại lệ thì nút là "Duyệt 3 tiết, chờ tổ trưởng 1 tiết"; "Trả lại cho tổ trưởng" bắt buộc ghi lý do
 - `?role=head&flow=leave&step=submitted&ret=1`: gói bị trả lại; `&step=committed&held=1`: tiết phó hiệu trưởng giữ lại chờ tổ trưởng chốt
-- `?role=head&view=leave&cover=declined&ask=1`: tiết ngày mai đã gửi lời nhờ (tiết hôm nay thì "Phân công (gấp)")
+- `?role=head&view=leave&cover=declined&ask=1`: tiết ngày mai đã phân công, chờ xác nhận (tiết hôm nay thì "Phân công (gấp)", không chờ xác nhận)
 - `?role=teacher&view=timetable&peek=6D`: giáo viên xem lịch một lớp
 - `?login=1`: màn đăng nhập (email tổ trưởng có 2 vai trò nên được hỏi chọn vai; đổi vai và đăng xuất ở menu tài khoản)
 - `?role=teacher&flow=leave&step=committed&detail=current&mk=open&handover=draft`: dạy bù chưa có giờ, ghi chú bàn giao do trợ lý tách từ giáo án

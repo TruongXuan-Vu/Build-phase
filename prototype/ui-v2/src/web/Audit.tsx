@@ -23,11 +23,11 @@ function entries(s: State): Entry[] {
   }
   // Nhờ dạy thay ngày mai
   const cw = `Lớp ${COVER_REQ.cell.class} · ${periodLabel(COVER_REQ.cell.period)} 03/12/2026`
-  add('08:10', head, 'Gửi lời nhờ', cw, `Nhờ ${me}`)
-  if (s.cover.reply === 'accepted' || s.cover.reply === 'exempt') add('08:40', me, 'Nhận dạy thay', cw)
-  if (s.cover.reply === 'declined') add('08:40', me, 'Không nhận', cw, s.cover.reason)
+  add('08:10', head, 'Phân công', cw, `Phân công ${me}`)
+  if (s.cover.reply === 'accepted' || s.cover.reply === 'exempt') add('08:40', me, 'Xác nhận dạy thay', cw)
+  if (s.cover.reply === 'declined') add('08:40', me, 'Từ chối phân công', cw, s.cover.reason)
   if (s.cover.reply === 'exempt') add('09:00', me, 'Xin miễn', cw, s.cover.reason)
-  if (coverOpen(s) && s.asks.coverReq) add('09:05', head, 'Gửi lời nhờ', cw, `Nhờ ${tLabel(s.asks.coverReq)}`)
+  if (coverOpen(s) && s.asks.coverReq) add('09:05', head, 'Phân công', cw, `Phân công ${tLabel(s.asks.coverReq)}`)
   // Đơn tuần sau
   const lo = `Đơn ${L.type.toLowerCase()} ${leaveDate(s)} của ${me}`
   if (L.phase === 'submitted' || L.phase === 'committed' || L.withdrawn) add('09:12', me, 'Gửi đơn', lo, `${pkg(s).length} tiết`)

@@ -35,8 +35,8 @@ export function transcript(s: State): Msg[] {
   const exc = exceptionKeys(s)
   if (s.role === 'teacher') {
     const cr = COVER_REQ, cw = `lớp ${cr.cell.class}, ${DAY_NAMES[cr.day]} ${fmt(dateOf(0, cr.day))} ${periodLabel(cr.cell.period).toLowerCase()}`
-    const coverLine = s.cover.reply === 'pending' ? ` Tổ trưởng nhờ bạn dạy thay ${cw} cho ${tLabel(cr.from)}; bạn trả lời ở trang Việc cần trả lời.` : s.cover.reply === 'accepted' ? ` Bạn đã nhận dạy thay ${cw}.` : s.cover.reply === 'exempt' ? ` Bạn đã xin miễn tiết dạy thay ${cw}; tổ trưởng đang tìm người khác.` : ''
-    out.push({ id: 'b', from: 'agent', text: `Chào bạn. Hôm nay (Thứ Tư, 02/12/2026) bạn có 3 tiết.${coverLine} Bạn cần mình giúp gì?`, chips: L.phase === 'idle' ? [...(s.cover.reply === 'pending' ? [{ label: 'Xem yêu cầu dạy thay', act: 'coverView' }] : []), { label: LEAVE_TEXT, act: 'startLeave' }] : undefined })
+    const coverLine = s.cover.reply === 'pending' ? ` Tổ trưởng phân công bạn dạy thay ${cw} cho ${tLabel(cr.from)}; bạn xác nhận, hoặc từ chối kèm lý do, ở trang Việc cần trả lời.` : s.cover.reply === 'accepted' ? ` Bạn đã xác nhận dạy thay ${cw}.` : s.cover.reply === 'exempt' ? ` Bạn đã xin miễn tiết dạy thay ${cw}; tổ trưởng đang tìm người khác.` : ''
+    out.push({ id: 'b', from: 'agent', text: `Chào bạn. Hôm nay (Thứ Tư, 02/12/2026) bạn có 3 tiết.${coverLine} Bạn cần mình giúp gì?`, chips: L.phase === 'idle' ? [...(s.cover.reply === 'pending' ? [{ label: 'Xem tiết được phân công', act: 'coverView' }] : []), { label: LEAVE_TEXT, act: 'startLeave' }] : undefined })
     if (L.phase !== 'idle') {
       out.push({ id: 'u1', from: 'user', text: L.text })
       out.push({ id: 'a1', from: 'agent', steps: AGENT_STEPS.map((t, i) => ({ text: t, done: L.phase !== 'drafting' || i < s.agent.done })) })

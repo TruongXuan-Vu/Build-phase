@@ -161,7 +161,7 @@ Chi tiết: `prototype/ui-v2/screenshots/a11y-report.md` (sinh tự động).
 
 ## Quy tắc sau review UX (02/12/2026)
 
-- **Dạy thay gấp và chưa gấp:** tiết hôm nay thì tổ trưởng *phân công* thẳng (kèm đếm ngược tới giờ vào tiết). Tiết ngày khác thì *gửi lời nhờ*; người được nhờ nhận hoặc không nhận, kèm lý do.
+- **Dạy thay gấp và chưa gấp:** tổ trưởng luôn *phân công*. Tiết hôm nay: người được phân công nhận báo ngay, kèm đếm ngược tới giờ vào tiết. Tiết ngày khác: người được phân công xác nhận, hoặc từ chối kèm lý do.
 - **Trả lại:** phó hiệu trưởng trả gói cho **tổ trưởng**, không trả cho người xin nghỉ, và phải ghi lý do. Người xin nghỉ chỉ thấy "đang được bố trí lại".
 - **Duyệt một phần:** còn tiết ngoại lệ thì phó hiệu trưởng duyệt các tiết đã ổn, tiết ngoại lệ giữ lại chờ tổ trưởng chốt. Giáo viên chỉ nhận một thông báo cho mỗi tiết.
 - **Đơn của giáo viên:**
@@ -209,3 +209,12 @@ Chi tiết: `prototype/ui-v2/screenshots/a11y-report.md` (sinh tự động).
   - Màn lớn chia hai cột. Bên trái: tiêu đề, số liệu trường đã nạp, và ảnh chụp thật của bản thử theo 4 vai (dữ liệu ẩn danh, sinh bằng `scripts/login-assets.mjs`). Ảnh tự chuyển mỗi 6 giây, có thanh tiến độ; dừng khi rê chuột hoặc focus; tắt khi người dùng chọn giảm chuyển động. Bên phải là form: hiện/ẩn mật khẩu, giữ đăng nhập.
   - Ảnh co theo chiều cao màn, nên vừa một màn từ 1024×768 tới 2560×1440, không phải cuộn.
   - Điện thoại chỉ hiện form, kèm một câu giới thiệu.
+- **Phân công dạy thay (sửa 02/12/2026):**
+  - Tổ trưởng luôn *phân công*, không "nhờ".
+  - Tiết hôm nay: người được phân công nhận báo ngay, không chờ xác nhận.
+  - Tiết ngày khác: người được phân công xác nhận, hoặc từ chối kèm lý do trước 17:00 hôm trước. Không trả lời thì coi như nhận. Từ chối thì tiết quay lại "Tiết cần người".
+- **Giờ vào/ra tiết (mặc định, chờ trường xác nhận):**
+  - Mỗi tiết 45 phút, nghỉ 5 phút giữa hai tiết.
+  - Sáng: tiết 1 07:00–07:45, tiết 2 07:50–08:35, ra chơi 15 phút, tiết 3 08:50–09:35, tiết 4 09:40–10:25, tiết 5 10:30–11:15.
+  - Chiều: tiết 1 13:30–14:15, tiết 2 14:20–15:05, ra chơi 10 phút, tiết 3 15:15–16:00.
+  - Không có quy định quốc gia về giờ chuông; mỗi trường tự đặt. Backend phải để giờ chuông thành cấu hình của trường.

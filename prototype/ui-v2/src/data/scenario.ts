@@ -50,8 +50,8 @@ export const TODAY_ABSENT = (() => {
   return (c.find((x) => x.n === 3) ?? c.find((x) => x.n >= 3)!).t.id
 })()
 export const TODAY_PKG: PeriodPlan[] = buildPackage(TODAY_ABSENT, 3)
-/** Yêu cầu dạy thay gửi tới CHÍNH giáo viên ở vai "Giáo viên": tổ trưởng nhờ dạy thay một tiết cùng môn ngày mai (Thứ Năm 03/12/2026),
- *  lúc giáo viên trống. Được nhờ dạy thay là việc phụ của mọi giáo viên, không phải một vai riêng. */
+/** Yêu cầu dạy thay gửi tới CHÍNH giáo viên ở vai "Giáo viên": tổ trưởng phân công dạy thay một tiết cùng môn ngày mai (Thứ Năm 03/12/2026),
+ *  lúc giáo viên trống. Được phân công dạy thay là việc phụ của mọi giáo viên, không phải một vai riêng. */
 export const COVER_REQ = (() => {
   const A = T.get(ABSENT)!
   for (const t of fx.teachers) {
@@ -61,7 +61,7 @@ export const COVER_REQ = (() => {
       return { from: t.id, cell: c, day: 4 as const, load: A.total }
     }
   }
-  throw new Error('Không tìm được tiết để nhờ dạy thay')
+  throw new Error('Không tìm được tiết để phân công dạy thay')
 })()
 export const TODAY_COMMITTED = new Set(TODAY_PKG.slice(0, 2).map((p) => p.key)) // tiết cuối chưa chốt
 
@@ -76,8 +76,8 @@ export const ROLE_LABEL: Record<Role, string> = {
   teacher: 'Giáo viên', head: 'Tổ trưởng chuyên môn', vice: 'Phó hiệu trưởng (duyệt)', principal: 'Hiệu trưởng (duyệt)', admin: 'Quản trị dữ liệu',
 }
 
-/** Tiết tổ trưởng cần chọn người (trang "Đơn trong tổ"): tiết hôm nay chưa chốt, và tiết dạy thay ngày mai nếu giáo viên được nhờ không nhận. */
-export interface OpenSlot { key: string; cell: Cell; absent: string; date: string; urgent: boolean; candidates: Candidate[] } // urgent: tiết hôm nay, phân công thẳng; còn lại gửi lời nhờ
+/** Tiết tổ trưởng cần chọn người (trang "Đơn trong tổ"): tiết hôm nay chưa chốt, và tiết dạy thay ngày mai nếu giáo viên được phân công từ chối. */
+export interface OpenSlot { key: string; cell: Cell; absent: string; date: string; urgent: boolean; candidates: Candidate[] } // urgent: tiết hôm nay, nhận báo ngay; còn lại người được phân công có thể từ chối
 export function openSlots(coverDeclined: boolean, noshow: Record<string, boolean> = {}): OpenSlot[] {
   const out: OpenSlot[] = TODAY_PKG.filter((p) => !TODAY_COMMITTED.has(p.key) || noshow[p.key]).map((p) => ({ key: p.key, cell: p.cell, absent: TODAY_ABSENT, date: 'hôm nay', urgent: true, candidates: p.candidates }))
   if (coverDeclined) {

@@ -50,7 +50,7 @@ export interface State {
   }
   agent: { working: boolean; steps: string[]; done: number }
   extra: { id: number; from: 'user' | 'agent'; text: string }[]
-  cover: { reply: CoverReply; reason: string; asking: boolean } // asking: đang mở hộp chọn lý do không nhận
+  cover: { reply: CoverReply; reason: string; asking: boolean } // asking: đang mở hộp chọn lý do từ chối
   imp: { phase: ImportPhase; progress: number; answers: Record<string, string>; replan: boolean; files: number }
   inboxSel: string | null
   picks: Record<string, string> // tổ trưởng PHÂN CÔNG người cho tiết gấp (OpenSlot.key -> giáo viên)
@@ -130,7 +130,7 @@ function reducer(s: State, a: Action): State {
   }
 }
 const omit = (o: Record<string, string>, k: string) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k))
-/** Tiết dạy thay của giáo viên quay lại cho tổ trưởng: không nhận, hoặc đã nhận rồi xin miễn. */
+/** Tiết dạy thay của giáo viên quay lại cho tổ trưởng: từ chối, hoặc đã xác nhận rồi xin miễn. */
 export const coverOpen = (s: State) => s.cover.reply === 'declined' || s.cover.reply === 'exempt'
 export const defaultView = (r: Role): View => (r === 'admin' ? 'import' : 'overview')
 
@@ -184,7 +184,7 @@ const ROLES: Role[] = ['teacher', 'head', 'vice', 'principal', 'admin']
 const VIEWS: View[] = ['overview', 'timetable', 'leave', 'approve', 'inbox', 'report', 'import', 'audit']
 function fromUrl(): State {
   const q = new URLSearchParams(location.search)
-  // role=cover (cũ) = giáo viên được nhờ dạy thay: nay là giáo viên bình thường
+  // role=cover (cũ) = giáo viên được phân công dạy thay: nay là giáo viên bình thường
   const role = (ROLES.includes(q.get('role') as Role) ? q.get('role') : 'teacher') as Role
   let s: State = { ...initialState, role, view: defaultView(role), instant: q.get('instant') === '1' }
   const view = q.get('view') as View

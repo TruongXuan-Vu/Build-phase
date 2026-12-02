@@ -41,12 +41,12 @@ export function inboxItems(s: ReturnType<typeof useStore>['s']): Item[] {
   if (s.role === 'teacher' || s.role === 'head') {
     const mine = s.role === 'teacher'
     const ask = s.asks.coverReq
-    items.push({ id: 'coverReq', title: mine ? `Được nhờ dạy thay ${cw}` : `Nhờ ${tLabel(ABSENT)} dạy thay ${cw}`, sub: `Thay cho ${tLabel(cr.from)}`, month: '12/2026',
+    items.push({ id: 'coverReq', title: mine ? `Được phân công dạy thay ${cw}` : `Phân công ${tLabel(ABSENT)} dạy thay ${cw}`, sub: `Thay cho ${tLabel(cr.from)}`, month: '12/2026',
       bucket: rep === 'pending' ? (mine ? 'need' : 'wait') : (rep === 'declined' || rep === 'exempt') && !mine ? (ask ? 'wait' : 'need') : rep === 'exempt' ? 'wait' : 'done', tone: rep === 'accepted' ? 'committed' : 'pending',
-      status: rep === 'accepted' ? (mine ? 'Bạn đã nhận' : 'Đã nhận') : rep === 'exempt' ? (mine ? 'Bạn đã xin miễn' : ask ? `Xin miễn; đã nhờ ${tLabel(ask)}` : 'Xin miễn, cần người khác') : rep === 'declined' ? (mine ? 'Bạn đã báo không nhận' : ask ? `Đã nhờ ${tLabel(ask)}, chờ trả lời` : 'Không nhận, cần người khác') : mine ? 'Chờ bạn trả lời' : `Chờ ${tLabel(ABSENT)} trả lời`, when: '08:10',
-      timeline: [['08:05', `${tLabel(cr.from)} báo nghỉ`], ['08:10', `Tổ trưởng nhờ ${tLabel(ABSENT)}`], ...(rep !== 'pending' ? [['08:40', rep === 'accepted' ? `${tLabel(ABSENT)} nhận dạy thay` : rep === 'exempt' ? `${tLabel(ABSENT)} nhận, sau đó xin miễn${mine ? '' : ': ' + (s.cover.reason || 'Việc gia đình đột xuất')}` : `${tLabel(ABSENT)} báo không nhận${mine ? '' : ': ' + (s.cover.reason || 'Việc gia đình đột xuất')}`] as [string, string]] : [])] })
+      status: rep === 'accepted' ? (mine ? 'Bạn đã xác nhận' : 'Đã xác nhận') : rep === 'exempt' ? (mine ? 'Bạn đã xin miễn' : ask ? `Xin miễn; đã phân công ${tLabel(ask)}` : 'Xin miễn, cần người khác') : rep === 'declined' ? (mine ? 'Bạn đã từ chối' : ask ? `Đã phân công ${tLabel(ask)}, chờ xác nhận` : 'Từ chối, cần người khác') : mine ? 'Chờ bạn xác nhận' : `Chờ ${tLabel(ABSENT)} xác nhận`, when: '08:10',
+      timeline: [['08:05', `${tLabel(cr.from)} báo nghỉ`], ['08:10', `Tổ trưởng phân công ${tLabel(ABSENT)}`], ...(rep !== 'pending' ? [['08:40', rep === 'accepted' ? `${tLabel(ABSENT)} xác nhận dạy thay` : rep === 'exempt' ? `${tLabel(ABSENT)} xác nhận, sau đó xin miễn${mine ? '' : ': ' + (s.cover.reason || 'Việc gia đình đột xuất')}` : `${tLabel(ABSENT)} từ chối${mine ? '' : ': ' + (s.cover.reason || 'Việc gia đình đột xuất')}`] as [string, string]] : [])] })
   }
-  if (s.role !== 'teacher') items.push({ id: 'cover', title: 'Nhờ dạy thay lớp 8C · Tiết 1 hôm nay', sub: 'Đã gửi tới giáo viên được bố trí', bucket: 'wait', tone: 'neutral', status: 'Chờ nhận tiết', when: '06:50', month: '12/2026', timeline: [['06:48', 'Tổ trưởng chọn người'], ['06:50', 'Trợ lý đã báo giáo viên']] })
+  if (s.role !== 'teacher') items.push({ id: 'cover', title: 'Phân công dạy thay lớp 8C · Tiết 1 hôm nay', sub: 'Đã báo giáo viên được phân công', bucket: 'done', tone: 'neutral', status: 'Đã phân công (gấp)', when: '06:50', month: '12/2026', timeline: [['06:48', 'Tổ trưởng chọn người'], ['06:50', 'Trợ lý đã báo giáo viên']] })
   // Toàn bộ đơn cũ nằm ở đây (Đơn của tôi chỉ giữ vài đơn gần nhất). Dữ liệu mẫu.
   for (const o of PAST_LEAVES) {
     const dm = o.date.match(/(\d\d)\/(\d\d)\/(\d{4})/)!

@@ -34,7 +34,7 @@ export function TimetablePage() {
   )
 }
 
-/** Giáo viên: "Lịch của tôi" hoặc "Theo lớp" (ví dụ xem lớp được nhờ dạy thay học gì hôm đó). */
+/** Giáo viên: "Lịch của tôi" hoặc "Theo lớp" (ví dụ xem lớp được phân công dạy thay học gì hôm đó). */
 function PeekSwitch() {
   const { s, d } = useStore()
   const p = s.tt.peek

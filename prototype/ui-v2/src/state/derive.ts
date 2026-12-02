@@ -111,19 +111,19 @@ export function prefOutcome(s: State, key: string): { used: boolean; reason?: st
 }
 export const unusedPrefs = (s: State) => pkg(s).filter((p) => prefOutcome(s, p.key)?.used === false).map((p) => p.key)
 
-/** Yêu cầu dạy thay gửi tới giáo viên (tuần này, Thứ Năm): hiện trên lịch của giáo viên, của lớp và của người nhờ. */
+/** Yêu cầu dạy thay gửi tới giáo viên (tuần này, Thứ Năm): hiện trên lịch của giáo viên, của lớp và của tổ trưởng. */
 function coverOverlays(s: State, m: Map<string, Overlay>) {
   const { cell: c, day, from } = COVER_REQ
   const r = s.cover.reply
   if (r === 'declined' || r === 'exempt') {
     const pk = s.picks.coverReq, ask = s.asks.coverReq
-    put(m, ovKey('class', c.class, day, c.period), pk ? { status: 'committed', label: `${tLabel(pk)} thay`, short: `${tLabel(pk)} thay` } : ask ? { status: 'proposed', label: `Đã nhờ ${tLabel(ask)}, chờ trả lời`, short: 'Chờ nhận' } : { status: 'pending', label: 'Đang tìm người khác', short: 'Tìm người khác' })
+    put(m, ovKey('class', c.class, day, c.period), pk ? { status: 'committed', label: `${tLabel(pk)} thay`, short: `${tLabel(pk)} thay` } : ask ? { status: 'proposed', label: `Đã phân công ${tLabel(ask)}, chờ xác nhận`, short: 'Chờ xác nhận' } : { status: 'pending', label: 'Cần phân công người khác', short: 'Cần người khác' })
     return
   }
   const ghost = { subject: c.subject, text: `Lớp ${c.class} · dạy thay` }
   put(m, ovKey('teacher', ABSENT, day, c.period), r === 'accepted'
     ? { status: 'committed', label: `Dạy thay ${tLabel(from)}`, short: 'Dạy thay', ghost }
-    : { status: 'proposed', label: `Được nhờ dạy thay ${tLabel(from)}, chờ bạn trả lời`, short: 'Chờ bạn trả lời', ghost })
+    : { status: 'proposed', label: `Được phân công dạy thay ${tLabel(from)}, chờ bạn xác nhận`, short: 'Chờ xác nhận', ghost })
   put(m, ovKey('class', c.class, day, c.period), r === 'accepted'
     ? { status: 'committed', label: `${tLabel(ABSENT)} thay`, short: `${tLabel(ABSENT)} thay` }
     : { status: 'proposed', label: `Chờ ${tLabel(ABSENT)} nhận`, short: 'Chờ nhận' })
