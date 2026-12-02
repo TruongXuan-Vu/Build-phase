@@ -36,22 +36,39 @@ make run           # uvicorn
 python eval/run_eval.py
 ```
 
-Slash commands (Claude Code): `/feature`, `/eval` (xem `.claude/commands/`).
-
 ## Kiến trúc
 
 ```
 src/agents/
   graph.py            # LangGraph orchestration (retry loop, safety gate)
+  guards.py           # luật từ khóa chạy TRƯỚC LLM ở production (gửi đơn, từ chối ghi, số liệu đồng nghiệp)
+  offline.py          # luật chọn tool khi KHÔNG có OPENAI_API_KEY (và eval offline)
+  verifier.py         # kiểm câu trả lời cuối bằng code (tự nhận đã ghi, trích dẫn bịa)
   state.py            # AgentState TypedDict
   prompts.py          # loader + SHARED_RULES
   personas.py         # persona registry (frozen dataclass)
   nodes/              # reason, act, assess, human_review, finalize (ReAct loop)
   #                     # + safety, retrieve, synthesize, validate (pattern pipeline)
-  tools/knowledge.py  # @tool: search_knowledge (RAG+citation), calculate (safe eval)
+  tools/              # tool tra cứu (domain, overview, fairness, datachange) và tool gửi đơn có HITL (actions)
 prompts/              # system_prompt.md, safeguards.md, citation_rules.md
 eval/                 # run_eval.py: 124 ca có nhãn (40 engine + 22 quy tắc/trích dẫn + 19 quy chế + 23 Trợ lý Trường + 20 BO-07), offline; --llm so với LLM thật; TKB thật ở data/
 ```
+
+## Quy tắc và cái gì chặn
+
+Lỗi agent đã lặp lại trong repo này, và thứ làm cho lỗi đó không lọt được. Khi người vận hành sửa lại một lỗi: sửa,
+rồi thêm dòng ở đây. Quy tắc đã có mà chưa gì chặn thì lần lặp lại phải chặn được bằng kiến trúc, kiểu, lint hoặc test.
+
+| Quy tắc | Cái gì chặn |
+|---|---|
+| Tài liệu chỉ nhắc endpoint và khóa pack mà code có; bỏ tính năng thì xóa luôn phần tài liệu của nó (đã lặp: ủy quyền duyệt) | `tests/test_docs_match_code.py` (route trong `app.openapi()`, yaml mẫu nạp được qua `parse_pack`, khóa `approval` có trong `ApprovalRule`) |
+| Thêm endpoint ghi cho ca hay dạy thay thì thêm nút trên thẻ; nút bấm được thì endpoint nhận, nút khóa thì endpoint từ chối | `tests/test_cards/test_actions_match_endpoints.py` (hai chiều; ngoại lệ có lý do ở `NO_CASE_CARD_BUTTON`) |
+| Luật chạy trước LLM ở production nằm ở `src/agents/guards.py`; `offline.py` chỉ chạy khi không có khóa API | Kiến trúc: `from src.agents.offline import submit_route` (hay `write_refusal`) lỗi `ImportError` |
+| Ghi `TimetableSlot` thì gọi `lock_timetable(session, tenant_id)` trong cùng giao dịch | `tests/test_timetable_writers_lock.py` |
+| Prompt dài nằm ở `prompts/*.md`, không nhúng trong Python | Chưa gì chặn. Còn hai chỗ vi phạm: `reason_node._REASON_PROMPT`, `finalize_node._GENERATE_PROMPT` (dời ở đợt tái cấu trúc tầng agent) |
+| Gộp nhánh làm song song thì chạy cả bộ test sau khi gộp, sửa test còn khẳng định luật cũ (đã lặp: f8755ee, 8a98739) | Chưa gì chặn khi gộp cục bộ; CI chỉ chạy cho `main` và `develop` |
+| Agent trong worktree: kiểm `git log -1` là nhánh đang làm trước khi sửa | Ngoài repo: harness tạo worktree từ `main` |
+| Không tắt hook ghi log, không `--no-verify` | Chỉ là quy tắc |
 
 ## Quyết định kỹ thuật (ADR ngắn)
 
