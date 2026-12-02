@@ -847,6 +847,7 @@ Ca ngoài phạm vi xem, ví dụ BGH chưa có ủy quyền cho cơ sở (`404`
 - Lọc `department` và `campus` ở `GET /cases`. Chưa có `/balances/me`, `/packs/current`.
 - Vai trò `admin` xem cả trường vẫn **viết cứng** trong `src/services/cases.py` (`EXTRA_VIEW_ALL_ROLES`), chưa đọc từ pack.
 - Thread chat (`session_id`) và checkpointer chỉ ở trong bộ nhớ một tiến trình: mất khi khởi động lại, chưa dùng chung giữa nhiều worker, chưa có hết hạn.
+- Trợ lý phải chạy **một worker** (`uvicorn ... --workers 1`): khóa "một lượt mỗi thread" (`_thread_locks` ở `src/api/routes.py`) chỉ có trong một tiến trình, nhiều worker thì hai lần bấm "Đồng ý" có thể cùng chạy.
 - Hiệu trưởng theo cơ sở: code giả định một hiệu trưởng cấp trường duyệt mọi cơ sở (xem Việc chưa chốt).
 
 ## Việc chưa chốt

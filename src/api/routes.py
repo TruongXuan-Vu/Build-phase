@@ -15,6 +15,7 @@ phiên mới). Tin nhắn được lưu (GET /api/v1/assistant/conversation), tr
 
 import asyncio
 import logging
+import weakref
 from collections.abc import AsyncIterator
 from typing import Literal
 
@@ -99,9 +100,9 @@ class NothingPendingError(ApiError):
 
 # Một lượt chạy tại một thời điểm trên mỗi thread (hai tab, bấm "Đồng ý" hai lần): kiểm tra "còn chờ xác nhận", chạy
 # graph VÀ ghi câu hỏi/câu trả lời vào cuộc trò chuyện nằm trong cùng một khóa, nên lần bấm thứ hai thấy đã hết chờ và
-# thứ tự lưu luôn là hỏi-đáp của từng lượt. Một tiến trình; nhiều worker cần khóa dùng chung. Mỗi thread một khóa, không
-# dọn (cuộc trò chuyện mặc định là một thread mỗi người dùng).
-_thread_locks: dict[str, asyncio.Lock] = {}
+# thứ tự lưu luôn là hỏi-đáp của từng lượt. Khóa chỉ trong MỘT tiến trình: Trợ lý phải chạy với một worker (uvicorn
+# --workers 1, docs/api-contract.md). Mỗi thread một khóa, tự bỏ khỏi bản đồ khi không còn ai giữ hay chờ (weakref).
+_thread_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 
 
 def _thread_lock(session_id: str) -> asyncio.Lock:

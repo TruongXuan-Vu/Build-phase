@@ -293,6 +293,18 @@ async def test_a_new_message_during_a_running_approve_is_saved_after_its_answer(
     assert msgs[4] == ("user", "xin chào")
 
 
+async def test_thread_locks_do_not_pile_up_after_many_threads():
+    """Khóa mỗi thread được bỏ khi không ai giữ hay chờ, nên bản đồ khóa không lớn dần theo số thread đã chat."""
+    before = len(routes._thread_locks)
+    for i in range(1000):
+        async with routes._thread_lock(f"thread-{i}"):
+            pass
+    assert len(routes._thread_locks) == before
+    async with routes._thread_lock("held"):
+        held = routes._thread_locks.get("held")
+        assert held is not None and held.locked() and routes._thread_lock("held") is held  # đang giữ: vẫn một khóa
+
+
 async def test_double_resume_is_refused_and_not_recorded_twice(client, auth, new_case, offline_agent):
     case = await new_case()
     first = await ask_to_submit(client, auth)
