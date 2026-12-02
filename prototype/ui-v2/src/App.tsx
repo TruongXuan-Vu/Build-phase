@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { WebShell } from './web/Shell'
 import { MobileShell } from './mobile/Shell'
+import { LoginScreen } from './ui/Account'
+import { useStore } from './state/store'
 
 function useIsMobile() {
   const q = '(max-width: 767px)'
@@ -15,5 +17,7 @@ function useIsMobile() {
 }
 export default function App() {
   const mobile = useIsMobile()
+  const { s } = useStore()
+  if (!s.authed) return <LoginScreen />
   return mobile ? <MobileShell /> : <WebShell />
 }

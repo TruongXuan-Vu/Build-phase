@@ -175,3 +175,37 @@ Chi tiết: `prototype/ui-v2/screenshots/a11y-report.md` (sinh tự động).
 - **Thời khóa biểu của giáo viên:** Tổng quan là tuần này của mình. Trang Thời khóa biểu xem được tuần sau và lịch từng lớp.
 - **Lịch sử:** chứa toàn bộ đơn cũ, có lọc theo tháng. "Đơn của tôi" chỉ giữ 2 đơn gần nhất.
 - **Ngày demo:** vạch "Bây giờ" ghi rõ "Bản thử: ngày cố định, giờ theo máy".
+
+## Bổ sung so với bản cũ `frontend/` (02/12/2026)
+
+Đã quyết **không làm**:
+- phiên trò chuyện mới;
+- ủy quyền duyệt (Hiệu trưởng và Phó hiệu trưởng đều tự duyệt, không giao quyền cho nhau);
+- nhiều cơ sở (chỉ một cơ sở);
+- nút tải lại / nạp lại thủ công.
+
+Đã thêm:
+
+- **Đăng nhập, đổi vai trò:** người có nhiều vai trò chọn vai khi đăng nhập. Đổi vai và đăng xuất ở menu tài khoản. Vào trang không thuộc vai trò thì thấy trang "không có quyền", có nút về Tổng quan.
+- **Trợ lý chỉ có một cuộc trò chuyện liên tục.**
+  - Trao đổi cũ được tóm tắt vào *trí nhớ*, mở bằng nút "Nhớ · N". Người dùng xem và xóa từng điều, hoặc quên hết.
+  - Câu trả lời hiện dần, có nút **Dừng**.
+  - Việc báo cho người khác (như gửi đơn) thì trợ lý **hỏi xác nhận** ngay trong chat.
+- **Ghi chú bàn giao:** người nghỉ viết cho từng tiết. Trợ lý tách bản nháp từ giáo án; người nghỉ xem lại rồi lưu. Người dạy thay chỉ thấy sau khi đơn được duyệt.
+- **Dạy bù sau khi duyệt:** hiện giờ đã hẹn, đổi giờ, hoặc hẹn giờ nếu chưa có. Hết giờ thì tự ghi là đã dạy bù.
+- **Xin miễn:** người đã nhận dạy thay báo "có việc đột xuất" kèm lý do. Tiết quay lại "Tiết cần người" của tổ trưởng.
+- **Trạng thái tiết hôm nay:** sắp dạy, đang dạy, đã dạy (tự ghi). Tổ trưởng "báo người thay vắng" thì tiết quay lại cần người, để phân công gấp.
+- **Việc cần trả lời** của giáo viên gom: yêu cầu dạy thay, tiết chờ hẹn dạy bù, tiết chưa có ghi chú bàn giao.
+- **Nhật ký:** Ban Giám hiệu và quản trị xem; lọc theo người, hành động, ngày; xuất CSV; chỉ đọc.
+- **Dữ liệu trường sau go-production:**
+  - Sửa nhỏ làm qua trợ lý: trợ lý soạn thay đổi, kiểm tra trùng giờ và định mức, cho xem trước; người quản trị áp dụng, và hoàn tác được tới ngày có hiệu lực.
+  - Nạp lại cả file chỉ dùng khi sang học kỳ mới.
+- **Cập nhật trực tiếp** (người khác duyệt hay nhận thì màn tự đổi) là việc của backend (đẩy sự kiện). Giao diện không có nút tải lại.
+- **Ban Giám hiệu:**
+  - Vai Hiệu trưởng có cùng quyền với Phó hiệu trưởng: duyệt, duyệt một phần, trả lại, duyệt xin hủy nghỉ, xem Nhật ký.
+  - Người duyệt trước thì khóa người kia, theo trạng thái "người khác đã xử lý".
+  - Giáo viên thấy đơn "chờ Ban Giám hiệu duyệt". Lịch sử và Nhật ký ghi đúng tên người đã duyệt.
+- **Màn đăng nhập:**
+  - Màn lớn chia hai cột. Bên trái: tiêu đề, số liệu trường đã nạp, và ảnh chụp thật của bản thử theo 4 vai (dữ liệu ẩn danh, sinh bằng `scripts/login-assets.mjs`). Ảnh tự chuyển mỗi 6 giây, có thanh tiến độ; dừng khi rê chuột hoặc focus; tắt khi người dùng chọn giảm chuyển động. Bên phải là form: hiện/ẩn mật khẩu, giữ đăng nhập.
+  - Ảnh co theo chiều cao màn, nên vừa một màn từ 1024×768 tới 2560×1440, không phải cuộn.
+  - Điện thoại chỉ hiện form, kèm một câu giới thiệu.

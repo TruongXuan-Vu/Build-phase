@@ -1,16 +1,17 @@
+import { isBGH } from '../data/types'
 import { Icon } from '../ui/Icon'
 import { Badge, Banner, Button, Dialog, EmptyState, Skeleton } from '../ui/kit'
 import { Legend, Timetable } from '../ui/Timetable'
 import { Alternatives } from './PlanPanel'
 import { MyLeaveView } from './MyLeave'
-import { OpenSlots } from './OpenSlots'
-import { ABSENT, STAFF, openSlots } from '../data/scenario'
+import { OpenSlots, TodayStatus } from './OpenSlots'
+import { ABSENT, openSlots } from '../data/scenario'
 import { useState } from 'react'
 import { DAY_NAMES, dateOf, fmt, periodLabel, weekLabel } from '../data/dates'
 import { tLabel } from '../data/school'
 import { CITE } from '../state/transcript'
 import { unusedPrefs, exceptionKeys, leaveOverlays } from '../state/derive'
-import { effectivePlan, findPP, leaveDate, leaveScope, pkg, useStore, type State } from '../state/store'
+import { coverOpen, effectivePlan, findPP, leaveDate, leaveScope, pkg, useStore, type State } from '../state/store'
 import { useActions } from '../state/actions'
 
 const STEPS = ['Nháp', 'Đã gửi', 'Đã duyệt', 'Đã báo người dạy'] as const
@@ -69,12 +70,12 @@ export function HeadTasks() {
   const exc = exceptionKeys(s)
   const fixed = Object.values(L.edited).filter(Boolean).length
   // Tiết hôm nay chưa có người gấp hơn: khi còn, nút đen thuộc về "Tiết cần người" (mỗi màn một nút đen)
-  const urgentLeft = s.ui !== 'conflict' && s.ui !== 'empty' && openSlots(s.cover.reply === 'declined').some((x) => !s.picks[x.key] && !s.asks[x.key])
+  const urgentLeft = s.ui !== 'conflict' && s.ui !== 'empty' && openSlots(coverOpen(s), s.noshow).some((x) => !s.picks[x.key] && !s.asks[x.key])
   const pv = urgentLeft ? 'secondary' : 'primary'
   if (L.phase === 'committed' && L.held.length) {
     const k = L.held[0], pp = findPP(s, k)!
     return (
-      <Banner tone="pending" title={`${STAFF.vice.title} đã duyệt phần còn lại; ${L.held.length} tiết chờ bạn chốt người`}
+      <Banner tone="pending" title={`Ban Giám hiệu đã duyệt phần còn lại; ${L.held.length} tiết chờ bạn chốt người`}
         action={<><Button v="secondary" onClick={() => d({ t: 'leave', v: { selected: k, planOpen: true } })}>Xem tiết đó</Button><Button v={pv} icon="check" onClick={() => d({ t: 'leave', v: { held: L.held.slice(1), edited: { ...L.edited, [k]: true } } })}>Chốt và báo giáo viên</Button></>}>
         Lớp {pp.cell.class}, {periodLabel(pp.cell.period).toLowerCase()}: người dạy thay đang chọn chưa đúng chuyên môn. Đổi người nếu cần rồi bấm chốt; giáo viên chỉ nhận một thông báo cho tiết này.
       </Banner>
@@ -83,7 +84,7 @@ export function HeadTasks() {
   if (L.phase !== 'submitted') return null
   if (L.returned) {
     return (
-      <Banner tone="pending" title={`${STAFF.vice.title} trả gói lại cho bạn`}
+      <Banner tone="pending" title={`Ban Giám hiệu trả gói lại cho bạn`}
         action={<Button v={pv} icon="send" disabled={fixed === 0} onClick={() => d({ t: 'leave', v: { returned: null } })}>Gửi lại để duyệt</Button>}>
         Lý do: “{L.returned}”. Bấm vào tiết trên bảng để đổi người. {fixed === 0 ? 'Sửa ít nhất một tiết rồi gửi lại.' : `Bạn đã sửa ${fixed} tiết.`}
       </Banner>
@@ -92,7 +93,7 @@ export function HeadTasks() {
   if (!exc.length) return null
   return (
     <Banner tone="pending" title={`Việc của tổ trưởng: ${exc.length} tiết cần xem`} action={<Button v="secondary" onClick={() => d({ t: 'leave', v: { selected: exc[0], planOpen: true } })}>Mở tiết đó</Button>}>
-      Chỉ các tiết ngoại lệ cần bạn. Các tiết còn lại trợ lý đã xếp xong và đang chờ {STAFF.vice.title} duyệt.
+      Chỉ các tiết ngoại lệ cần bạn. Các tiết còn lại trợ lý đã xếp xong và đang chờ Ban Giám hiệu duyệt.
     </Banner>
   )
 }
@@ -101,7 +102,7 @@ export function LeaveView() {
   const { s, d } = useStore()
   const L = s.leave
   if (s.role === 'teacher') return <MyLeaveView />
-  const canEdit = s.role === 'head' || s.role === 'vice'
+  const canEdit = s.role === 'head' || isBGH(s.role)
   const exc = exceptionKeys(s)
   const edited = Object.values(L.edited).filter(Boolean).length
   const prefs = Object.keys(L.pref).length
@@ -110,18 +111,18 @@ export function LeaveView() {
   if (L.phase === 'idle' || L.phase === 'drafting' || L.phase === 'draft' || s.ui === 'empty') {
     return (
       <div className="flex flex-col gap-3">
-        {s.role === 'head' && <OpenSlots />}
+        {s.role === 'head' && <><OpenSlots /><TodayStatus /></>}
         {s.ui === 'agentError' && <Banner tone="danger" title="Trợ lý đang không phản hồi">Bạn vẫn xem được thời khóa biểu. Gợi ý người dạy thay vẫn chạy được mà không cần trợ lý.</Banner>}
-        <EmptyState icon="inbox" title={s.role === 'vice' ? 'Chưa có gói nào chờ bạn duyệt' : 'Chưa có đơn nào trong tổ'} text={L.withdrawn ? `${tLabel(ABSENT)} đã rút đơn ${leaveDate(s)}. Không còn tiết nào cần bố trí.` : 'Khi giáo viên gửi đơn, cả gói phương án sẽ hiện ở đây.'} />
+        <EmptyState icon="inbox" title={isBGH(s.role) ? 'Chưa có gói nào chờ bạn duyệt' : 'Chưa có đơn nào trong tổ'} text={L.withdrawn ? `${tLabel(ABSENT)} đã rút đơn ${leaveDate(s)}. Không còn tiết nào cần bố trí.` : 'Khi giáo viên gửi đơn, cả gói phương án sẽ hiện ở đây.'} />
       </div>
     )
   }
   const overlays = leaveOverlays(s)
-  const conflict = s.ui === 'conflict' && s.role === 'vice' && L.phase === 'submitted'
+  const conflict = s.ui === 'conflict' && isBGH(s.role) && L.phase === 'submitted'
   const openSlot = (sl: string) => { if (selectSlot(s, sl, d)) d({ t: 'leave', v: { planOpen: true } }) }
   return (
     <div className="space-y-3">
-      {s.role === 'head' && <OpenSlots />}
+      {s.role === 'head' && <><OpenSlots /><TodayStatus /></>}
       <section className="surface flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3" aria-label="Đơn nghỉ">
         <div className="min-w-0 flex-1">
           <h2 className="text-[17px] font-semibold leading-snug">Đơn {L.type.toLowerCase()} · {tLabel(ABSENT)} · {leaveDate(s)}</h2>
@@ -134,8 +135,8 @@ export function LeaveView() {
         </details>
       </section>
       {s.role === 'head' && <HeadTasks />}
-      {s.role === 'vice' && L.cancelReq && <CancelReq />}
-      {s.role === 'vice' && L.returned && L.phase === 'submitted' && <Banner tone="neutral" title="Bạn đã trả gói cho tổ trưởng">Lý do: “{L.returned}”. Gói sẽ quay lại đây khi tổ trưởng sửa xong.</Banner>}
+      {isBGH(s.role) && L.cancelReq && <CancelReq />}
+      {isBGH(s.role) && L.returned && L.phase === 'submitted' && <Banner tone="neutral" title="Bạn đã trả gói cho tổ trưởng">Lý do: “{L.returned}”. Gói sẽ quay lại đây khi tổ trưởng sửa xong.</Banner>}
       {s.ui === 'agentError' && <Banner tone="danger" title="Trợ lý đang không phản hồi">Bảng bên dưới vẫn dùng được: bấm vào ô để chọn hoặc đổi người dạy thay bằng tay.</Banner>}
       <section className="surface p-3" aria-label="Thời khóa biểu tuần của người xin nghỉ">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
@@ -144,7 +145,7 @@ export function LeaveView() {
         </div>
         <Timetable fill={430} mode="teacher" id={ABSENT} week={1} overlays={overlays} selected={selectedSlot} onSelect={openSlot} caption={`Thời khóa biểu tuần ${weekLabel(1)} của giáo viên xin nghỉ`} />
       </section>
-      {s.role === 'vice' && !(L.returned && L.phase === 'submitted') && <DecisionBar edited={edited} excCount={exc.length} conflict={conflict} />}
+      {isBGH(s.role) && !(L.returned && L.phase === 'submitted') && <DecisionBar edited={edited} excCount={exc.length} conflict={conflict} />}
       <PlanDialog canEdit={canEdit} />
     </div>
   )
@@ -176,7 +177,7 @@ export function DecisionBar({ edited, excCount, conflict }: { edited: number; ex
         <div className="flex flex-wrap items-center gap-3"><Badge tone="committed">Đã duyệt lúc 08:35</Badge><p className="font-semibold">{s.leave.held.length ? `Đã chốt ${P.length - s.leave.held.length}/${P.length} tiết; ${s.leave.held.length} tiết chờ tổ trưởng chốt rồi tự báo giáo viên.` : `Gói ${P.length} tiết đã chốt. ${subs.size} giáo viên đã được báo.`}</p></div>
       ) : conflict ? (
         <Banner tone="pending" title="Người khác đã xử lý gói này" action={<Button v="primary" onClick={() => d({ t: 'patch', v: { ui: 'normal' } })}>Xem kết quả</Button>}>
-          {STAFF.vice.title} khác đã duyệt gói của {tLabel(ABSENT)} lúc 08:31. Nút duyệt đã khóa để tránh duyệt hai lần.
+          Một người khác trong Ban Giám hiệu đã duyệt gói của {tLabel(ABSENT)} lúc 08:31. Nút duyệt đã khóa để tránh duyệt hai lần.
         </Banner>
       ) : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

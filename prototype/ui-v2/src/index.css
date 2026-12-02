@@ -5,6 +5,12 @@
 @import './tokens.css';
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* Màn đăng nhập: quầng sáng trôi chậm, thanh tiến độ của ảnh giới thiệu */
+@keyframes drift { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(40px, -30px) scale(1.08); } }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.login-glow { animation: drift 18s ease-in-out infinite; }
+.login-progress { transform-origin: left; animation: grow linear forwards; }
+html[data-instant='true'] .login-glow, html[data-instant='true'] .login-progress { animation: none; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 @layer base {

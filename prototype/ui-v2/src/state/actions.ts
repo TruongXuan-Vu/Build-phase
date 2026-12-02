@@ -29,7 +29,7 @@ export function useActions() {
       },
       commit() {
         if (s.ui === 'conflict') return
-        d({ t: 'leave', v: { phase: 'committed' } })
+        d({ t: 'leave', v: { phase: 'committed', approver: s.role === 'principal' ? 'principal' : 'vice' } })
       },
       reset() {
         d({ t: 'leave', v: { phase: 'idle', text: '', selected: null, edited: {}, override: {} } })

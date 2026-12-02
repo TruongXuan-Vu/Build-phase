@@ -5,7 +5,7 @@ import { ABSENT, COVER_REQ } from '../data/scenario'
 import { DAY_NAMES, dateOf, fmt, periodLabel, weekLabel } from '../data/dates'
 import { SUBJECTS } from '../data/subjects'
 import { tLabel } from '../data/school'
-import { todayOverlays } from '../state/derive'
+import { handoverMissing, makeupTodo, todayOverlays } from '../state/derive'
 import { useStore } from '../state/store'
 import { useState } from 'react'
 
@@ -21,14 +21,15 @@ export function CoverRequest({ mobile = false }: { mobile?: boolean }) {
   const when = `${DAY_NAMES[day]} ${fmt(dateOf(0, day))}, ${periodLabel(cell.period).toLowerCase()}`
   const [reason, setReason] = useState(c.reason)
   const conflict = s.ui === 'conflict'
-  const badge = c.reply === 'accepted' ? <Badge tone="committed" icon="check">Bạn đã nhận</Badge> : c.reply === 'declined' ? <Badge tone="neutral">Bạn đã báo không nhận</Badge> : <Badge tone="pending" icon="clock">Chờ bạn trả lời</Badge>
+  const badge = c.reply === 'accepted' ? <Badge tone="committed" icon="check">Bạn đã nhận</Badge> : c.reply === 'declined' ? <Badge tone="neutral">Bạn đã báo không nhận</Badge> : c.reply === 'exempt' ? <Badge tone="pending" icon="clock">Đã xin miễn, chờ tổ trưởng</Badge> : <Badge tone="pending" icon="clock">Chờ bạn trả lời</Badge>
   const blocked = conflict && c.reply === 'pending'
   const note = blocked ? 'Người khác đã xử lý trước bạn: tổ trưởng đã nhờ người khác cho tiết này lúc 07:20. Bạn không cần trả lời.'
     : c.reply === 'pending' ? `Tổ trưởng nhờ vì bạn trống tiết này và dạy cùng môn. Bạn đang ở ${load}/19 tiết tuần này; tiết dạy thay tính là tiết dạy thêm. Trả lời trước 17:00 hôm nay.`
-    : c.reply === 'accepted' ? 'Tiết đã vào thời khóa biểu của bạn. Hết tiết, nếu bạn không báo gì, tiết sẽ tự ghi là đã dạy.'
+    : c.reply === 'accepted' ? 'Tiết đã vào thời khóa biểu của bạn. Hết tiết, nếu bạn không báo gì, tiết tự ghi là đã dạy; có sự cố thì bấm "Có việc đột xuất".'
+    : c.reply === 'exempt' ? `Bạn đã xin miễn (${c.reason || COVER_REASONS[1]}). Tổ trưởng đang tìm người khác; tới khi có người, tiết vẫn ghi tên bạn. Có người thay, bạn sẽ được báo.`
     : `Bạn đã báo không nhận (${c.reason || COVER_REASONS[1]}). Tổ trưởng đang tìm người khác; bạn không cần làm gì thêm.`
   const peek = <Button className="!min-h-11" v="secondary" icon="grid" onClick={() => { d({ t: 'tt', v: { peek: cell.class, week: 0 } }); d({ t: 'patch', v: { view: 'timetable' } }) }}>Xem lịch lớp {cell.class}</Button>
-  const actions = blocked ? null : c.reply === 'declined' ? peek : c.reply === 'pending' ? (
+  const actions = blocked ? null : c.reply === 'declined' || c.reply === 'exempt' ? peek : c.reply === 'pending' ? (
     <>
       {peek}
       <Button v="primary" big icon="check" onClick={() => d({ t: 'cover', v: { reply: 'accepted' } })}>Nhận dạy thay</Button>
@@ -53,9 +54,9 @@ export function CoverRequest({ mobile = false }: { mobile?: boolean }) {
         {handover}
       </div>
       {c.asking && (
-        <Dialog title="Báo không nhận dạy thay" onClose={() => d({ t: 'cover', v: { asking: false } })}
-          actions={<><Button className="!min-h-11" v="secondary" onClick={() => d({ t: 'cover', v: { asking: false } })}>Quay lại</Button><Button className="!min-h-11" v="primary" disabled={!reason} onClick={() => d({ t: 'cover', v: { reply: 'declined', reason, asking: false } })}>Gửi cho tổ trưởng</Button></>}>
-          <p className="mb-2 text-[14px] text-ink-2">Chọn lý do. Tổ trưởng sẽ thấy lý do này; giáo viên nhờ dạy thay thì không.</p>
+        <Dialog title={c.reply === 'accepted' ? 'Xin miễn tiết đã nhận' : 'Báo không nhận dạy thay'} onClose={() => d({ t: 'cover', v: { asking: false } })}
+          actions={<><Button className="!min-h-11" v="secondary" onClick={() => d({ t: 'cover', v: { asking: false } })}>Quay lại</Button><Button className="!min-h-11" v="primary" disabled={!reason} onClick={() => d({ t: 'cover', v: { reply: c.reply === 'accepted' ? 'exempt' : 'declined', reason, asking: false } })}>{c.reply === 'accepted' ? 'Gửi xin miễn' : 'Gửi cho tổ trưởng'}</Button></>}>
+          <p className="mb-2 text-[14px] text-ink-2">{c.reply === 'accepted' ? 'Bạn đã nhận tiết này nên tổ trưởng cần tìm người khác gấp. Chọn lý do; tổ trưởng thấy lý do, giáo viên nhờ dạy thay thì không.' : 'Chọn lý do. Tổ trưởng sẽ thấy lý do này; giáo viên nhờ dạy thay thì không.'}</p>
           <fieldset><legend className="sr-only">Lý do</legend><div className="grid gap-1.5">{COVER_REASONS.map((r) => (
             <label key={r} className={`flex min-h-12 items-center gap-3 rounded-xl border px-3 font-semibold ${reason === r ? 'border-ink bg-neutral-bg ring-2 ring-ink' : 'border-line bg-white'}`}><input type="radio" name="cv-rs" checked={reason === r} onChange={() => setReason(r)} />{r}</label>))}</div></fieldset>
         </Dialog>
@@ -80,13 +81,24 @@ export function CoverNotice({ mobile = false }: { mobile?: boolean }) {
 
 /** Trang "Việc cần trả lời" của giáo viên: các yêu cầu gửi tới bạn cần trả lời (hiện là yêu cầu dạy thay). */
 export function ApprovePage({ mobile = false }: { mobile?: boolean }) {
-  const { s } = useStore()
+  const { s, d } = useStore()
   if (s.ui === 'loading') return <Skeleton className="h-48" />
-  const n = s.cover.reply === 'pending' && s.ui !== 'conflict' ? 1 : 0
+  const mk = makeupTodo(s), ho = s.leave.phase === 'committed' ? handoverMissing(s) : 0
+  const n = (s.cover.reply === 'pending' && s.ui !== 'conflict' ? 1 : 0) + (mk ? 1 : 0) + (ho ? 1 : 0)
+  const openLeave = () => { d({ t: 'patch', v: { view: 'leave', chatOpen: false } }); d({ t: 'leave', v: { detail: 'current' } }) }
+  const todo = (icon: string, title: string, text: string) => (
+    <div className={`${mobile ? 'surface-solid' : 'rounded-xl border border-line bg-white'} flex flex-wrap items-center gap-3 px-4 py-3`}>
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pending-bg text-pending"><Icon n={icon} size={20} /></span>
+      <p className="min-w-[200px] flex-1 text-[14px] text-ink"><b>{title}</b><span className="block text-ink-2">{text}</span></p>
+      <Button v="secondary" className="!min-h-11" onClick={openLeave}>Mở đơn<Icon n="right" size={16} /></Button>
+    </div>
+  )
   return (
     <section className={`${mobile ? 'space-y-3' : 'surface flex flex-col gap-3 p-4'}`} aria-labelledby="ap-h">
-      <h2 id="ap-h" className={`${mobile ? 'on-bg' : ''} text-lg font-semibold`}>{n ? `${n} yêu cầu chờ bạn trả lời` : 'Không còn yêu cầu nào chờ bạn'}</h2>
+      <h2 id="ap-h" className={`${mobile ? 'on-bg' : ''} text-lg font-semibold`}>{n ? `${n} việc chờ bạn` : 'Không còn việc nào chờ bạn'}</h2>
       <CoverRequest mobile={mobile} />
+      {mk > 0 && todo('calendar', `Hẹn giờ dạy bù cho ${mk} tiết`, 'Đơn nghỉ đã duyệt, tiết này để dạy bù nhưng chưa có giờ.')}
+      {ho > 0 && todo('book', `Viết ghi chú bàn giao cho ${ho} tiết`, 'Người dạy thay cần biết dạy tiếp phần nào. Trợ lý soạn được từ giáo án.')}
       <p className={`${mobile ? '' : 'mt-auto'} px-1 text-[13px] text-ink-2`}>Yêu cầu đã trả lời được ghi lại ở trang Lịch sử.</p>
     </section>
   )
@@ -105,7 +117,7 @@ export function TeacherOverview() {
           <Legend />
         </div>
         {s.ui === 'loading' ? <Skeleton className="h-[600px]" /> : s.ui === 'empty' ? <EmptyState title="Chưa có thời khóa biểu" text="Quản trị viên chưa nạp thời khóa biểu cho tuần này." /> :
-          <Timetable fill={s.cover.reply === 'declined' || s.ui === 'conflict' ? 520 : 560} mode="teacher" id={ABSENT} week={0} overlays={todayOverlays(s)} caption={`Thời khóa biểu tuần này của ${tLabel(ABSENT)}`} />}
+          <Timetable fill={s.cover.reply === 'declined' || s.cover.reply === 'exempt' || s.ui === 'conflict' ? 520 : 560} mode="teacher" id={ABSENT} week={0} overlays={todayOverlays(s)} caption={`Thời khóa biểu tuần này của ${tLabel(ABSENT)}`} />}
       </section>
     </div>
   )

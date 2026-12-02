@@ -8,7 +8,7 @@ Bản thử bấm được, có kịch bản sẵn: không gọi LLM, không có
 npm install && npm run dev
 ```
 
-Mở http://127.0.0.1:5273/ (cổng cố định). Ở góc phải thanh trên cùng có nút **DEV** để đổi vai trò (giáo viên, tổ trưởng, phó hiệu trưởng, quản trị), trạng thái màn hình (đang tải, trống, trợ lý lỗi, người khác đã xử lý) và kiểu xem phương án (cover flow 3D hoặc phẳng). Nút này chỉ dành cho người làm thử, không thuộc sản phẩm.
+Mở http://127.0.0.1:5273/ (cổng cố định). Ở góc phải thanh trên cùng có nút **DEV** để đổi vai trò (giáo viên, tổ trưởng, phó hiệu trưởng, hiệu trưởng, quản trị), trạng thái màn hình (đang tải, trống, trợ lý lỗi, người khác đã xử lý) và kiểu xem phương án (cover flow 3D hoặc phẳng). Nút này chỉ dành cho người làm thử, không thuộc sản phẩm.
 
 Mỗi trạng thái đều mở thẳng được bằng địa chỉ, ví dụ:
 
@@ -20,6 +20,13 @@ Mỗi trạng thái đều mở thẳng được bằng địa chỉ, ví dụ:
 - `?role=head&flow=leave&step=submitted&ret=1`: gói bị trả lại; `&step=committed&held=1`: tiết phó hiệu trưởng giữ lại chờ tổ trưởng chốt
 - `?role=head&view=leave&cover=declined&ask=1`: tiết ngày mai đã gửi lời nhờ (tiết hôm nay thì "Phân công (gấp)")
 - `?role=teacher&view=timetable&peek=6D`: giáo viên xem lịch một lớp
+- `?login=1`: màn đăng nhập (email tổ trưởng có 2 vai trò nên được hỏi chọn vai; đổi vai và đăng xuất ở menu tài khoản)
+- `?role=teacher&flow=leave&step=committed&detail=current&mk=open&handover=draft`: dạy bù chưa có giờ, ghi chú bàn giao do trợ lý tách từ giáo án
+- `?role=teacher&view=approve&cover=exempt`: đã nhận dạy thay rồi xin miễn; `?role=head&view=leave&noshow=1`: người thay vắng, tiết quay lại cần người
+- `?role=principal&flow=leave&step=submitted`: Hiệu trưởng duyệt đơn như Phó hiệu trưởng (không có ủy quyền duyệt)
+- `?role=vice&view=audit`: Nhật ký (lọc, xuất CSV); `?role=teacher&view=audit`: trang không có quyền
+- `?role=admin&flow=import&step=applied&change=proposed`: sửa dữ liệu qua trợ lý sau khi đã nạp
+- `&confirm=submit`: trợ lý hỏi xác nhận trước khi gửi đơn; `&mem=0`: trợ lý chưa nhớ gì
 - `?role=admin&flow=import&step=review`: quản trị nhập file
 - `?state=conflict`, `?plans=flat`, `?instant=1` (tắt chuyển động), `?dev=0` (ẩn nút DEV)
 
@@ -47,3 +54,5 @@ cd ../.. && .venv/bin/python -I data/ui_v2_gen/gen.py && .venv/bin/python -I dat
 ```
 
 `leak.py` phải báo 0 trước khi dùng dữ liệu mới.
+
+Ảnh giới thiệu ở màn đăng nhập (`public/login/*.jpg`) chụp từ chính bản thử: `node scripts/login-assets.mjs` (cần `npm run dev`). Chụp lại khi giao diện đổi.

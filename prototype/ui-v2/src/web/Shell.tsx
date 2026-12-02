@@ -4,7 +4,7 @@ import { ChatPanel } from '../ui/Chat'
 import { DevPanel } from '../ui/Dev'
 import { useStore, type View } from '../state/store'
 import { bell } from '../state/derive'
-import { personOf, ROLE_LABEL } from '../data/scenario'
+import { ROLE_LABEL } from '../data/scenario'
 import { Overview } from './Overview'
 import { LeaveView } from './LeaveView'
 import { TimetablePage } from './Timetables'
@@ -12,15 +12,18 @@ import { InboxView } from './Inbox'
 import { ApprovePage } from './Today'
 import { ReportView } from './Report'
 import { ImportView } from './Import'
+import { AuditView } from './Audit'
+import { AccountMenu, Forbidden } from '../ui/Account'
 import type { Role } from '../data/types'
 
 const NAV: Record<Role, { v: View; l: string; i: string }[]> = {
   teacher: [{ v: 'overview', l: 'Tổng quan', i: 'home' }, { v: 'timetable', l: 'Thời khóa biểu', i: 'calendar' }, { v: 'leave', l: 'Đơn của tôi', i: 'file' }, { v: 'approve', l: 'Việc cần trả lời', i: 'check' }, { v: 'inbox', l: 'Lịch sử', i: 'clock' }],
   head: [{ v: 'overview', l: 'Tổng quan', i: 'home' }, { v: 'timetable', l: 'Thời khóa biểu', i: 'calendar' }, { v: 'leave', l: 'Đơn trong tổ', i: 'file' }, { v: 'inbox', l: 'Lịch sử', i: 'clock' }, { v: 'report', l: 'Báo cáo', i: 'chart' }],
-  vice: [{ v: 'overview', l: 'Tổng quan', i: 'home' }, { v: 'timetable', l: 'Thời khóa biểu', i: 'calendar' }, { v: 'leave', l: 'Đơn cần duyệt', i: 'file' }, { v: 'inbox', l: 'Lịch sử', i: 'clock' }, { v: 'report', l: 'Báo cáo', i: 'chart' }],
-  admin: [{ v: 'import', l: 'Nhập dữ liệu', i: 'upload' }, { v: 'timetable', l: 'Thời khóa biểu', i: 'calendar' }, { v: 'report', l: 'Báo cáo', i: 'chart' }],
+  vice: [{ v: 'overview', l: 'Tổng quan', i: 'home' }, { v: 'timetable', l: 'Thời khóa biểu', i: 'calendar' }, { v: 'leave', l: 'Đơn cần duyệt', i: 'file' }, { v: 'inbox', l: 'Lịch sử', i: 'clock' }, { v: 'report', l: 'Báo cáo', i: 'chart' }, { v: 'audit', l: 'Nhật ký', i: 'eye' }],
+  principal: [{ v: 'overview', l: 'Tổng quan', i: 'home' }, { v: 'timetable', l: 'Thời khóa biểu', i: 'calendar' }, { v: 'leave', l: 'Đơn cần duyệt', i: 'file' }, { v: 'inbox', l: 'Lịch sử', i: 'clock' }, { v: 'report', l: 'Báo cáo', i: 'chart' }, { v: 'audit', l: 'Nhật ký', i: 'eye' }],
+  admin: [{ v: 'import', l: 'Dữ liệu trường', i: 'upload' }, { v: 'timetable', l: 'Thời khóa biểu', i: 'calendar' }, { v: 'report', l: 'Báo cáo', i: 'chart' }, { v: 'audit', l: 'Nhật ký', i: 'eye' }],
 }
-const TITLE: Record<string, string> = { overview: 'Tổng quan', timetable: 'Thời khóa biểu', leave: 'Đơn nghỉ', inbox: 'Lịch sử', approve: 'Việc cần trả lời', report: 'Báo cáo', import: 'Nhập dữ liệu' }
+const TITLE: Record<string, string> = { overview: 'Tổng quan', timetable: 'Thời khóa biểu', leave: 'Đơn nghỉ', inbox: 'Lịch sử', approve: 'Việc cần trả lời', report: 'Báo cáo', import: 'Dữ liệu trường', audit: 'Nhật ký' }
 
 const CHAT_W = { min: 280, max: 620, def: 340, key: 'ui-v2.chatW' }
 function useChatWidth() {
@@ -84,10 +87,10 @@ function Resizer({ w, set }: { w: number; set: (v: number) => void }) {
 /** Tràn màn hình: nền pastel cố định (lớp 1) > thanh điều hướng trên cùng kiểu Waybar, tối đặc (lớp 2) + chat kính sáng (lớp 3) > nội dung trắng đặc (lớp 4). */
 export function WebShell() {
   const { s, d } = useStore()
-  const who = personOf(s.role)
   const { n, target } = bell(s)
-  const view = NAV[s.role].some((x) => x.v === s.view) ? s.view : NAV[s.role][0].v
-  const initials = who.name.split(' ').slice(-2).map((w) => w[0]).join('')
+  const forbidden = !NAV[s.role].some((x) => x.v === s.view)
+  const view = forbidden ? NAV[s.role][0].v : s.view
+  const forWho = (Object.keys(NAV) as Role[]).filter((r) => NAV[r].some((x) => x.v === s.view)).map((r) => ROLE_LABEL[r].toLowerCase()).join(', ') || 'vai trò khác'
   const [chatW, setChatW] = useChatWidth()
   return (
     <div className="app-frame">
@@ -100,10 +103,7 @@ export function WebShell() {
           <button type="button" onClick={() => d({ t: 'patch', v: { view: target } })} aria-label={n ? `Thông báo: ${n} việc chờ bạn. Mở` : 'Không có việc mới. Mở Lịch sử'} className="relative grid size-10 place-items-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20">
             <Icon n="bell" size={18} />{n > 0 && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-white text-[11px] font-semibold text-ink">{n}</span>}
           </button>
-          <div className="flex items-center gap-2 rounded-full border border-white/25 bg-white/10 p-0.5 min-[1280px]:pr-3">
-            <span className="grid size-9 place-items-center rounded-full bg-white text-[13px] font-semibold text-ink" title={`${who.name} · ${who.title}`}><span aria-hidden="true">{initials}</span><span className="sr-only min-[1280px]:hidden">{who.name}, {who.title}</span></span>
-            <span className="hidden leading-tight min-[1280px]:block"><span className="block whitespace-nowrap text-[13px] font-semibold">{who.name}</span><span className="hidden max-w-[180px] truncate text-xs text-white/75 min-[1500px]:block" title={who.title}>{who.title}</span></span>
-          </div>
+          <AccountMenu />
           <DevPanel />
         </div>
       </header>
@@ -112,12 +112,13 @@ export function WebShell() {
         <Resizer w={chatW} set={setChatW} />
         <main className="flex min-w-0 flex-1 flex-col gap-4 min-[1100px]:min-h-[calc(100dvh-90px)]" aria-label={ROLE_LABEL[s.role]}>
           <div>
-            <h1 className="on-bg text-[44px] font-semibold leading-[1.1] tracking-[-0.02em]">{NAV[s.role].find((x) => x.v === view)?.l ?? TITLE[view]}</h1>
+            <h1 className="on-bg text-[44px] font-semibold leading-[1.1] tracking-[-0.02em]">{forbidden ? 'Không có quyền' : NAV[s.role].find((x) => x.v === view)?.l ?? TITLE[view]}</h1>
             <p className="on-bg-2 mt-1 text-[15px]">Thứ Tư, 02/12/2026 · {ROLE_LABEL[s.role]}</p>
           </div>
           <PageBar items={NAV[s.role]} view={view} go={(v) => d({ t: 'patch', v: { view: v } })} />
           {/* Trang luôn giãn hết chiều cao còn lại: phần tử gốc của trang lấy flex-1 */}
           <div className="flex flex-1 flex-col *:flex-1">
+            {forbidden ? <Forbidden forWho={forWho} home={() => d({ t: 'patch', v: { view: NAV[s.role][0].v } })} /> : <>
             {view === 'overview' && <Overview />}
             {view === 'timetable' && <TimetablePage />}
             {view === 'leave' && <LeaveView />}
@@ -125,6 +126,8 @@ export function WebShell() {
             {view === 'inbox' && <InboxView />}
             {view === 'report' && <ReportView />}
             {view === 'import' && <ImportView />}
+            {view === 'audit' && <AuditView />}
+            </>}
           </div>
         </main>
       </div>

@@ -1,8 +1,9 @@
+import { isBGH } from '../data/types'
 import { ABSENT, COVER_REQ, TODAY_ABSENT, TODAY_COMMITTED, TODAY_PKG, openSlots } from '../data/scenario'
 import { DAY_NAMES, periodLabel } from '../data/dates'
 import { tLabel } from '../data/school'
 import type { SubjectId } from '../data/types'
-import { effectivePlan, isException, pkg, type State, type View } from './store'
+import { coverOpen, effectivePlan, isException, pkg, type State, type View } from './store'
 
 export type Status = 'pending' | 'proposed' | 'committed'
 export interface Overlay {
@@ -79,7 +80,7 @@ export function todayOverlays(s?: State): Map<string, Overlay> {
   const m = new Map<string, Overlay>()
   if (s) coverOverlays(s, m)
   for (const pp of TODAY_PKG) {
-    const done = TODAY_COMMITTED.has(pp.key)
+    const done = TODAY_COMMITTED.has(pp.key) && !s?.noshow[pp.key]
     const plan = pp.plans.find((p) => p.kind === pp.recommended) ?? pp.plans[0]
     const c = pp.cell
     if (done) {
@@ -114,7 +115,7 @@ export const unusedPrefs = (s: State) => pkg(s).filter((p) => prefOutcome(s, p.k
 function coverOverlays(s: State, m: Map<string, Overlay>) {
   const { cell: c, day, from } = COVER_REQ
   const r = s.cover.reply
-  if (r === 'declined') {
+  if (r === 'declined' || r === 'exempt') {
     const pk = s.picks.coverReq, ask = s.asks.coverReq
     put(m, ovKey('class', c.class, day, c.period), pk ? { status: 'committed', label: `${tLabel(pk)} thay`, short: `${tLabel(pk)} thay` } : ask ? { status: 'proposed', label: `Đã nhờ ${tLabel(ask)}, chờ trả lời`, short: 'Chờ nhận' } : { status: 'pending', label: 'Đang tìm người khác', short: 'Tìm người khác' })
     return
@@ -135,17 +136,30 @@ export function bell(s: State): { n: number; target: View } {
   if (s.role === 'teacher') {
     const cover = s.cover.reply === 'pending' && s.ui !== 'conflict' ? 1 : 0
     const result = ph === 'committed' && !s.seen.result ? 1 : 0
-    return { n: cover + result, target: cover ? 'approve' : result ? 'leave' : 'inbox' }
+    const mk = makeupTodo(s) ? 1 : 0
+    return { n: cover + result + mk, target: cover || mk ? 'approve' : result ? 'leave' : 'inbox' }
   }
   if (s.role === 'head') {
-    const slots = s.ui === 'conflict' ? 0 : openSlots(s.cover.reply === 'declined').filter((x) => !s.picks[x.key] && !s.asks[x.key]).length
+    const slots = s.ui === 'conflict' ? 0 : openSlots(coverOpen(s), s.noshow).filter((x) => !s.picks[x.key] && !s.asks[x.key]).length
     const pack = ph === 'submitted' && (L.returned || exceptionKeys(s).length) ? 1 : ph === 'committed' && L.held.length ? 1 : 0
     const n = slots + pack
     return { n, target: n ? 'leave' : 'inbox' }
   }
-  if (s.role === 'vice') {
+  if (isBGH(s.role)) {
     const n = (ph === 'submitted' && !L.returned && s.ui !== 'conflict' ? 1 : 0) + (L.cancelReq ? 1 : 0)
     return { n, target: n ? 'leave' : 'inbox' }
   }
   return { n: 0, target: 'inbox' }
 }
+
+/** Tiết dạy bù sau khi đơn đã duyệt: chưa hẹn giờ (giáo viên cần hẹn), đã hẹn, đã dạy bù. */
+export function makeupRows(s: State) {
+  if (s.leave.phase !== 'committed') return []
+  return pkg(s).filter((p) => effectivePlan(s, p.key)?.kind === 'makeup' && !s.leave.held.includes(p.key)).map((p) => {
+    const mk = effectivePlan(s, p.key)!.makeup
+    return { pp: p, slot: mk ? `${mk.week ?? 1}|${mk.day}|${mk.period}` : null, done: s.leave.makeupDone.includes(p.key) }
+  })
+}
+export const makeupTodo = (s: State) => makeupRows(s).filter((r) => !r.slot).length
+/** Số tiết chưa có ghi chú bàn giao (người nghỉ viết cho người dạy thay). */
+export const handoverMissing = (s: State) => (s.leave.phase === 'idle' || s.leave.phase === 'drafting' ? 0 : pkg(s).filter((p) => !s.leave.handover[p.key]?.trim()).length)

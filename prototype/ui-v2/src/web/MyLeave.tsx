@@ -3,7 +3,8 @@ import { Icon } from '../ui/Icon'
 import { Badge, Banner, Button, Dialog, Skeleton, type Tone } from '../ui/kit'
 import { CoverFlow, slotLabel } from './PlanPanel'
 import { Stepper } from './LeaveView'
-import { ABSENT, PAST_LEAVES, STAFF, makeupOptions } from '../data/scenario'
+import { HandoverSection, MakeupSection } from './AfterLeave'
+import { ABSENT, PAST_LEAVES, makeupOptions } from '../data/scenario'
 import { DAYS_W, DAY_NAMES, dateOf, fmt, periodLabel, weekLabel } from '../data/dates'
 import { SUBJECTS } from '../data/subjects'
 import { tLabel } from '../data/school'
@@ -25,7 +26,7 @@ export function leaveCards(s: State): LeaveCard[] {
   const cur: LeaveCard = ph === 'idle'
     ? { id: 'new', type: 'Đơn mới', date: '', periods: 0, reason: '', status: 'Chưa có', tone: 'neutral' }
     : { id: 'current', ...base,
-        status: ph === 'drafting' ? 'Trợ lý đang soạn' : ph === 'draft' ? 'Nháp, chưa gửi' : ph === 'submitted' ? (L.returned ? 'Đang được bố trí lại' : `Chờ ${STAFF.vice.title} duyệt`) : L.cancelReq ? 'Chờ duyệt hủy nghỉ' : L.held.length ? `Đã duyệt, ${L.held.length} tiết chờ chốt` : 'Đã duyệt lúc 08:35',
+        status: ph === 'drafting' ? 'Trợ lý đang soạn' : ph === 'draft' ? 'Nháp, chưa gửi' : ph === 'submitted' ? (L.returned ? 'Đang được bố trí lại' : `Chờ Ban Giám hiệu duyệt`) : L.cancelReq ? 'Chờ duyệt hủy nghỉ' : L.held.length ? `Đã duyệt, ${L.held.length} tiết chờ chốt` : 'Đã duyệt lúc 08:35',
         tone: ph === 'committed' && !L.cancelReq ? 'committed' : ph === 'submitted' || L.cancelReq ? 'pending' : 'neutral' }
   const gone: LeaveCard[] = L.withdrawn ? [{ id: 'withdrawn', ...base, status: 'Đã rút', tone: 'neutral' }] : []
   return [...past, ...gone, cur]
@@ -205,8 +206,10 @@ function Detail({ id }: { id: string }) {
         </ul>
         {ph !== 'committed' && <p className="mt-2 text-[13px] text-ink-2">Tổ trưởng và Ban Giám hiệu bố trí người dạy cho từng tiết. Bạn sẽ được báo khi đơn được duyệt. Giờ dạy bù bạn gợi ý chỉ là gợi ý (trong tuần nghỉ hoặc tuần sau, lúc cả bạn và lớp đều trống). Nếu người duyệt không dùng, bạn sẽ được báo lý do.</p>}
         {ph === 'committed' && !L.cancelReq && <p className="mt-2 text-[13px] text-ink-2">Bạn nhớ bàn giao bài cho người dạy thay trước ngày nghỉ.</p>}
-        {L.cancelReq && <p className="mt-2 rounded-lg bg-pending-bg px-3 py-2 text-[13.5px] font-semibold text-pending">Bạn đã xin hủy nghỉ. Chờ {STAFF.vice.title} đồng ý; trong lúc chờ, lịch dạy thay vẫn giữ nguyên.</p>}
+        {L.cancelReq && <p className="mt-2 rounded-lg bg-pending-bg px-3 py-2 text-[13.5px] font-semibold text-pending">Bạn đã xin hủy nghỉ. Chờ Ban Giám hiệu đồng ý; trong lúc chờ, lịch dạy thay vẫn giữ nguyên.</p>}
       </section>
+      <MakeupSection />
+      <HandoverSection />
     </div>
   )
 }
@@ -236,8 +239,8 @@ export function LeaveDetailDialog({ sheet = false }: { sheet?: boolean }) {
       </>}>
       {confirm ? (
         <p className="text-[15px] text-ink">{confirm === 'withdraw'
-          ? `Rút đơn ${s.leave.type.toLowerCase()} ${leaveDate(s)}? Đơn chưa duyệt nên rút ngay; tổ trưởng và ${STAFF.vice.title} được báo.`
-          : `Đơn đã duyệt và người dạy thay đã được báo. Xin hủy nghỉ cần ${STAFF.vice.title} đồng ý; khi đồng ý, người dạy thay được báo là không cần dạy nữa.`}</p>
+          ? `Rút đơn ${s.leave.type.toLowerCase()} ${leaveDate(s)}? Đơn chưa duyệt nên rút ngay; tổ trưởng và Ban Giám hiệu được báo.`
+          : `Đơn đã duyệt và người dạy thay đã được báo. Xin hủy nghỉ cần Ban Giám hiệu đồng ý; khi đồng ý, người dạy thay được báo là không cần dạy nữa.`}</p>
       ) : <Detail id={id} />}
     </Dialog>
   )

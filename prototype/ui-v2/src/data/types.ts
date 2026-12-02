@@ -47,5 +47,8 @@ export interface Fixture {
   }
   stats: { cells: number; lessons: number }
 }
-export type Role = 'teacher' | 'head' | 'vice' | 'admin' // "được nhờ dạy thay" là tình huống của giáo viên, không phải vai riêng
+export type Role = 'teacher' | 'head' | 'vice' | 'principal' | 'admin' // "được nhờ dạy thay" là tình huống của giáo viên, không phải vai riêng
 export type PlanKind = 'sub' | 'swap' | 'makeup'
+
+/** Ban Giám hiệu: Hiệu trưởng và Phó hiệu trưởng đều duyệt đơn nghỉ (không có ủy quyền duyệt). */
+export const isBGH = (r: Role) => r === 'vice' || r === 'principal'

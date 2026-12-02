@@ -1,3 +1,4 @@
+import { isBGH } from '../data/types'
 import { Icon } from '../ui/Icon'
 import { Badge, EmptyState, Skeleton } from '../ui/kit'
 import { Legend, Timetable } from '../ui/Timetable'
@@ -26,7 +27,7 @@ export function Briefing({ role }: { role: Role }) {
       <div className="flex flex-wrap items-center gap-2"><Badge tone="info" icon="spark">Tóm tắt buổi sáng của trợ lý</Badge><span className="text-[13px] font-medium text-ink-2">Thứ Tư, 02/12/2026</span></div>
       <h2 id="brief-h" className="mt-2 text-2xl font-extrabold">{l.head}</h2>
       <p className="mt-1 text-ink-2">{l.sub}</p>
-      {(role === 'head' || role === 'vice') && (
+      {(role === 'head' || isBGH(role)) && (
         <ul className="mt-3 grid gap-2 md:grid-cols-3">
           {TODAY_PKG.map((p) => {
             const done = isDone(p.key)

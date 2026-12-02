@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Icon } from '../ui/Icon'
 import { Badge, Banner, Button, Dialog } from '../ui/kit'
-import { openSlots, type OpenSlot } from '../data/scenario'
-import { BELL, DAY_NAMES, periodLabel } from '../data/dates'
+import { TODAY_COMMITTED, TODAY_PKG, openSlots, type OpenSlot } from '../data/scenario'
+import { BELL, DAY_NAMES, hhmm, periodLabel } from '../data/dates'
 import { useNow } from '../ui/useNow'
 import { SUBJECTS } from '../data/subjects'
 import { tLabel } from '../data/school'
-import { useStore } from '../state/store'
+import { coverOpen, useStore } from '../state/store'
 
 /** Trang "Đơn trong tổ" của tổ trưởng, nằm TRÊN CÙNG vì gấp nhất: tiết cần người.
  *  Quy tắc: tiết hôm nay (gấp) thì PHÂN CÔNG thẳng; tiết ngày khác thì GỬI LỜI NHỜ, người được nhờ nhận / không nhận.
@@ -18,9 +18,38 @@ function countdown(period: number, now: number) {
   const m = a - now
   return { text: m < 60 ? `Còn ${m} phút nữa vào tiết` : `Còn ${Math.floor(m / 60)} giờ ${m % 60} phút nữa vào tiết`, late: m <= 30 }
 }
+/** Tiết hôm nay đã có người: trạng thái theo giờ (sắp dạy, đang dạy, đã dạy). Hết tiết không ai báo gì thì tự ghi "đã dạy".
+ *  Người thay không có mặt thì tổ trưởng báo vắng, tiết quay lại "Tiết cần người" để phân công gấp. */
+export function TodayStatus() {
+  const { s, d } = useStore()
+  const now = useNow()
+  const rows = TODAY_PKG.filter((p) => (TODAY_COMMITTED.has(p.key) || s.picks[p.key]) && !s.noshow[p.key])
+  if (!rows.length || s.ui === 'empty') return null
+  return (
+    <section className="surface p-4" aria-labelledby="ts-h">
+      <h2 id="ts-h" className="mb-2 text-lg font-semibold">Hôm nay đã bố trí</h2>
+      <ul className="space-y-2">
+        {rows.map((p) => {
+          const plan = p.plans.find((x) => x.kind === p.recommended) ?? p.plans[0]
+          const who = s.picks[p.key] ?? plan.who
+          const [a, b] = BELL[p.cell.period]
+          const st = now >= b ? { t: 'Đã dạy (tự ghi)', tone: 'committed' as const } : now >= a ? { t: 'Đang dạy', tone: 'info' as const } : { t: `Sắp dạy, vào lúc ${hhmm(a)}`, tone: 'neutral' as const }
+          return (
+            <li key={p.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5">
+              <p className="min-w-[220px] flex-1 text-[15px] text-ink"><b>Lớp {p.cell.class} · {periodLabel(p.cell.period)}</b><span className="block text-[13.5px] text-ink-2">{plan.kind === 'swap' ? 'Đổi tiết với' : plan.kind === 'makeup' ? 'Coi lớp:' : 'Dạy thay:'} {who ? tLabel(who) : 'tự học'}</span></p>
+              <Badge tone={st.tone} icon={st.tone === 'committed' ? 'check' : 'clock'}>{st.t}</Badge>
+              {now < b && <Button v="secondary" icon="warn" className="!min-h-11" onClick={() => d({ t: 'patch', v: { noshow: { ...s.noshow, [p.key]: true }, picks: Object.fromEntries(Object.entries(s.picks).filter(([k]) => k !== p.key)) } })}>Báo người thay vắng</Button>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 export function OpenSlots() {
   const { s, d } = useStore()
-  const slots = s.ui === 'empty' ? [] : openSlots(s.cover.reply === 'declined')
+  const slots = s.ui === 'empty' ? [] : openSlots(coverOpen(s), s.noshow)
   const [open, setOpen] = useState<OpenSlot | null>(null)
   const [who, setWho] = useState('')
   if (!slots.length) return null
@@ -45,7 +74,7 @@ export function OpenSlots() {
             <li key={x.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5" style={{ borderLeft: `6px solid ${subj?.bg ?? '#c4c9c6'}` }}>
               <div className="min-w-[220px] flex-1">
                 <p className="text-[15px] font-semibold text-ink">Lớp {x.cell.class} · {subj?.name} · {periodLabel(x.cell.period)} {x.date} ({DAY_NAMES[x.cell.day]})</p>
-                <p className="text-[13.5px] text-ink-2">{x.key === 'coverReq' ? `${tLabel(x.absent)} nghỉ; giáo viên được nhờ đã báo không nhận` : `${tLabel(x.absent)} nghỉ ốm`}</p>
+                <p className="text-[13.5px] text-ink-2">{x.key === 'coverReq' ? (s.cover.reply === 'exempt' ? `${tLabel(x.absent)} nghỉ; người đã nhận dạy thay xin miễn (${s.cover.reason || 'việc đột xuất'})` : `${tLabel(x.absent)} nghỉ; giáo viên được nhờ đã báo không nhận`) : s.noshow[x.key] ? `${tLabel(x.absent)} nghỉ ốm; người được phân công không có mặt` : `${tLabel(x.absent)} nghỉ ốm`}</p>
                 {cd && !pk && <p className={`mt-0.5 flex items-center gap-1 text-[13.5px] font-semibold ${cd.late ? 'text-danger' : 'text-pending'}`}><Icon n="clock" size={14} />{cd.text}</p>}
               </div>
               {pk ? <Badge tone="committed" icon="check">Đã phân công: {tLabel(pk)}</Badge> : ask ? <Badge tone="pending" icon="clock">Đã nhờ {tLabel(ask)}, chờ trả lời</Badge> : null}

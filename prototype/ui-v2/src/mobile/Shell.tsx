@@ -8,6 +8,7 @@ import { MOverview, MTimetable } from './Overview'
 import { MLeave } from './Leave'
 import { EmptyState } from '../ui/kit'
 import { bell } from '../state/derive'
+import { AccountMenu } from '../ui/Account'
 import { InboxView } from '../web/Inbox'
 import { ApprovePage } from '../web/Today'
 
@@ -15,6 +16,7 @@ const TABS: Record<Role, { v: View; l: string; i: string }[]> = {
   teacher: [{ v: 'overview', l: 'Tổng quan', i: 'home' }, { v: 'timetable', l: 'Lịch', i: 'calendar' }, { v: 'leave', l: 'Đơn', i: 'file' }, { v: 'approve', l: 'Trả lời', i: 'check' }],
   head: [{ v: 'overview', l: 'Hôm nay', i: 'home' }, { v: 'timetable', l: 'Lịch', i: 'calendar' }, { v: 'leave', l: 'Đơn', i: 'file' }],
   vice: [{ v: 'overview', l: 'Hôm nay', i: 'home' }, { v: 'timetable', l: 'Lịch', i: 'calendar' }, { v: 'leave', l: 'Cần duyệt', i: 'file' }],
+  principal: [{ v: 'overview', l: 'Hôm nay', i: 'home' }, { v: 'timetable', l: 'Lịch', i: 'calendar' }, { v: 'leave', l: 'Cần duyệt', i: 'file' }],
   admin: [{ v: 'import', l: 'Nhập', i: 'upload' }],
 }
 
@@ -34,6 +36,7 @@ export function MobileShell() {
         <button type="button" onClick={() => d({ t: 'patch', v: { view: target } })} aria-label={n ? `Thông báo: ${n} mới. Mở` : 'Lịch sử và thông báo'} className="relative grid size-11 place-items-center rounded-full bg-btn-primary text-white">
           <Icon n="bell" size={18} />{n > 0 && <span className="absolute -right-0.5 -top-0.5 grid size-5 place-items-center rounded-full bg-white text-[11px] font-semibold text-ink ring-1 ring-ink">{n}</span>}
         </button>
+        <AccountMenu mobile />
         <DevPanel />
       </header>
       <main className="flex-1 space-y-3 px-4 pb-36" aria-label="Nội dung">

@@ -5,6 +5,7 @@ import { fx, T, tLabel, teacherName } from '../data/school'
 import { num1, periodLabel, DAY_NAMES } from '../data/dates'
 import { TODAY_COMMITTED, TODAY_PKG } from '../data/scenario'
 import { useStore } from '../state/store'
+import { DataChange } from './DataChange'
 
 const FILES = [
   { n: 'thoi-khoa-bieu-hoc-ki-1-lan-5-tuan-13.xls', k: 'Thời khóa biểu', d: 'Lần 5 · tuần 13' },
@@ -91,6 +92,7 @@ export function ImportView() {
           {conflictCases.length} ca dạy thay đã chốt bị ảnh hưởng đã được lập lại phương án và gửi cho tổ trưởng. {R.diff.changed.length} thay đổi giữa Lần 3 và Lần 4 đã được ghi nhận.
         </Banner>
       )}
+      {im.phase === 'applied' && <DataChange />}
 
       {(im.phase === 'review' || im.phase === 'applied') && (
         <>

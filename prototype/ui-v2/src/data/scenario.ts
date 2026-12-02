@@ -38,6 +38,7 @@ export const PAST_LEAVES = [
 // Người ngoài thời khóa biểu (đã đặt tên giả, không phải người thật)
 export const STAFF = {
   vice: { name: 'Lục Bảo Quân', title: 'Phó hiệu trưởng', female: false },
+  principal: { name: 'Tạ Minh Khuê', title: 'Hiệu trưởng', female: true },
   admin: { name: 'Khuất Kỳ Phụng', title: 'Văn phòng · quản trị dữ liệu', female: true },
 }
 
@@ -68,16 +69,17 @@ export const personOf = (role: Role): { id: string; name: string; title: string 
   if (role === 'teacher') return { id: ABSENT, name: T.get(ABSENT)!.name, title: 'Giáo viên' }
   if (role === 'head') return { id: HEAD, name: T.get(HEAD)!.name, title: 'Tổ trưởng chuyên môn Ngữ văn' }
   if (role === 'vice') return { id: 'vice', name: STAFF.vice.name, title: STAFF.vice.title }
+  if (role === 'principal') return { id: 'principal', name: STAFF.principal.name, title: STAFF.principal.title }
   return { id: 'admin', name: STAFF.admin.name, title: STAFF.admin.title }
 }
 export const ROLE_LABEL: Record<Role, string> = {
-  teacher: 'Giáo viên', head: 'Tổ trưởng chuyên môn', vice: 'Phó hiệu trưởng (duyệt)', admin: 'Quản trị dữ liệu',
+  teacher: 'Giáo viên', head: 'Tổ trưởng chuyên môn', vice: 'Phó hiệu trưởng (duyệt)', principal: 'Hiệu trưởng (duyệt)', admin: 'Quản trị dữ liệu',
 }
 
 /** Tiết tổ trưởng cần chọn người (trang "Đơn trong tổ"): tiết hôm nay chưa chốt, và tiết dạy thay ngày mai nếu giáo viên được nhờ không nhận. */
 export interface OpenSlot { key: string; cell: Cell; absent: string; date: string; urgent: boolean; candidates: Candidate[] } // urgent: tiết hôm nay, phân công thẳng; còn lại gửi lời nhờ
-export function openSlots(coverDeclined: boolean): OpenSlot[] {
-  const out: OpenSlot[] = TODAY_PKG.filter((p) => !TODAY_COMMITTED.has(p.key)).map((p) => ({ key: p.key, cell: p.cell, absent: TODAY_ABSENT, date: 'hôm nay', urgent: true, candidates: p.candidates }))
+export function openSlots(coverDeclined: boolean, noshow: Record<string, boolean> = {}): OpenSlot[] {
+  const out: OpenSlot[] = TODAY_PKG.filter((p) => !TODAY_COMMITTED.has(p.key) || noshow[p.key]).map((p) => ({ key: p.key, cell: p.cell, absent: TODAY_ABSENT, date: 'hôm nay', urgent: true, candidates: p.candidates }))
   if (coverDeclined) {
     const c = COVER_REQ.cell
     out.push({ key: 'coverReq', cell: c, absent: COVER_REQ.from, date: 'ngày mai', urgent: false, candidates: scoreCandidates(c, COVER_REQ.from, new Map()).filter((x) => x.id !== ABSENT).slice(0, 8) })

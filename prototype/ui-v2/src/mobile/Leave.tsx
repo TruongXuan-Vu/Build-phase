@@ -1,10 +1,11 @@
+import { isBGH } from '../data/types'
 import { useState } from 'react'
 import { Icon } from '../ui/Icon'
 import { Badge, Banner, Button, EmptyState, Skeleton } from '../ui/kit'
 import { Legend, Timetable } from '../ui/Timetable'
 import { PlanCard } from '../web/PlanPanel'
 import { CancelReq, DecisionBar, HeadTasks, Stepper } from '../web/LeaveView'
-import { ABSENT, STAFF } from '../data/scenario'
+import { ABSENT } from '../data/scenario'
 import { periodLabel } from '../data/dates'
 import { SUBJECTS } from '../data/subjects'
 import { tLabel } from '../data/school'
@@ -13,7 +14,7 @@ import { exceptionKeys, isException, leaveOverlays } from '../state/derive'
 import { effectivePlan, leaveDate, leaveScope, pkg, useStore } from '../state/store'
 import { useActions } from '../state/actions'
 import { LeaveDetailDialog, leaveCards } from '../web/MyLeave'
-import { OpenSlots } from '../web/OpenSlots'
+import { OpenSlots, TodayStatus } from '../web/OpenSlots'
 
 const KIND = { sub: 'Dạy thay', swap: 'Đổi tiết', makeup: 'Tự học · dạy bù' } as const
 
@@ -22,25 +23,25 @@ export function MLeave() {
   const act = useActions()
   const L = s.leave
   const [open, setOpen] = useState<string | null>(L.selected)
-  const canEdit = s.role === 'head' || s.role === 'vice'
+  const canEdit = s.role === 'head' || isBGH(s.role)
   const exc = exceptionKeys(s)
   if (s.role === 'teacher' && s.ui !== 'loading' && s.ui !== 'empty' && !(L.phase === 'idle' && s.ui === 'agentError')) return <MMyLeave />
   if (s.ui === 'loading') return <div className="space-y-3"><Skeleton className="h-28" /><Skeleton className="h-64" /></div>
   if (L.phase === 'idle' || s.ui === 'empty') {
     return (
       <div className="space-y-3">
-        {s.role === 'head' && <OpenSlots />}
+        {s.role === 'head' && <><OpenSlots /><TodayStatus /></>}
         {s.ui === 'agentError' && <Banner tone="danger" title="Trợ lý đang không phản hồi">Bạn vẫn xem được lịch và chọn người bằng tay.</Banner>}
-        <EmptyState icon="inbox" title={s.role === 'vice' ? 'Chưa có gói nào chờ bạn duyệt' : 'Bạn chưa có đơn nghỉ nào'} text={s.role === 'teacher' ? 'Bấm "Hỏi trợ lý" rồi nói một câu, ví dụ "Em xin nghỉ thứ Ba tuần sau vì đi khám bệnh".' : 'Khi giáo viên gửi đơn, cả gói phương án sẽ hiện ở đây.'}
+        <EmptyState icon="inbox" title={isBGH(s.role) ? 'Chưa có gói nào chờ bạn duyệt' : 'Bạn chưa có đơn nghỉ nào'} text={s.role === 'teacher' ? 'Bấm "Hỏi trợ lý" rồi nói một câu, ví dụ "Em xin nghỉ thứ Ba tuần sau vì đi khám bệnh".' : 'Khi giáo viên gửi đơn, cả gói phương án sẽ hiện ở đây.'}
           action={s.ui === 'agentError' && s.role === 'teacher' ? <Button v="primary" big icon="edit" onClick={() => d({ t: 'leave', v: { phase: 'draft', text: 'Đơn tạo bằng tay', reason: '', detail: 'current' } })}>Tạo đơn thủ công</Button> : undefined} />
       </div>
     )
   }
   const drafting = L.phase === 'drafting'
-  const conflict = s.ui === 'conflict' && s.role === 'vice' && L.phase === 'submitted'
+  const conflict = s.ui === 'conflict' && isBGH(s.role) && L.phase === 'submitted'
   return (
-    <div className={`space-y-3 ${s.role === 'vice' && L.phase === 'submitted' ? 'pb-56' : ''}`}>{/* chừa chỗ cho thanh duyệt dính phía dưới */}
-      {s.role === 'head' && <OpenSlots />}
+    <div className={`space-y-3 ${isBGH(s.role) && L.phase === 'submitted' ? 'pb-56' : ''}`}>{/* chừa chỗ cho thanh duyệt dính phía dưới */}
+      {s.role === 'head' && <><OpenSlots /><TodayStatus /></>}
       <section className="surface-solid space-y-2 p-3">
         <p className="text-xs font-bold uppercase tracking-wide text-ink-3">Đơn {L.type.toLowerCase()}</p>
         <h2 className="text-lg font-extrabold leading-snug">{tLabel(ABSENT)} · {leaveDate(s)}</h2>
@@ -49,8 +50,8 @@ export function MLeave() {
         <details className="rounded-xl bg-neutral-bg p-2.5 text-[13.5px]"><summary className="flex min-h-11 cursor-pointer items-center gap-1.5 font-bold text-ink-2"><Icon n="book" size={15} />Căn cứ · {CITE.label}</summary><p className="mt-1 text-ink-2">{CITE.text}</p></details>
       </section>
       {s.role === 'head' && !drafting && <HeadTasks />}
-      {s.role === 'vice' && L.cancelReq && <CancelReq />}
-      {s.role === 'vice' && L.returned && L.phase === 'submitted' && <Banner tone="neutral" title="Bạn đã trả gói cho tổ trưởng">Lý do: “{L.returned}”.</Banner>}
+      {isBGH(s.role) && L.cancelReq && <CancelReq />}
+      {isBGH(s.role) && L.returned && L.phase === 'submitted' && <Banner tone="neutral" title="Bạn đã trả gói cho tổ trưởng">Lý do: “{L.returned}”.</Banner>}
       {s.ui === 'agentError' && <Banner tone="danger" title="Trợ lý đang không phản hồi">Bạn vẫn chọn hoặc đổi người bằng tay bên dưới.</Banner>}
       {drafting ? (
         <section className="surface-solid space-y-2 p-3" aria-busy="true"><p className="font-bold text-pending">Trợ lý đang tìm người…</p><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /></section>
@@ -104,10 +105,10 @@ export function MLeave() {
       {!drafting && (
         <div className="fixed inset-x-0 bottom-[84px] z-20 px-4">
           {s.role === 'teacher' && L.phase === 'draft' && <Button v="primary" big icon="send" className="w-full shadow-xl" disabled={!pkg(s).length} onClick={act.submit}>Gửi đơn ({pkg(s).length} tiết)</Button>}
-          {s.role === 'teacher' && L.phase === 'submitted' && <div className="rounded-2xl bg-white p-3 shadow-xl"><Badge tone="pending" icon="clock">Chờ {STAFF.vice.title} duyệt</Badge></div>}
-          {s.role === 'vice' && L.phase === 'submitted' && !conflict && !L.returned && <DecisionBar edited={Object.values(L.edited).filter(Boolean).length} excCount={exc.length} conflict={false} />}
+          {s.role === 'teacher' && L.phase === 'submitted' && <div className="rounded-2xl bg-white p-3 shadow-xl"><Badge tone="pending" icon="clock">Chờ Ban Giám hiệu duyệt</Badge></div>}
+          {isBGH(s.role) && L.phase === 'submitted' && !conflict && !L.returned && <DecisionBar edited={Object.values(L.edited).filter(Boolean).length} excCount={exc.length} conflict={false} />}
           {conflict && <Banner tone="pending" title="Người khác đã xử lý gói này" action={<Button v="primary" className="!min-h-11" onClick={() => d({ t: 'patch', v: { ui: 'normal' } })}>Xem</Button>}>Đã duyệt lúc 08:31.</Banner>}
-          {L.phase === 'committed' && (s.role === 'vice' || s.role === 'teacher') && <div className="rounded-2xl bg-white p-3 shadow-xl"><Badge tone="committed">Đã duyệt lúc 08:35</Badge></div>}
+          {L.phase === 'committed' && (isBGH(s.role) || s.role === 'teacher') && <div className="rounded-2xl bg-white p-3 shadow-xl"><Badge tone="committed">Đã duyệt lúc 08:35</Badge></div>}
         </div>
       )}
     </div>
