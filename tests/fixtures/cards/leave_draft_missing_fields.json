@@ -19,7 +19,7 @@
       "delegation_id": null,
       "version": null,
       "title": "Bản nháp đơn xin nghỉ",
-      "subtitle": "Chưa lưu, chưa gửi. Kiểm tra rồi bấm Tạo đơn nháp.",
+      "subtitle": "Còn thiếu ngày bắt đầu, ngày kết thúc, lý do. Chưa lưu, chưa gửi. Xem, sửa nếu cần rồi tạo đơn nháp.",
       "badge": {
         "label": "Bản nháp",
         "tone": "neutral"
@@ -49,24 +49,6 @@
           "id": "create_draft",
           "label": "Tạo đơn nháp",
           "kind": "primary",
-          "method": "POST",
-          "path": "/api/v1/cases",
-          "headers": null,
-          "body_template": {
-            "leave_type": "annual",
-            "date_from": null,
-            "date_to": null,
-            "reason": null,
-            "urgent": false
-          },
-          "inputs": [],
-          "confirm": null,
-          "disabled_reason": "Còn thiếu ngày bắt đầu, ngày kết thúc, lý do; bấm \"Sửa rồi tạo đơn nháp\" để sửa ngay trên thẻ, hoặc trả lời trợ lý"
-        },
-        {
-          "id": "edit_create_draft",
-          "label": "Sửa rồi tạo đơn nháp",
-          "kind": "secondary",
           "method": "POST",
           "path": "/api/v1/cases",
           "headers": null,

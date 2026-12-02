@@ -4,10 +4,16 @@ Test tool chạy trên DB nằm ở tests/test_cases/test_agent_tools.py.
 """
 
 from datetime import date
+from typing import get_args
 
 from src.agents.guards import parse_dates
 from src.agents.tools import RISKY_TOOL_NAMES, TOOL_REGISTRY
+from src.agents.tools.school_data import DATASETS, Dataset
 from src.agents.verifier import UNVERIFIED_NOTE, WRITE_NOTE, verify
+
+
+def test_every_dataset_the_llm_may_name_has_a_reader():
+    assert set(DATASETS) == set(get_args(Dataset))
 
 
 def test_registry_has_only_domain_read_and_draft_tools():
@@ -26,6 +32,7 @@ def test_registry_has_only_domain_read_and_draft_tools():
         "cases_to_approve",
         "my_work_overview",
         "absences_in_range",
+        "read_school_data",
         "submit_my_leave",
         "propose_data_change",  # nhóm datachange: chỉ xem trước, không lưu
     }

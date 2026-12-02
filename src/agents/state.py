@@ -19,6 +19,7 @@ class AgentState(TypedDict, total=False):
     asker: str
     viewing: dict | None
     memory: list[str]
+    recent: list[str]
 
     iteration_count: int
     max_iterations: int

@@ -43,6 +43,13 @@ PERIOD_STATUS_LABELS: dict[str, str] = {
     "done": "Đã xong",
 }
 
+DRAFT_FIELD_LABELS: dict[str, str] = {
+    "leave_type": "loại nghỉ",
+    "date_from": "ngày bắt đầu",
+    "date_to": "ngày kết thúc",
+    "reason": "lý do",
+}
+
 AUDIT_ACTION_LABELS: dict[str, str] = {
     "case.create": "Tạo đơn",
     "case.update": "Sửa đơn",

@@ -130,6 +130,20 @@ def test_draft_reports_missing_fields_and_who_may_not_request(engine):
     assert not run(engine, "u-admin", "draft_leave_request", leave_type="ốm").ok
 
 
+@pytest.mark.parametrize(
+    ("args", "said"),
+    [
+        ({"date_from": "2026-12-05", "reason": "đám cưới"}, "Thứ Bảy 05/12/2026 không có ngày làm việc nào"),
+        ({"date_from": "2026-12-05", "date_to": "2026-12-06"}, "Thứ Bảy 05/12/2026 đến Chủ nhật 06/12/2026"),
+        ({"date_from": "2026-01-01", "leave_type": "việc riêng"}, "Thứ Năm 01/01/2026 không có ngày làm việc nào (01/01/2026 "),
+    ],
+)
+def test_a_day_nobody_works_needs_no_request_so_nothing_is_drafted(engine, args, said):
+    out = run(engine, "u-teacher", "draft_leave_request", **args)
+    assert out.draft is None and said.lower() in out.text.lower() and "không cần xin nghỉ" in out.text
+    assert "loại nghỉ" not in out.text and "Tạo đơn nháp" not in out.text
+
+
 # ---------- qua /chat/stream ----------
 
 
@@ -141,8 +155,10 @@ async def test_stream_drafts_a_leave_card_with_a_create_button(client, auth, age
     assert [c["type"] for c in cards] == ["leave_draft"]
     btn = next(a for a in cards[0]["actions"] if a["id"] == "create_draft")
     assert btn["disabled_reason"] is None and btn["path"] == "/api/v1/cases"
-    assert btn["body_template"] == {"leave_type": "sick", "date_from": "2026-11-23", "date_to": "2026-11-24",
-                                    "reason": "sốt", "urgent": False}  # fmt: skip
+    assert {i["name"]: i["default"] for i in btn["inputs"]} == {
+        "leave_type": "sick", "date_from": "2026-11-23", "date_to": "2026-11-24", "reason": "sốt",
+    }  # fmt: skip
+    assert btn["body_template"]["urgent"] is False
     done = next(d for e, d in events if e == "done")
     assert "PACK-LEAVE-SICK" in [c["id"] for c in done["citations"]]
     assert "draft_leave_request" not in r.text
@@ -184,13 +200,13 @@ async def test_a_thread_the_caller_cannot_see_is_ignored_not_leaked(client, auth
 
 
 async def test_a_draft_with_missing_fields_can_be_fixed_on_the_card(client, auth, agent, set_today):
-    """Thiếu ngày và lý do: nút tạo thẳng bị khóa, nhưng nút sửa mở biểu mẫu và POST /cases nhận giá trị đã điền."""
+    """Thẻ nháp chỉ có một nút: mở biểu mẫu điền sẵn phần đã biết, POST /cases nhận giá trị người dùng điền nốt."""
     set_today("2026-11-18")
     r = await client.post(STREAM, json={"message": DRAFT_BARE}, headers=auth("u-teacher"))
     card = next(d["card"] for e, d in parse(r.text) if e == "card")
-    create, edit = card["actions"]
-    assert create["id"] == "create_draft" and "Sửa rồi tạo đơn nháp" in create["disabled_reason"]
-    assert edit["id"] == "edit_create_draft" and edit["disabled_reason"] is None and edit["label"] == "Sửa rồi tạo đơn nháp"
+    assert "Còn thiếu ngày bắt đầu, ngày kết thúc, lý do" in card["subtitle"]
+    [edit] = card["actions"]
+    assert edit["id"] == "create_draft" and edit["disabled_reason"] is None and edit["label"] == "Tạo đơn nháp"
     inputs = {i["name"]: i for i in edit["inputs"]}
     assert list(inputs) == ["leave_type", "date_from", "date_to", "reason"] and all(i["required"] for i in inputs.values())
     assert inputs["leave_type"]["kind"] == "choice" and inputs["leave_type"]["default"] == "sick"

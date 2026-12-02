@@ -39,6 +39,7 @@ STEP_LABELS: dict[str, str] = {
     "explain_assignment": "Xem lý do bố trí tiết dạy thay",
     "cases_to_approve": "Xem đơn chờ bạn duyệt",
     "my_work_overview": "Xem việc trong ngày theo vai trò của bạn",
+    "read_school_data": "Xem thời khóa biểu và dữ liệu trường",
     "submit_my_leave": "Gửi đơn",
     "propose_data_change": "Soạn xem trước thay đổi dữ liệu trường",
 }
@@ -160,12 +161,14 @@ async def stream_events(
                     for ref in update.get("card_refs") or []:
                         if isinstance(ref, str) and ref not in refs:
                             refs.append(ref)
-                    if isinstance(update.get("draft_leave"), dict):
+                    if isinstance(update.get("draft_leave"), dict) and update["draft_leave"] != draft:
                         draft = update["draft_leave"]
+                        for card in await run_in_threadpool(build_cards, [], draft):
+                            yield "card", {"card": card.model_dump(mode="json")}
                     for c in update.get("citations") or []:
                         if isinstance(c, dict) and c.get("id") not in {x["id"] for x in citations}:
                             citations.append({k: c.get(k) for k in ("id", "source", "title", "text", "verified", "url")})
-        cards = await run_in_threadpool(build_cards, refs[:MAX_CARD_REFS], draft) if (refs or draft) else []
+        cards = await run_in_threadpool(build_cards, refs[:MAX_CARD_REFS], None) if refs else []
         for card in cards:
             yield "card", {"card": card.model_dump(mode="json")}
         if interrupts:

@@ -346,20 +346,43 @@ def compact(
 RESUME_TEXT = {"approve": "Đồng ý", "reject": "Không đồng ý"}
 
 
-def start_turn(bind, user: CurrentUser, message: str) -> list[str]:
+RECENT_MESSAGES = 6
+RECENT_WITHIN = timedelta(hours=2)
+MAX_RECENT_TEXT = 600
+_SPEAKER = {USER: "Người hỏi", ASSISTANT: "Trợ lý"}
+
+
+def recent_texts(session: Session, user: CurrentUser) -> list[str]:
+    """Vài tin vừa trao đổi, để hiểu câu nối tiếp. Tin từng bị guardrail chặn thì bỏ, không cho đi vòng ở lượt sau."""
+    since = clock.now() - RECENT_WITHIN
+    out = []
+    for m in history(session, user, RECENT_MESSAGES):
+        if m.role not in _SPEAKER or _aware(m.created_at) < since:
+            continue
+        try:
+            guardrails.check_input(m.text)
+        except GuardrailViolation:
+            continue
+        out.append(f"{_SPEAKER[m.role]}: {' '.join(m.text.split())[:MAX_RECENT_TEXT]}")
+    return out
+
+
+def start_turn(bind, user: CurrentUser, message: str) -> tuple[list[str], list[str]]:
+    """(điều trợ lý nhớ, các tin gần đây trước tin này)."""
     try:
         with Session(bind=bind, expire_on_commit=False) as s:
             try:
                 compact(s, user)
             except CompactionRacedError:
                 s.rollback()
+            recent = recent_texts(s, user)
             add_message(s, user, USER, message)
             items = memory_texts(s, user)
             s.commit()
-            return items
+            return items, recent
     except Exception:
         logger.exception("FAILED lưu tin nhắn trợ lý (đầu lượt) user=%s", user.id)
-        return []
+        return [], []
 
 
 def record(bind, user: CurrentUser, role: str, text: str) -> None:

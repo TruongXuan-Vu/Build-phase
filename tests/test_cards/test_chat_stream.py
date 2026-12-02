@@ -10,6 +10,7 @@ from src.models.schemas import AgentDecision
 from src.services import chat_stream
 from tests.conftest import ScriptedReasoner, make_test_graph
 from tests.test_cards import scenarios as sc
+from tests.test_cards.fixture_inputs import SCENARIOS
 
 STREAM = "/api/v1/chat/stream"
 RESUME = "/api/v1/chat/resume"
@@ -250,6 +251,23 @@ async def test_tokens_stream_only_from_the_answer_node_and_done_carries_the_veri
     events = [e async for e in chat_stream.stream_events(FakeAgent(chunks), {}, {}, "s1", lambda refs, draft: [])]
     assert [d["text"] for e, d in events if e == "token"] == ["Hiện ", "chưa có đơn."]
     assert events[-1] == ("done", {"session_id": "s1", "response": "Hiện chưa có đơn (đã kiểm).", "citations": []})
+
+
+async def test_the_draft_card_arrives_once_and_before_the_answer_is_written():
+    from langchain_core.messages import AIMessageChunk
+
+    draft = {"leave_type": "sick"}
+    act = {"tool_trace": [{"tool": "draft_leave_request", "output": "Đã soạn"}], "draft_leave": draft}
+    chunks = [
+        ("updates", {"act": act}),
+        ("updates", {"act": {**act, "tool_trace": act["tool_trace"] * 2}}),
+        ("messages", (AIMessageChunk(content="Đã soạn đơn."), {"langgraph_node": "finalize"})),
+        ("updates", {"finalize": {"response": "Đã soạn đơn."}}),
+    ]
+    card = SCENARIOS["leave_draft_ready"]().cards[0]
+    events = [e async for e in chat_stream.stream_events(FakeAgent(chunks), {}, {}, "s1", lambda _refs, d: [card] if d else [])]
+    names = [e for e, _ in events]
+    assert names.count("card") == 1 and names.index("card") < names.index("token")
 
 
 def test_step_text_says_what_was_looked_up_and_the_result_without_tool_names():
