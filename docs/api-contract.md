@@ -10,7 +10,7 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 - Tiền tố `/api/v1`, JSON UTF-8, thời gian ISO 8601, ngày `YYYY-MM-DD`.
 - Xác thực: `Authorization: Bearer <JWT>`. JWT chứa `user_id`, `tenant_id`, `role`.
 - Mọi truy vấn tự lọc theo `tenant_id` trong JWT; client không gửi `tenant_id`.
-- **Vai trò của route đọc từ domain pack** (`PACK_PATH`, mặc định `packs/truong-thcs.yaml`), tại thời điểm request: tạo/sửa/gửi/hủy đơn = `approval.requester_roles`; `/assignment`, `/exemption/resolve`, `/makeup`, `/substitutes` = `approval.coordinator_roles`; `/decision` = `approver_role` và `delegate_role` (khi `allow_delegation`); tạo và thu hồi ủy quyền = `approver_role`, xem ủy quyền = `approver_role` và `delegate_role`. Tên vai trò trong tài liệu này (`teacher`, `dept_head`, `bgh`, `principal`) là của pack Trường mẫu; đổi tên chỉ cần sửa YAML, tên cũ nhận `403`. Pack thiếu khóa vai trò bắt buộc hoặc sai thì server **không khởi động** (lỗi nêu đường dẫn khóa). Pack không có khối `substitute` (vd `packs/bo07.yaml`) thì `coordinator_roles` rỗng: các route bố trí trả `403` cho mọi người.
+- **Vai trò của route đọc từ domain pack** (`PACK_PATH`, mặc định `packs/truong-thcs.yaml`), tại thời điểm request: tạo/sửa/gửi/hủy đơn = `approval.requester_roles`; `/assignment`, `/exemption/resolve`, `/makeup`, `/substitutes` = `approval.coordinator_roles`; `/decision` và `/cancel-request/decision` = `approver_role` và `co_approver_role`; `/plan`, `/resubmit` = `approval.coordinator_roles`. Tên vai trò trong tài liệu này (`teacher`, `dept_head`, `bgh`, `principal`) là của pack Trường mẫu; đổi tên chỉ cần sửa YAML, tên cũ nhận `403`. Pack thiếu khóa vai trò bắt buộc hoặc sai thì server **không khởi động** (lỗi nêu đường dẫn khóa). Pack không có khối `substitute` (vd `packs/bo07.yaml`) thì `coordinator_roles` rỗng: các route bố trí trả `403` cho mọi người.
 - Ca ngoài phạm vi xem (khác tenant, khác tổ với tổ trưởng, khác cơ sở không được ủy quyền với BGH, đơn của người khác với giáo viên) trả `404`, không lộ việc ca có tồn tại. Ngoại lệ: BGH từng được ủy quyền cho cơ sở của ca nay hết hạn hoặc bị thu hồi nhận `403` nêu rõ lý do.
 - Mọi thao tác ghi thành công trên ca trả về ca mới (có `version` mới); các thao tác sau khi duyệt xong (`assignment`, `report-done`, `exemption`, `exemption/resolve`, `makeup`) trả cả `approval_steps` và `substitutes` như `GET /cases/{id}`.
 - **Mọi** hành động ghi trên `Case` (`PATCH`, `submit`, `decision`, `assignment`, `report-done`, `exemption`, `exemption/resolve`, `makeup`, `DELETE`) gửi kèm `version` (khóa lạc quan): trong body với POST/PATCH, và trong header `If-Match` với DELETE. Lệch `version` thì trả `409 version_conflict`. Mỗi lần ghi thành công tăng `version` và trả về giá trị mới.
@@ -86,20 +86,32 @@ Người tạo đơn là `teacher`, `dept_head` hoặc `bgh` (như nhau). `princ
 | DELETE | `/cases/{id}` | teacher, dept_head, bgh (người tạo) | Hủy ca (header `If-Match: <version>`), ca sang `cancelled`. Chỉ ở `draft`, `changes_requested`, `awaiting_approval`; sau khi duyệt xong `409` (cần cả hai bên, PRD §5, chưa hỗ trợ). Người duyệt không dùng DELETE mà dùng `reject` |
 
 ### Duyệt (HITL) — US-003, US-004
-Duyệt MỘT bước, định tuyến theo cơ sở của đơn. Không còn cấp 2, không còn ngưỡng số ngày.
+Duyệt MỘT bước bởi Ban Giám hiệu: hiệu trưởng (`approver_role`) hoặc phó hiệu trưởng (`co_approver_role`), cùng quyền,
+KHÔNG có ủy quyền (đã bỏ `/delegations`, gọi vào nhận `404`), một cơ sở. Ai quyết định trước thì người kia nhận `409`
+nêu tên người đã quyết định; nếu ca rời chỗ chờ vì giáo viên rút đơn thì `409` nói rút đơn (không nêu quyết định của
+vòng trước). Đơn của phó hiệu trưởng chỉ hiệu trưởng duyệt; không tự duyệt; tổ trưởng nhận `403`.
+
+**Gói phương án trước duyệt.** Gửi duyệt sinh các tiết của ca (từ thời khóa biểu, như trước đây sinh lúc duyệt). Khi
+đơn chờ duyệt hoặc bị trả lại, tổ trưởng cùng tổ (hoặc BGH điều phối dự phòng) chuẩn bị phương án bằng `POST /plan`:
+mỗi tiết một người dự kiến (bản ghi `substitute_proposals.status = "planned"`). Người dự kiến CHƯA được báo (không thấy
+ca, không có thẻ); người xin nghỉ không thấy phương án (chi tiết, nhật ký `case.plan`, `/substitutes` đều lọc). Duyệt:
+tiết không bị giữ có phương án hợp lệ thì thành phân công (`assigned`, người thay được báo); tiết bị giữ (`hold`) vẫn
+`open`, `held = true`, là việc của tổ trưởng (bố trí hoặc dạy bù như thường, lúc đó người thay mới được báo). Phương án
+trùng lịch phát sinh sau khi lập thì không chốt, tiết để `open` và audit ghi `plan_conflicts`. Yêu cầu sửa xóa tiết và
+phương án (giáo viên có thể đổi ngày); lần gửi sau sinh lại.
 
 | Method | Path | Vai trò | Mô tả |
 |---|---|---|---|
-| POST | `/cases/{id}/decision` | principal, bgh | `{action: "approve" \| "reject" \| "request_changes", note, version}`. Người duyệt hợp lệ: hiệu trưởng (mọi cơ sở), hoặc BGH có ủy quyền hiệu lực cho `campus_id` của đơn. Một người duyệt là đủ; người đến sau nhận `409`. Đơn của người có vai trò BGH (chính hoặc phụ) chỉ hiệu trưởng duyệt; đơn không có `campus_id` thì BGH không duyệt theo ủy quyền được (chỉ hiệu trưởng); không tự duyệt đơn của mình; tổ trưởng nhận `403` ở route. `note` bắt buộc khi `request_changes`. Khi duyệt theo ủy quyền, `acting_for` (hiệu trưởng ủy quyền) được ghi vào audit. Ca vào `awaiting_substitute`, `rejected` hoặc `changes_requested` |
+| POST | `/cases/{id}/decision` | principal, bgh | `{action: "approve" \| "reject" \| "request_changes" \| "return", note, version, hold?, hold_period_ids?}`. `note` bắt buộc với `request_changes` và `return`. `return` trả gói cho tổ trưởng (ca `returned`; người xin nghỉ chỉ thấy "Đang được bố trí lại", không thấy lý do). Duyệt một phần: `hold = [{date, period}]` hoặc `hold_period_ids = [id tiết]` (không giữ được mọi tiết; tiết không thuộc ca hoặc lặp: `400`). Ca vào trạng thái tổng hợp từ các tiết sau khi chốt gói (`awaiting_substitute` nếu còn tiết open, `substitute_assigned` nếu mọi tiết đã có người), `rejected`, `changes_requested` hoặc `returned` |
+| POST | `/cases/{id}/plan` | coordinator_roles | Chỉ khi `awaiting_approval` hoặc `returned` (sau duyệt: `409`, dùng `/assignment`). `{version, assignments: [{period_id, teacher_id?, note?}]}` (không có `teacher_id` = bỏ phương án của tiết) hoặc `{version, teacher_id, period_ids?, note?}` (trống = mọi tiết chưa có phương án). Người hợp lệ, không trùng lịch, chọn lệch gợi ý đứng đầu phải có `note` (`400`). Dạy bù chốt sau duyệt. Trạng thái ca không đổi, `version` tăng; audit `case.plan` |
+| POST | `/cases/{id}/resubmit` | coordinator_roles | `{version, note?}`: tổ trưởng gửi lại gói đã bị trả; ca về `awaiting_approval` |
+| POST | `/cases/{id}/cancel-request` | requester_roles (người tạo) | `{version, reason}`: xin hủy nghỉ khi đơn đã duyệt và chưa có tiết nào dạy xong; là cờ `cancel_requested_at` trên ca, không đổi trạng thái |
+| POST | `/cases/{id}/cancel-request/decision` | principal, bgh | `{version, action: "approve" \| "reject", note?}`: đồng ý (ca `cancelled`, người thay được giải phóng) hoặc không. Có tiết dạy xong trong lúc chờ thì `approve` trả `409`, chỉ còn `reject`. Đơn của phó hiệu trưởng chỉ hiệu trưởng quyết định |
 
-### Ủy quyền duyệt — Quy trình v2
-Hiệu trưởng ủy cho một thành viên BGH duyệt đơn của một cơ sở trong khoảng ngày. Hiệu lực khi chưa thu hồi và `valid_from` ≤ hôm nay ≤ `valid_to` (tính cả hai đầu, giờ Việt Nam). Tạo và thu hồi ghi audit (`delegation.create`, `delegation.revoke`). Nhiều ủy quyền hiệu lực chồng nhau cho cùng một cơ sở là hợp lệ: chỉ cần một cái là duyệt được; `acting_for` ghi hiệu trưởng của ủy quyền bắt đầu sớm nhất (trùng ngày bắt đầu thì theo `id`). Ủy quyền đã hết hạn hoặc bị thu hồi không chặn ủy quyền mới.
-
-| Method | Path | Vai trò | Mô tả |
-|---|---|---|---|
-| POST | `/delegations` | principal | `{delegate_id, campus_id, valid_from, valid_to}`; `201`. `delegate_id` phải là người dùng cùng tenant có vai trò `bgh`, `campus_id` thuộc tenant, `valid_to` ≥ `valid_from` (sai: `400` kèm `fields`) |
-| GET | `/delegations` | principal, bgh | Hiệu trưởng xem tất cả ủy quyền của tenant; BGH chỉ xem ủy quyền của mình; lọc `active=true\|false`. Mỗi phần tử có `active` (đang hiệu lực hôm nay) |
-| DELETE | `/delegations/{id}` | principal | Thu hồi bằng đặt `revoked_at` (không xóa dòng); có hiệu lực ngay. Thu hồi lần hai, hoặc hai người thu hồi cùng lúc (người đến sau thua): `409 invalid_transition`, chỉ ghi MỘT dòng audit `delegation.revoke` |
+`GET /cases/{id}` và `/periods`: mỗi tiết có `held` và `planned_teacher_id`, chỉ khác rỗng với BGH, quản trị và tổ
+trưởng cùng tổ. Nút trên thẻ: BGH có `approve`, `approve_partial`, `return`, `request_changes`, `reject` (chờ duyệt) và
+`approve_cancel`, `deny_cancel` (có yêu cầu xin hủy); tổ trưởng có thẻ `period_plan` với `plan_save`, `plan_pick` và
+`resubmit` (khi bị trả lại, luồng vào `need_action`); người xin nghỉ có `request_cancel` sau duyệt.
 
 ### Bố trí người thay, xin miễn, dạy bù THEO TỪNG TIẾT — US-002, US-006
 Khi ca được duyệt (cùng giao dịch với `approve`), hệ thống **sinh các tiết cần dạy thay** từ thời khóa biểu của người xin nghỉ: mọi tiết của người đó rơi vào các ngày trong `[date_from, date_to]` khớp thứ (tính cả thứ Bảy, loại Chủ nhật và ngày lễ). Người xin nghỉ **không có thời khóa biểu**, hoặc không có tiết nào rơi vào khoảng nghỉ, thì ca có **MỘT tiết đại diện cả ca** (`slot_id`, `period`, `class_id`, `subject` là `null`, `date` = `date_from`) để luồng cũ vẫn chạy: bố trí một người cho cả ca.

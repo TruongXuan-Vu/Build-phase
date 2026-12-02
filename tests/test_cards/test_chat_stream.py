@@ -188,7 +188,9 @@ async def test_card_events_are_built_from_the_database_for_the_caller(client, au
     assert names(events) == ["meta", "status", "status", "card", "done"]
     card = events[3][1]["card"]
     assert card["type"] == "pending_approval" and card["case_id"] == case["id"]
-    assert [a["id"] for a in card["actions"] if a["disabled_reason"] is None] == ["approve", "request_changes", "reject"]
+    assert [a["id"] for a in card["actions"] if a["disabled_reason"] is None] == [
+        "approve", "approve_partial", "return", "request_changes", "reject"
+    ]
     # cùng ref nhưng người xem không có quyền: không có thẻ, không lộ
     outsider = parse((await post(client, auth, who="u-teacher-van")).text)
     assert names(outsider) == ["meta", "status", "status", "done"]

@@ -31,6 +31,10 @@ from src.core.errors import ValidationFailed, VersionConflict
 from src.db.models import Case, CasePeriod, SubstituteProposal
 
 ASSIGNED, EXEMPTION_REQUESTED, DONE, RELEASED = "assigned", "exemption_requested", "done", "released"
+# Phương án tổ trưởng chuẩn bị TRƯỚC khi Ban Giám hiệu duyệt: chưa hiệu lực, người được chọn chưa được báo và không thấy
+# ca. Lúc duyệt, bản ghi của tiết không bị giữ lại thành `assigned`; tiết bị giữ thì bản ghi vẫn `planned` cho tổ trưởng
+# chốt (bố trí hoặc dạy bù làm bản ghi thành `released`).
+PLANNED = "planned"
 ACTIVE_STATUSES = (ASSIGNED, EXEMPTION_REQUESTED)
 VISIBLE_STATUSES = (ASSIGNED, EXEMPTION_REQUESTED, DONE)  # người thay còn xem được ca; released thì không
 RANK_CONSTRAINT = "uq_substitute_proposals_period_rank"
@@ -68,6 +72,32 @@ def release_active(session: Session, case: Case) -> list[str]:
     return released
 
 
+def planned_proposals(session: Session, case: Case) -> dict[str, SubstituteProposal]:
+    """{period_id: phương án chuẩn bị trước duyệt (`planned`) mới nhất của tiết}."""
+    out: dict[str, SubstituteProposal] = {}
+    for prop in list_proposals(session, case):
+        if prop.case_period_id and prop.status == PLANNED:
+            if prop.case_period_id not in out or prop.rank > out[prop.case_period_id].rank:
+                out[prop.case_period_id] = prop
+    return out
+
+
+def release_planned(session: Session, period: CasePeriod) -> list[str]:
+    """Bỏ phương án chuẩn bị trước duyệt của tiết (tổ trưởng chốt cách khác); trả id bản ghi bị bỏ."""
+    dropped = []
+    for prop in session.scalars(
+        select(SubstituteProposal).where(
+            SubstituteProposal.case_period_id == period.id,
+            SubstituteProposal.tenant_id == period.tenant_id,
+            SubstituteProposal.status == PLANNED,
+        )
+    ):
+        prop.status = RELEASED
+        dropped.append(prop.id)
+    session.flush()
+    return dropped
+
+
 def active_proposal(session: Session, period: CasePeriod) -> SubstituteProposal | None:
     """Bản ghi đang hiệu lực của tiết (người đang được bố trí dạy tiết này), mới nhất."""
     return session.scalars(
@@ -90,8 +120,10 @@ def create_proposal(
     reason: str | None = None,
     violations: list | None = None,
     rank: int | None = None,
+    status: str = ASSIGNED,
 ) -> tuple[SubstituteProposal, list[str]]:
-    """Bố trí một người dạy một tiết: tạo bản ghi `assigned`; bản ghi đang hiệu lực cũ của tiết thành `released`.
+    """Bố trí một người dạy một tiết: tạo bản ghi `assigned`; bản ghi đang hiệu lực cũ của tiết (và phương án chuẩn bị
+    trước duyệt) thành `released`. `status=PLANNED`: ghi phương án chuẩn bị trước duyệt, chỉ thay phương án cũ của tiết.
 
     `rank` tự tính là max + 1 trong tiết. Hai người ghi đồng thời có thể cùng tính ra một rank; ràng buộc duy nhất
     (case_period_id, rank) chặn bản ghi thứ hai, và bản ghi được chèn trong SAVEPOINT nên bị trùng chỉ hoàn tác riêng lần
@@ -101,13 +133,15 @@ def create_proposal(
     CHỈ gọi từ `_period_action` (xem docstring module): không kiểm quyền, `version` hay trạng thái tiết. Hai bản ghi hiệu
     lực cho một tiết bị chỉ mục duy nhất một phần chặn và báo VersionConflict (409).
 
-    Trả (bản ghi mới, id các bản ghi bị thay thế).
+    Trả (bản ghi mới, id các bản ghi bị thay thế; phương án chuẩn bị trước duyệt bị bỏ không tính).
     """
     superseded = []
+    replaces = (PLANNED,) if status == PLANNED else (*ACTIVE_STATUSES, PLANNED)
     for old in list_proposals(session, case):
-        if old.case_period_id == period.id and old.status in ACTIVE_STATUSES:
+        if old.case_period_id == period.id and old.status in replaces:
+            if old.status != PLANNED:
+                superseded.append(old.id)
             old.status = RELEASED
-            superseded.append(old.id)
     for _ in range(MAX_RANK_ATTEMPTS):
         use_rank = rank if rank is not None else _next_rank(session, period)
         proposal = SubstituteProposal(
@@ -119,7 +153,7 @@ def create_proposal(
             rank=use_rank,
             reason=reason,
             violations=violations or [],
-            status=ASSIGNED,
+            status=status,
         )
         if _insert(session, proposal):
             return proposal, superseded

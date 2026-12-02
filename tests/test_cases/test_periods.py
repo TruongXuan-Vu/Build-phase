@@ -58,10 +58,13 @@ async def test_periods_are_generated_from_the_timetable_when_approved(client, au
     assert [x["period_id"] for x in approve["tool_result"]["periods"]] == [a, b, c]
 
 
-async def test_a_case_before_approval_has_no_periods(flow, new_case, timetable):
+async def test_a_submitted_case_has_open_periods_for_the_plan_but_nobody_assigned(flow, new_case, timetable):
     timetable(SLOTS)
-    case = await flow.submit(await new_case(date_to=FRI))
-    assert (await flow.get(case))["periods"] == []
+    draft = await new_case(date_to=FRI)
+    assert (await flow.get(draft, "u-teacher"))["periods"] == []  # nháp: chưa có tiết
+    detail = await flow.get(await flow.submit(draft))
+    assert len(detail["periods"]) == 3
+    assert all(p["status"] == "open" and p["teacher_id"] is None for p in detail["periods"])
 
 
 async def test_without_a_timetable_one_representative_period_stands_for_the_whole_case(flow):

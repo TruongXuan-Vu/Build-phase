@@ -1,6 +1,7 @@
 """Tiết cần dạy thay của một ca (`CasePeriod`) và thời khóa biểu (`TimetableSlot`).
 
-Sinh tiết khi ca được duyệt: thời khóa biểu của người nghỉ x các ngày trong [date_from, date_to] khớp thứ. Người nghỉ
+Sinh tiết khi ca được GỬI duyệt (và lúc gửi lại/duyệt nếu chưa có), để tổ trưởng chuẩn bị phương án trước khi Ban Giám
+hiệu duyệt: thời khóa biểu của người nghỉ x các ngày trong [date_from, date_to] khớp thứ. Người nghỉ
 không có thời khóa biểu (hoặc không có tiết nào rơi vào khoảng nghỉ) thì có MỘT tiết đại diện cả ca, để luồng bố trí
 vẫn chạy và người điều phối xử lý cả ca như trước.
 
@@ -65,7 +66,7 @@ def teacher_slots(session: Session, tenant_id: str, teacher_id: str) -> list[Tim
 
 
 def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
-    """Sinh tiết của ca khi duyệt (gọi trong cùng giao dịch với chuyển trạng thái). Chạy lại không sinh thêm."""
+    """Sinh tiết của ca khi gửi duyệt (gọi trong cùng giao dịch với chuyển trạng thái). Chạy lại không sinh thêm."""
     existing = list_periods(session, case)
     if existing:
         return existing
@@ -99,6 +100,24 @@ def generate_for_case(session: Session, case: Case) -> list[CasePeriod]:
     session.add_all(created)
     session.flush()
     return created
+
+
+def discard_for_case(session: Session, case: Case) -> int:
+    """Xóa các tiết và phương án chuẩn bị của ca CHƯA DUYỆT (đơn bị yêu cầu sửa: giáo viên có thể đổi ngày, lần gửi sau
+    sinh lại từ đầu). Lịch sử phương án vẫn còn trong nhật ký. Trả số tiết đã xóa."""
+    rows = list_periods(session, case)
+    if not rows:
+        return 0
+    if any(p.status != pf.OPEN for p in rows):  # bất biến: ca chưa duyệt thì mọi tiết còn open
+        raise VersionConflict("Ca đã có tiết được bố trí; tải lại rồi thử lại")
+    ids = [p.id for p in rows]
+    for prop in session.scalars(select(SubstituteProposal).where(SubstituteProposal.case_period_id.in_(ids))):
+        session.delete(prop)
+    session.flush()
+    for p in rows:
+        session.delete(p)
+    session.flush()
+    return len(rows)
 
 
 def find_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str | None:

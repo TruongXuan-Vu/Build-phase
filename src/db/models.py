@@ -191,7 +191,7 @@ class ExamSlot(Base):
 class CasePeriod(Base):
     """Một tiết của ca cần được dạy thay hoặc dạy bù (bố trí theo từng tiết).
 
-    Sinh khi ca được duyệt: thời khóa biểu của người nghỉ x các ngày trong [date_from, date_to] khớp thứ. Người nghỉ
+    Sinh khi ca được gửi duyệt: thời khóa biểu của người nghỉ x các ngày trong [date_from, date_to] khớp thứ. Người nghỉ
     không có thời khóa biểu (hoặc không có tiết nào rơi vào khoảng nghỉ) thì có MỘT tiết đại diện cả ca
     (`slot_id`, `period`, `class_id`, `subject` để trống). `status` do src/core/period_fsm.py quyết định:
     open -> assigned | makeup; assigned -> done | exemption_requested; exemption_requested -> assigned | makeup;
@@ -289,6 +289,7 @@ class SubstituteProposal(Base):
     `status` (Quy trình v2, người thay không được từ chối tùy ý):
     assigned -> done (báo hoàn thành) | exemption_requested (xin miễn/đổi, kèm `exemption_reason`);
     exemption_requested -> assigned (giữ phân công) | released (được miễn: đổi người hoặc dạy bù).
+    `planned`: phương án tổ trưởng chuẩn bị trước duyệt, chưa báo ai; duyệt thì thành assigned (tiết bị giữ thì không).
     """
 
     __tablename__ = "substitute_proposals"

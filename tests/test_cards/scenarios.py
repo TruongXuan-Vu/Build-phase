@@ -79,7 +79,54 @@ async def completed(flow):
     return await flow.done(case, "u-teacher2")
 
 
+async def _plan(flow, case, items, who="u-head"):
+    r = await flow.c.post(
+        f"{flow.API}/{case['id']}/plan",
+        json={"version": case["version"], "assignments": items},
+        headers=flow.auth(who),
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def planned(flow):
+    """Chờ duyệt, tổ trưởng đã chuẩn bị phương án tiết 1 và 2 cho u-teacher2 (tiết 3 chưa có)."""
+    case = await awaiting_approval(flow)
+    ids = await _period_ids(flow, case)
+    note = "Phù hợp theo thực tế của tổ"
+    return await _plan(flow, case, [{"period_id": i, "teacher_id": "u-teacher2", "note": note} for i in ids[:2]])
+
+
+async def returned(flow):
+    case = await planned(flow)
+    return await flow.decide(case, "u-bgh-a", "return", note="Tiết 3 chưa có người")
+
+
+async def partial(flow):
+    """Duyệt một phần: giữ tiết 2; tiết 1 chốt cho u-teacher2, tiết 3 còn trống."""
+    case = await planned(flow)
+    ids = await _period_ids(flow, case)
+    return await flow._post(case, "/decision", "u-principal", {"action": "approve", "hold_period_ids": [ids[1]]}, 200)
+
+
+async def cancel_requested(flow):
+    case = await partly_assigned(flow)
+    return await flow._post(case, "/cancel-request", "u-teacher", {"reason": "Đã khỏi ốm"}, 200)
+
+
+async def cancel_requested_after_done(flow):
+    """Xin hủy rồi người thay báo xong một tiết trong lúc chờ: chỉ còn không đồng ý."""
+    case = await cancel_requested(flow)
+    ids = await _period_ids(flow, case)
+    return await flow.done(case, "u-teacher2", period_ids=[ids[0]])
+
+
 SCENARIOS = {
+    "planned": planned,
+    "returned": returned,
+    "partial": partial,
+    "cancel_requested": cancel_requested,
+    "cancel_requested_after_done": cancel_requested_after_done,
     "draft": draft,
     "awaiting_approval": awaiting_approval,
     "changes_requested": changes_requested,

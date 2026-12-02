@@ -91,7 +91,7 @@ def pack_snippets(pack: Pack) -> list[PolicySnippet]:
     )
     if ap.coordinator_roles:
         coordinators = ", ".join(label(r, r) for r in ap.coordinator_roles)
-        leaders = {ap.approver_role, ap.co_approver_role}
+        leaders = {ap.approver_role} | ({ap.co_approver_role} if ap.co_approver_role else set())
         dept = [label(r, r) for r in ap.coordinator_roles if r not in leaders]
         backup = [label(r, r) for r in ap.coordinator_roles if r in leaders]
         if ap.leadership_backup_only and dept and backup:

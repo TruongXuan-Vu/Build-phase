@@ -166,22 +166,35 @@
           "disabled_reason": "Không còn tiết nào chưa diễn ra để bàn giao"
         },
         {
-          "id": "cancel",
-          "label": "Hủy đơn",
-          "kind": "danger",
-          "method": "DELETE",
-          "path": "/api/v1/cases/case-1",
-          "headers": {
-            "If-Match": "3"
+          "id": "request_cancel",
+          "label": "Xin hủy nghỉ",
+          "kind": "secondary",
+          "method": "POST",
+          "path": "/api/v1/cases/case-1/cancel-request",
+          "headers": null,
+          "body_template": {
+            "version": 3,
+            "reason": "{{reason}}"
           },
-          "body_template": null,
-          "inputs": [],
+          "inputs": [
+            {
+              "name": "reason",
+              "kind": "note",
+              "label": "Lý do xin hủy nghỉ",
+              "required": true,
+              "default": null,
+              "options": null,
+              "min": null,
+              "campus_id": null,
+              "substitute_roles": null
+            }
+          ],
           "confirm": {
-            "title": "Hủy đơn xin nghỉ?",
-            "consequence": "Đơn chuyển sang Đã hủy và không mở lại được.",
-            "irreversible": true
+            "title": "Gửi yêu cầu xin hủy nghỉ?",
+            "consequence": "Ban Giám hiệu đồng ý thì đơn bị hủy và người dạy thay được báo không cần dạy nữa.",
+            "irreversible": false
           },
-          "disabled_reason": "Đơn đã duyệt không rút được; hãy gửi yêu cầu xin hủy nghỉ để Ban Giám hiệu đồng ý"
+          "disabled_reason": null
         }
       ],
       "stamp": {

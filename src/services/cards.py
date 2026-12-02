@@ -31,16 +31,19 @@ from src.core.auth import CurrentUser
 from src.core.errors import Forbidden, InvalidTransition, NotFound
 from src.core.fsm import (
     AWAITING_APPROVAL,
+    CANCEL_REQUESTABLE_STATES,
     CANCELLED,
     CHANGES_REQUESTED,
     COMPLETED,
     EDITABLE_STATES,
     REJECTED,
+    RETURNED,
     TERMINAL_STATES,
     Action,
     Actor,
     CaseFacts,
     apply_action,
+    coordinator_authority,
 )
 from src.core.labels import (
     CASE_STATE_TONES,
@@ -147,6 +150,8 @@ class CaseCardInput:
     holidays: tuple[str, ...] = ()
     # Tổ của người xin nghỉ còn tổ trưởng khác không (hiệu trưởng/BGH chỉ điều phối dự phòng, xác nhận 18/11)
     department_head_available: bool = False
+    # {period_id: phương án dự kiến (`planned`)} tổ trưởng chuẩn bị trước duyệt; chỉ thẻ của BGH/tổ trưởng dùng
+    planned: Mapping[str, SubstituteProposal] = field(default_factory=dict)
 
 
 def _picker_campus(inp: CaseCardInput) -> str | None:
@@ -324,7 +329,7 @@ def _audit_phrase(entry: AuditLog) -> str:
         case "case.submit":
             return "gửi đơn chờ duyệt"
         case "case.approve":
-            return "duyệt đơn"
+            return "duyệt một phần, giữ lại tiết ngoại lệ" if detail.get("partial") else "duyệt đơn"
         case "case.reject":
             return "từ chối đơn"
         case "case.request_changes":
@@ -335,6 +340,8 @@ def _audit_phrase(entry: AuditLog) -> str:
             return "trả gói cho tổ trưởng bố trí lại"
         case "case.resubmit":
             return "gửi lại gói chờ duyệt"
+        case "case.plan":
+            return f"chuẩn bị phương án {n} tiết" if n else "chuẩn bị phương án"
         case "case.request_cancel":
             return "xin hủy nghỉ"
         case "case.approve_cancel":
@@ -384,10 +391,11 @@ def _stamp(
 
 
 def _timeline(inp: CaseCardInput, limit: int = 12) -> TimelineBlock | None:
+    private = {"case.plan"} if inp.viewer.id == inp.case.requester_id else set()  # phương án dự kiến chưa báo ai
     events = [
         TimelineEvent(text=_sentence(inp, e), at=_aware(e.at), actor_id=e.actor_id)
         for e in inp.audit
-        if e.at is not None
+        if e.at is not None and e.action not in private
     ]
     if not events:
         return None
@@ -449,11 +457,18 @@ def _period_row(
     editable: bool,
     show_reason: bool,
     done_error: str | None = None,
+    show_plan: bool = False,
 ) -> PeriodRow:
+    """`show_plan`: chỉ thẻ của BGH/tổ trưởng: hiện người dự kiến (trước duyệt) và dấu tiết bị giữ lại."""
     holder = _holder(prop) or (prop.teacher_id if prop is not None and prop.status == substitutes.DONE else None)
+    planned = inp.planned.get(p.id) if show_plan and holder is None and p.status == pf.OPEN else None
     suggestion = inp.extras.suggestions.get(p.id)
     tag: StatusRef | None = None
-    if p.status == pf.MAKEUP:
+    if show_plan and p.held and p.status == pf.OPEN:
+        tag = StatusRef(code="held", label="BGH giữ lại, chờ tổ trưởng chốt")
+    elif planned is not None:
+        tag = StatusRef(code="planned", label=f"Dự kiến: {_name(inp, planned.teacher_id)}")
+    elif p.status == pf.MAKEUP:
         tag = StatusRef(code="makeup", label="Dạy bù")
     elif suggestion is not None and "exam_scheduled_in_affected_slot" in suggestion.warnings:
         tag = StatusRef(code="exam", label="Có kiểm tra")
@@ -668,7 +683,25 @@ def _own_request(inp: CaseCardInput) -> Card:
                 disabled_reason=_handover_denial(inp),
             )
         )
-    if c.state not in TERMINAL_STATES:
+    if c.state in CANCEL_REQUESTABLE_STATES:
+        actions.append(
+            _action(
+                inp,
+                "request_cancel",
+                "Xin hủy nghỉ",
+                "secondary",
+                path=f"{path}/cancel-request",
+                body={"version": c.version, "reason": "{{reason}}"},
+                inputs=[ActionInput(name="reason", kind="note", label="Lý do xin hủy nghỉ", required=True)],
+                confirm=ActionConfirm(
+                    title="Gửi yêu cầu xin hủy nghỉ?",
+                    consequence="Ban Giám hiệu đồng ý thì đơn bị hủy và người dạy thay được báo không cần dạy nữa.",
+                    irreversible=False,
+                ),
+                disabled_reason=engine(Action.REQUEST_CANCEL),
+            )
+        )
+    if c.state not in TERMINAL_STATES and c.state not in CANCEL_REQUESTABLE_STATES:  # đã duyệt: dùng xin hủy nghỉ
         actions.append(
             _action(
                 inp,
@@ -692,9 +725,21 @@ def _own_request(inp: CaseCardInput) -> Card:
     if decision and decision.note and c.state in (CHANGES_REQUESTED, REJECTED):
         label = "Ghi chú của người duyệt" if c.state == CHANGES_REQUESTED else "Lý do từ chối"
         blocks.append(FactsBlock(rows=[Fact(label=label, value=decision.note)]))
+    if c.cancel_requested_at is not None and c.state in CANCEL_REQUESTABLE_STATES:
+        blocks.append(FactsBlock(rows=[Fact(label="Xin hủy nghỉ", value="Đang chờ Ban Giám hiệu quyết định")]))
     if inp.periods and c.state in POST_APPROVAL_STATES:
-        rows = [_period_row(inp, p, prop, editable=False, show_reason=False) for p, prop in inp.periods]
-        blocks.append(PeriodRowsBlock(title="Các tiết dạy thay", rows=rows))
+        # Tiết BGH giữ lại chưa chốt: chưa báo giáo viên (chỉ một thông báo cho mỗi tiết, khi tổ trưởng chốt)
+        rows = [
+            _period_row(inp, p, prop, editable=False, show_reason=False)
+            for p, prop in inp.periods
+            if not (p.held and p.status == pf.OPEN)
+        ]
+        if rows:
+            blocks.append(PeriodRowsBlock(title="Các tiết dạy thay", rows=rows))
+        if len(rows) < len(inp.periods):
+            blocks.append(
+                FactsBlock(rows=[Fact(label="Còn lại", value="Một số tiết đang được tổ trưởng bố trí, sẽ báo sau")])
+            )
     timeline = _timeline(inp)
     if timeline:
         blocks.append(timeline)
@@ -770,14 +815,104 @@ def _pending_approval(inp: CaseCardInput) -> Card:
                 disabled_reason=decide(Action.REJECT),
             ),
         ]
+        if rules.coordinator_roles(cfg):  # có tổ trưởng điều phối (pack bo07 thì không): giữ tiết, trả gói
+            extra = [
+                _action(
+                    inp,
+                    "approve_partial",
+                    "Duyệt phần đã ổn, giữ lại tiết ngoại lệ",
+                    "secondary",
+                    path=path,
+                    body={"action": "approve", "version": c.version, "hold_period_ids": "{{hold_period_ids}}"},
+                    inputs=[
+                        ActionInput(
+                            name="hold_period_ids",
+                            kind="period_selection",
+                            label="Các tiết giữ lại cho tổ trưởng chốt (chưa báo giáo viên)",
+                            required=True,
+                            options=_period_options(inp.periods),
+                        )
+                    ],
+                    confirm=ActionConfirm(
+                        title="Duyệt một phần?",
+                        consequence="Các tiết không giữ lại được chốt theo phương án và báo người dạy thay; tiết giữ lại "
+                        "chuyển cho tổ trưởng chốt. Không hoàn tác được.",
+                        irreversible=True,
+                    ),
+                    disabled_reason=decide(Action.APPROVE),
+                ),
+                _action(
+                    inp,
+                    "return",
+                    "Trả lại cho tổ trưởng",
+                    "secondary",
+                    path=path,
+                    body={"action": "return", "note": "{{note}}", "version": c.version},
+                    inputs=[ActionInput(name="note", kind="note", label="Lý do trả lại (tổ trưởng sẽ thấy)", required=True)],
+                    disabled_reason=decide(Action.RETURN),
+                ),
+            ]
+            if len(inp.periods) < 2:  # một tiết thì không có gì để duyệt một phần
+                extra = [a for a in extra if a.id != "approve_partial"]
+            actions[1:1] = extra
+    cancel_pending = c.cancel_requested_at is not None and c.state in CANCEL_REQUESTABLE_STATES
+    if cancel_pending:
+        cancel_path = f"/cases/{c.id}/cancel-request/decision"
+
+        def decide_cancel(act: Action) -> str | None:
+            return role_err or _try(lambda: apply_action(facts, act, actor, cfg))
+
+        actions = [
+            _action(
+                inp,
+                "approve_cancel",
+                "Đồng ý hủy nghỉ",
+                "primary",
+                path=cancel_path,
+                body={"action": "approve", "version": c.version, "note": "{{note}}"},
+                inputs=[ActionInput(name="note", kind="note", label="Ghi chú", required=False)],
+                confirm=ActionConfirm(
+                    title="Đồng ý hủy nghỉ?",
+                    consequence="Đơn bị hủy, người dạy thay được giải phóng. Không hoàn tác được.",
+                    irreversible=True,
+                ),
+                disabled_reason=decide_cancel(Action.APPROVE_CANCEL),
+            ),
+            _action(
+                inp,
+                "deny_cancel",
+                "Không đồng ý hủy nghỉ",
+                "secondary",
+                path=cancel_path,
+                body={"action": "reject", "version": c.version, "note": "{{note}}"},
+                inputs=[ActionInput(name="note", kind="note", label="Lý do", required=False)],
+                disabled_reason=decide_cancel(Action.DENY_CANCEL),
+            ),
+        ]
 
     blocks: list[Block] = [_case_facts_block(inp, with_requester=True)]
+    if cancel_pending:
+        blocks.append(FactsBlock(rows=[Fact(label="Xin hủy nghỉ", value=c.cancel_reason or "(không ghi lý do)")]))
+    if c.state == AWAITING_APPROVAL and inp.periods:  # gói phương án tổ trưởng đã chuẩn bị, để duyệt cả gói hay một phần
+        rows = [_period_row(inp, p, prop, editable=False, show_reason=False, show_plan=True) for p, prop in inp.periods]
+        blocks.append(PeriodRowsBlock(title="Gói phương án theo tiết", rows=rows))
     blocks.extend(_extras_blocks(inp, checks=True))
     stamp = _stamp(
         inp,
-        {"case.approve", "case.reject", "case.request_changes", "case.cancel"},
+        {
+            "case.approve",
+            "case.reject",
+            "case.request_changes",
+            "case.return",
+            "case.cancel",
+            "case.approve_cancel",
+            "case.deny_cancel",
+        },
     ) or _stamp(inp, {"case.submit"})
-    if stamp and c.state != AWAITING_APPROVAL and stamp.actor_id != inp.viewer.id and c.state != CANCELLED:
+    waiting = c.state == AWAITING_APPROVAL or cancel_pending
+    if cancel_pending:
+        stamp = _stamp(inp, {"case.request_cancel"}) or stamp
+    if stamp and not waiting and stamp.actor_id != inp.viewer.id and c.state != CANCELLED:
         stamp = Stamp(
             text=f"{stamp.text}. Đơn đã được xử lý, bạn không cần làm gì thêm", at=stamp.at, actor_id=stamp.actor_id
         )
@@ -910,13 +1045,28 @@ def _period_plan(inp: CaseCardInput) -> Card:
             ),
         ]
     rows = [
-        _period_row(inp, p, prop, editable=can_assign and p.status == pf.OPEN, show_reason=True)
+        _period_row(inp, p, prop, editable=can_assign and p.status == pf.OPEN, show_reason=True, show_plan=True)
         for p, prop in inp.periods
     ]
     blocks: list[Block] = [PeriodRowsBlock(title="Phương án theo tiết", rows=rows)]
+    n_held = held_open_count(inp)
+    if n_held:
+        blocks.append(
+            ImpactNotesBlock(
+                items=[
+                    ImpactNote(
+                        text=f"Ban Giám hiệu giữ lại {n_held} tiết ngoại lệ: tổ trưởng chốt người thay hoặc dạy bù; "
+                        "giáo viên chỉ được báo khi chốt xong",
+                        tone="warning",
+                    )
+                ]
+            )
+        )
     blocks.extend(_extras_blocks(inp, impact=True))
     n_open = len(open_rows)
     sub = f"{len(inp.periods)} tiết" + (f", còn {n_open} tiết chưa có người" if n_open else ", đã bố trí hết")
+    if n_held:
+        sub += f" ({n_held} tiết BGH giữ lại)"
     return Card(
         id=f"{case_thread_id(c.id)}/period_plan",
         type="period_plan",
@@ -929,6 +1079,107 @@ def _period_plan(inp: CaseCardInput) -> Card:
         blocks=blocks,
         actions=actions,
         stamp=_stamp(inp, {"case.assign", "case.schedule_makeup"}),
+    )
+
+
+def held_open_count(inp: CaseCardInput) -> int:
+    """Số tiết BGH giữ lại khi duyệt một phần mà tổ trưởng chưa chốt."""
+    return sum(1 for p, _ in inp.periods if p.held and p.status == pf.OPEN)
+
+
+def _prep_plan(inp: CaseCardInput) -> Card:
+    """Thẻ tổ trưởng chuẩn bị gói phương án TRƯỚC khi Ban Giám hiệu duyệt (đơn chờ duyệt hoặc bị trả lại). Người được dự
+    kiến chưa được báo; BGH duyệt thì phương án của tiết không bị giữ thành phân công."""
+    c, cfg = inp.case, inp.cfg
+    path = f"/cases/{c.id}"
+    facts, actor = _case_facts(inp), _actor(inp)
+    role_err = _route_denial(inp, rules.coordinator_roles(cfg))
+    authority_err = role_err or _try(lambda: coordinator_authority(facts, actor, cfg))
+    unplanned = [(p, prop) for p, prop in inp.periods if p.id not in inp.planned]
+    suggested = [
+        {"period_id": p.id, "teacher_id": s.teacher.id}
+        for p, _ in unplanned
+        if (s := inp.extras.suggestions.get(p.id)) is not None and s.teacher is not None
+    ]
+    actions: list[CardAction] = [
+        _action(
+            inp,
+            "plan_save",
+            "Dùng gợi ý cho các tiết chưa có phương án",
+            "secondary",
+            path=f"{path}/plan",
+            body={"version": c.version, "assignments": suggested},
+            disabled_reason=authority_err
+            or (None if suggested else "Chưa có gợi ý cho tiết nào còn trống; hãy chọn người"),
+        ),
+        _action(
+            inp,
+            "plan_pick",
+            "Chọn người dự kiến",
+            "secondary",
+            path=f"{path}/plan",
+            body={"version": c.version, "teacher_id": "{{teacher_id}}", "period_ids": "{{period_ids}}", "note": "{{note}}"},
+            inputs=[
+                ActionInput(
+                    name="teacher_id",
+                    kind="teacher_picker",
+                    label="Người dạy thay dự kiến",
+                    required=True,
+                    campus_id=_picker_campus(inp),
+                    substitute_roles=list(cfg.substitute_roles),
+                ),
+                ActionInput(
+                    name="period_ids",
+                    kind="period_selection",
+                    label="Cho các tiết",
+                    required=True,
+                    default=[p.id for p, _ in unplanned] or None,
+                    options=_period_options(inp.periods),
+                ),
+                ActionInput(name="note", kind="note", label=OFF_TOP_NOTE_LABEL, required=False),
+            ],
+            disabled_reason=authority_err or (None if inp.periods else "Đơn chưa có tiết nào"),
+        ),
+    ]
+    if c.state == RETURNED:
+        actions.insert(
+            0,
+            _action(
+                inp,
+                "resubmit",
+                "Gửi lại cho Ban Giám hiệu",
+                "primary",
+                path=f"{path}/resubmit",
+                body={"version": c.version, "note": "{{note}}"},
+                inputs=[ActionInput(name="note", kind="note", label="Đã sửa gì (không bắt buộc)", required=False)],
+                disabled_reason=role_err or _try(lambda: apply_action(facts, Action.RESUBMIT, actor, cfg)),
+            ),
+        )
+    blocks: list[Block] = []
+    returned = next((s for s in reversed(inp.steps) if s.decision == "return"), None)
+    if c.state == RETURNED and returned is not None:
+        blocks.append(
+            FactsBlock(
+                rows=[
+                    Fact(label="Ban Giám hiệu trả lại", value=f"{_name(inp, returned.approver_id)}: {returned.note or ''}")
+                ]
+            )
+        )
+    rows = [_period_row(inp, p, prop, editable=False, show_reason=False, show_plan=True) for p, prop in inp.periods]
+    blocks.append(PeriodRowsBlock(title="Gói phương án (chưa báo giáo viên)", rows=rows))
+    n_planned = len(inp.periods) - len(unplanned)
+    return Card(
+        id=f"{case_thread_id(c.id)}/period_plan",
+        type="period_plan",
+        thread_id=case_thread_id(c.id),
+        case_id=c.id,
+        version=c.version,
+        title=f"Chuẩn bị phương án: {_name(inp, c.requester_id)} nghỉ {fmt_range(c.date_from, c.date_to)}",
+        subtitle=f"{len(inp.periods)} tiết, đã có phương án {n_planned} tiết",
+        badge=_badge(c.state),
+        blocks=blocks,
+        actions=actions,
+        stamp=_stamp(inp, {"case.plan", "case.return"}),
     )
 
 
@@ -1130,10 +1381,12 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
             for e in (entry.tool_result or {}).get("periods", [])
         )
 
-    stamp = _stamp(inp, {"case.assign", "case.resolve_exemption"}, predicate=assigned_me)
+    stamp = _stamp(inp, {"case.assign", "case.resolve_exemption", "case.approve"}, predicate=assigned_me)
     if stamp is not None:
         stamp = Stamp(
-            text=stamp.text.replace(" đã bố trí người dạy thay", " đã bố trí bạn dạy thay"),
+            text=stamp.text.replace(" đã bố trí người dạy thay", " đã bố trí bạn dạy thay").replace(
+                " đã duyệt đơn", " đã duyệt phương án có bạn dạy thay"
+            ),
             at=stamp.at,
             actor_id=stamp.actor_id,
         )
@@ -1236,6 +1489,10 @@ def build_case_cards(inp: CaseCardInput) -> list[Card]:
     cards: list[Card] = []
     if is_observer(inp):
         cards.append(_pending_approval(inp))
+        if c.state in (AWAITING_APPROVAL, RETURNED) and inp.periods and rules.coordinator_roles(cfg):
+            # tổ trưởng (hoặc BGH điều phối dự phòng) chuẩn bị gói trước duyệt
+            if _try(lambda: coordinator_authority(_case_facts(inp), _actor(inp), cfg)) is None:
+                cards.append(_prep_plan(inp))
         if (
             c.state in POST_APPROVAL_STATES and inp.periods and rules.coordinator_roles(cfg)
         ):  # pack không có luồng bố trí (vd bo07): không có thẻ tiết
@@ -1248,7 +1505,11 @@ def build_case_cards(inp: CaseCardInput) -> list[Card]:
                 cards.append(_makeup_pending(inp))
             if (notes_card := _handover_notes_card(inp)) is not None:
                 cards.append(notes_card)
-    mine = [(p, prop) for p, prop in inp.periods if prop is not None and prop.teacher_id == v.id]
+    mine = [
+        (p, prop)
+        for p, prop in inp.periods
+        if prop is not None and prop.teacher_id == v.id and prop.status in substitutes.VISIBLE_STATUSES
+    ]
     if mine:
         cards.append(_assigned_to_me(inp, mine))
     return cards
@@ -1259,6 +1520,8 @@ def build_case_cards(inp: CaseCardInput) -> list[Card]:
 _NEED_HINTS = {
     "submit": "Cần gửi duyệt",
     "approve": "Cần bạn duyệt",
+    "approve_cancel": "Cần quyết định xin hủy nghỉ",
+    "resubmit": "Gói bị trả lại, cần bố trí lại rồi gửi lại",
     "assign_plan": "Cần bố trí người thay",
     "assign_one": "Cần bố trí người thay",
     "resolve_replace": "Cần xử lý xin miễn",
@@ -1290,6 +1553,8 @@ def summarize_case_thread(inp: CaseCardInput, cards: list[Card]) -> ThreadSummar
         group = "waiting_others"
     state_label = case_state_label(c.state)
     hint = _NEED_HINTS.get(primary.id) if primary is not None else None
+    if hint and primary is not None and primary.id in ("assign_plan", "assign_one") and held_open_count(inp):
+        hint = "Cần chốt tiết Ban Giám hiệu giữ lại"
     last = inp.audit[-1] if inp.audit else None
     updated = _aware(last.at) if last is not None else _aware(c.created_at)
     unread = group == "need_action" and (last is None or last.actor_id != inp.viewer.id)
@@ -1318,7 +1583,7 @@ class _Loader:
         self.today = clock.today()
         self._people: dict[str, Person] = {}
         self._campuses: dict[str, str] | None = None
-        self._bundles: dict[str, tuple[list, list, list]] = {}
+        self._bundles: dict[str, tuple[list, list, list, dict]] = {}
 
     def people(self, ids: set[str]) -> dict[str, Person]:
         missing = {i for i in ids if i and i not in self._people}
@@ -1352,13 +1617,15 @@ class _Loader:
                     SubstituteProposal.tenant_id == tenant, SubstituteProposal.case_id.in_(ids)
                 )
             )
+            planned: dict[str, SubstituteProposal] = {}
             for (
                 prop
             ) in proposals:  # như periods.current_proposals: bản ghi còn hiệu lực hoặc đã xong, rank cao nhất của tiết
-                if prop.case_period_id and prop.status in keep:
-                    best = current.get(prop.case_period_id)
+                bucket = current if prop.status in keep else planned if prop.status == substitutes.PLANNED else None
+                if prop.case_period_id and bucket is not None:
+                    best = bucket.get(prop.case_period_id)
                     if best is None or prop.rank > best.rank:
-                        current[prop.case_period_id] = prop
+                        bucket[prop.case_period_id] = prop
             steps: dict[str, list[ApprovalStep]] = defaultdict(list)
             for st in self.session.scalars(
                 select(ApprovalStep).where(ApprovalStep.case_id.in_(ids)).order_by(ApprovalStep.id)
@@ -1373,7 +1640,8 @@ class _Loader:
                 ordered = sorted(
                     period_rows[c.id], key=lambda p: (p.date, p.period if p.period is not None else 10**6, p.id)
                 )
-                self._bundles[c.id] = ([(p, current.get(p.id)) for p in ordered], steps[c.id], audits[c.id])
+                plan = {p.id: planned[p.id] for p in ordered if p.id in planned}
+                self._bundles[c.id] = ([(p, current.get(p.id)) for p in ordered], steps[c.id], audits[c.id], plan)
 
     def _bundle(self, case: Case):
         if case.id not in self._bundles:
@@ -1381,6 +1649,7 @@ class _Loader:
                 case_svc.period_views(self.session, case),
                 case_svc.list_steps(self.session, case),
                 list(list_audit(self.session, tenant_id=case.tenant_id, case_id=case.id)),
+                substitutes.planned_proposals(self.session, case),
             )
         return self._bundles[case.id]
 
@@ -1391,9 +1660,10 @@ class _Loader:
         return max(self.cfg.max_exemption_requests - used, 0)
 
     def case_input(self, case: Case, extras: Extras | None = None) -> CaseCardInput:
-        views, steps, audit = self._bundle(case)
+        views, steps, audit, planned = self._bundle(case)
         ids = {case.requester_id, self.user.id}
         ids |= {prop.teacher_id for _, prop in views if prop is not None}
+        ids |= {prop.teacher_id for prop in planned.values()}
         ids |= {a.actor_id for a in audit if a.actor_id}
         ids |= {s.approver_id for s in steps}
         return CaseCardInput(
@@ -1414,6 +1684,7 @@ class _Loader:
                 f"{fmt_date(h.day)} {h.name}".strip() for h in calendar.holidays_in(case.date_from, case.date_to)
             ),
             department_head_available=self._dept_head(case),
+            planned=planned,
         )
 
     def _dept_head(self, case: Case) -> bool:
@@ -1437,7 +1708,8 @@ class _Loader:
 
     def with_suggestions(self, inp: CaseCardInput) -> CaseCardInput:
         """Thêm gợi ý người thay tất định (src/services/suggestions.py) cho người điều phối của ca; người khác không cần."""
-        if not (is_observer(inp) and inp.case.state in POST_APPROVAL_STATES and rules.coordinator_roles(self.cfg)):
+        states = POST_APPROVAL_STATES | {AWAITING_APPROVAL, RETURNED}  # cả lúc chuẩn bị gói trước duyệt
+        if not (is_observer(inp) and inp.case.state in states and rules.coordinator_roles(self.cfg)):
             return inp
         from src.packs import get_pack
 
