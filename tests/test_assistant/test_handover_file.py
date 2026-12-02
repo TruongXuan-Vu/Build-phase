@@ -2,7 +2,6 @@
 chú khi đơn đang ở trạng thái đã duyệt. Giáo án đều tổng hợp; không có LLM (bộ tách bằng luật)."""
 
 import io
-import sys
 import zipfile
 import zlib
 
@@ -31,14 +30,41 @@ def make_docx(lines: list[str]) -> bytes:
     return buf.getvalue()
 
 
+def _stream(body: bytes, extra: bytes = b"") -> bytes:
+    return b"<< /Length %d " % len(body) + extra + b">>\nstream\n" + body + b"\nendstream"
+
+
+def build_pdf(pages: list[list[bytes]], extra: list[bytes] = ()) -> bytes:
+    """PDF hợp lệ: mỗi trang có danh sách luồng nội dung (đã kèm từ điển), `extra` là đối tượng thêm (ví dụ ảnh)."""
+    font = b"<< /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>"
+    objs: list[bytes] = [b"<< /Type /Catalog /Pages 2 0 R >>", b""]
+    kids = []
+    for contents in pages:
+        first = len(objs) + 2
+        refs = b" ".join(b"%d 0 R" % (first + i) for i in range(len(contents)))
+        kids.append(b"%d 0 R" % (len(objs) + 1))
+        objs.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources " + font + b" /Contents [" + refs + b"] >>")
+        objs.extend(contents)
+    objs.extend(extra)
+    objs[1] = b"<< /Type /Pages /Kids [" + b" ".join(kids) + b"] /Count %d >>" % len(pages)
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, obj in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + obj + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer << /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % (len(objs) + 1, xref)
+    return bytes(out)
+
+
+def text_ops(lines: list[str]) -> bytes:
+    return ("BT /F1 12 Tf 72 720 Td 14 TL " + " ".join(f"({ln}) Tj T*" for ln in lines) + " ET").encode("latin-1")
+
+
 def make_pdf(lines: list[str], compress: bool = True) -> bytes:
-    ops = "BT /F1 12 Tf " + " ".join(f"({ln}) Tj T*" for ln in lines) + " ET"
-    body = zlib.compress(ops.encode("latin-1")) if compress else ops.encode("latin-1")
-    filt = b"/Filter /FlateDecode " if compress else b""
-    return (
-        b"%PDF-1.4\n1 0 obj << /Length " + str(len(body)).encode() + b" " + filt + b">>\nstream\n" + body
-        + b"\nendstream\nendobj\n%%EOF"
-    )  # fmt: skip
+    ops = text_ops(lines)
+    content = _stream(zlib.compress(ops), b"/Filter /FlateDecode ") if compress else _stream(ops)
+    return build_pdf([[content]])
 
 
 # ---------- đọc chữ từ file ----------
@@ -50,9 +76,9 @@ def test_docx_text_keeps_paragraph_order():
 
 
 @pytest.mark.parametrize("compress", [True, False])
-def test_simple_pdf_text_is_read_without_extra_libraries(compress):
+def test_pdf_text_is_read(compress):
     data = make_pdf(["Tiet 1 lop 6A: Bai 5 Phuong trinh", "Bai tap: bai 1 trang 12"], compress)
-    assert dt._pdf_simple(data) == "Tiet 1 lop 6A: Bai 5 Phuong trinh\nBai tap: bai 1 trang 12"
+    assert dt.extract_text("giao-an.pdf", data) == "Tiet 1 lop 6A: Bai 5 Phuong trinh\nBai tap: bai 1 trang 12"
 
 
 def test_txt_in_utf8_and_windows_vietnamese():
@@ -118,104 +144,43 @@ async def test_only_the_requester_can_upload_and_the_file_is_checked(client, aut
     assert too_big.status_code == 400
 
 
-def test_many_small_flate_streams_cannot_inflate_past_the_whole_file_limit(monkeypatch):
-    """Giới hạn giải nén tính trên CẢ file, không phải từng luồng: nhiều luồng nhỏ nén cao không làm phình RAM/CPU."""
-    monkeypatch.setattr(dt, "MAX_UNPACKED_BYTES", 200_000)
-    ops = b"BT (" + b"A" * 50_000 + b") Tj ET"  # mỗi luồng ~50 KB sau giải nén, dưới giới hạn của một luồng
-    body = zlib.compress(ops)
-    one = b"1 0 obj << /Length " + str(len(body)).encode() + b" /Filter /FlateDecode >>\nstream\n" + body + b"\nendstream\nendobj\n"
-    data = b"%PDF-1.4\n" + one * 40 + b"%%EOF"  # 40 luồng: ~2 MB nếu giải nén hết
-    inflated: list[int] = []
-    real = dt._inflate
-
-    def counting(raw, budget=None):
-        out, used = real(raw, budget) if budget is not None else real(raw)
-        inflated.append(used)
-        return out, used
-
-    monkeypatch.setattr(dt, "_inflate", counting)
-    monkeypatch.setattr(dt, "MAX_EXTRACTED_CHARS", 10**9)  # chỉ hạn mức giải nén (tính cả file) chặn được
-    text = dt._pdf_simple(data)
-    assert sum(inflated) <= dt.MAX_UNPACKED_BYTES and len(text) <= dt.MAX_UNPACKED_BYTES
-    monkeypatch.setattr(dt, "MAX_EXTRACTED_CHARS", 60_000)  # và tổng chữ lấy ra cũng có trần
-    assert len(dt._pdf_simple(data)) <= 60_000
-
-
-class _CountingDecompress:
-    """Bọc zlib.decompressobj: đếm MỌI byte zlib thật sự giải nén, kể cả luồng bị bỏ vì vượt hạn mức."""
-
-    def __init__(self, real, total: list[int]):
-        self._d, self._total = real(), total
-
-    def decompress(self, data, max_length=0):
-        before = self._d.copy()
-        try:
-            out = self._d.decompress(data, max_length)
-        except zlib.error:  # zlib đã nhả byte rồi mới gặp chỗ hỏng: đo lại phần đó bằng bản sao, nạp từng mẩu nhỏ
-            done = 0
-            for i in range(0, len(data), 256):
-                try:
-                    done += len(before.decompress(data[i : i + 256], max(max_length - done, 0) if max_length else 0))
-                except zlib.error:
-                    break
-            self._total[0] += done
-            raise
-        self._total[0] += len(out)
-        return out
-
-    def __getattr__(self, name):
-        return getattr(self._d, name)
-
-
-def _corrupt_after(payload: bytes) -> bytes:
-    """Luồng Flate nhả hết `payload` rồi mới hỏng (zlib.error ở phần đuôi)."""
-    c = zlib.compressobj(9)
-    return c.compress(payload) + c.flush(zlib.Z_SYNC_FLUSH) + b"\xff" * 64
-
-
-@pytest.mark.parametrize("corrupt_tail", [False, True])
-def test_streams_bigger_than_the_remaining_budget_still_use_it_up(monkeypatch, corrupt_tail):
-    """Luồng to hơn phần hạn mức còn lại: phần đã giải nén vẫn trừ vào hạn mức của cả file, nên luồng sau không được
-    giải nén thêm tới trần nữa (trước đây 243 luồng × 20 MB = ~5 GB giải nén cho một request). Luồng hỏng giữa chừng
-    (zlib.error sau khi đã nhả nhiều byte) cũng bị tính."""
+@pytest.mark.parametrize(("streams", "padding"), [(1, 1_200_000), (3, 400_000)])
+def test_a_page_whose_content_inflates_past_the_limit_is_not_read(monkeypatch, streams, padding):
     monkeypatch.setattr(dt, "MAX_UNPACKED_BYTES", 1_000_000)
-    if corrupt_tail:
-        body = _corrupt_after(b"BT (A) Tj ET" + b"0" * 600_000)  # mỗi luồng nhả ~600 KB rồi hỏng
-    else:
-        body = zlib.compress(b"BT (A) Tj ET" + b"0" * 1_100_000, 9)  # mỗi luồng to hơn cả hạn mức của file
-    one = b"1 0 obj << /Filter /FlateDecode >>\nstream\n" + body + b"\nendstream\nendobj\n"
-    data = b"%PDF-1.4\n" + one * 30 + b"%%EOF"
-    total = [0]
-    real = zlib.decompressobj
-    monkeypatch.setattr(dt.zlib, "decompressobj", lambda *a, **k: _CountingDecompress(real, total))
-    dt._pdf_simple(data)
-    assert total[0] <= dt.MAX_UNPACKED_BYTES
+    ops = text_ops(["Tiet 1 lop 6A: Bai 5 Phuong trinh"]) + b" " * padding
+    bomb = _stream(zlib.compress(ops, 9), b"/Filter /FlateDecode ")
+    with pytest.raises(ValidationFailed, match="Không đọc được chữ"):
+        dt.extract_text("giao-an.pdf", build_pdf([[bomb] * streams]))
+
+
+def test_pages_past_the_content_budget_are_not_parsed(monkeypatch):
+    monkeypatch.setattr(dt, "MAX_PDF_CONTENT_BYTES", 100)
+    pages = [[_stream(text_ops([f"Trang {i} co noi dung giao an"]))] for i in (1, 2, 3)]
+    text = dt.extract_text("giao-an.pdf", build_pdf(pages))
+    assert "Trang 1 " in text and "Trang 3 " not in text
+
+
+def test_only_the_first_pages_are_read():
+    pages = [[_stream(text_ops([f"Trang {i} co noi dung giao an"]))] for i in range(1, dt.MAX_PDF_PAGES + 3)]
+    text = dt.extract_text("giao-an.pdf", build_pdf(pages))
+    assert f"Trang {dt.MAX_PDF_PAGES} " in text and f"Trang {dt.MAX_PDF_PAGES + 1} " not in text
 
 
 @pytest.mark.parametrize("image_filter", [b"/FlateDecode", b"/DCTDecode"])
-def test_big_embedded_image_does_not_reject_a_pdf_with_text_without_pypdf(monkeypatch, image_filter):
-    monkeypatch.setitem(sys.modules, "pypdf", None)  # import pypdf -> ImportError
+def test_big_embedded_image_does_not_reject_a_pdf_with_text(image_filter):
     if image_filter == b"/FlateDecode":
         img = zlib.compress(b"\0" * (dt.MAX_UNPACKED_BYTES + 1024 * 1024), 9)
     else:
         img = b"\xff\xd8\xff\xe0" + bytes(range(256)) * 64 + b"BT (rac) Tj ET\xff\xd9"
-    image = (
-        b"1 0 obj\n<< /Type /XObject /Subtype /Image /Width 4096 /Height 5376 /ColorSpace /DeviceGray "
-        b"/BitsPerComponent 8 /Filter " + image_filter + b" /Length " + str(len(img)).encode() + b" >>\nstream\n"
-        + img + b"\nendstream\nendobj\n"
-    )  # fmt: skip
-    text = make_pdf(["Tiet 1 lop 6A: Bai 5 Phuong trinh", "Bai tap: bai 1 trang 12"])
-    data = text.replace(b"%PDF-1.4\n", b"%PDF-1.4\n" + image).replace(b"1 0 obj <<", b"2 0 obj <<")
+    image = _stream(
+        img,
+        b"/Type /XObject /Subtype /Image /Width 4096 /Height 5376 /ColorSpace /DeviceGray /BitsPerComponent 8 "
+        b"/Filter " + image_filter + b" ",
+    )
+    content = _stream(zlib.compress(text_ops(["Tiet 1 lop 6A: Bai 5 Phuong trinh", "Bai tap: bai 1 trang 12"])), b"/Filter /FlateDecode ")
+    data = build_pdf([[content]], extra=[image])
     assert len(data) <= dt.MAX_UPLOAD_BYTES
     assert dt.extract_text("giao-an.pdf", data) == "Tiet 1 lop 6A: Bai 5 Phuong trinh\nBai tap: bai 1 trang 12"
-
-
-def test_a_text_stream_past_the_inflate_limit_is_still_refused(monkeypatch):
-    monkeypatch.setitem(sys.modules, "pypdf", None)
-    monkeypatch.setattr(dt, "MAX_UNPACKED_BYTES", 1000)
-    data = make_pdf(["Tiet 1 lop 6A: Bai 5 " + "x" * 2000])
-    with pytest.raises(ValidationFailed, match="Không đọc được chữ"):
-        dt.extract_text("giao-an.pdf", data)
 
 
 async def test_no_permission_means_the_file_body_is_not_read(client, auth, approved, llm_off):  # noqa: F811
