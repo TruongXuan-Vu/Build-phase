@@ -1,4 +1,4 @@
-"""Chế độ LLM: yêu cầu ghi bị chặn bằng code (cùng luật offline), không gọi LLM, câu từ chối không bị viết lại."""
+"""Chế độ LLM: yêu cầu ghi bị chặn bằng code (src/agents/guards.py), không gọi LLM, câu từ chối không bị viết lại."""
 
 import pytest
 

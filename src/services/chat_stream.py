@@ -6,7 +6,7 @@
 - `status` có hai loại: nhãn tạm ("Đang hiểu câu hỏi", "Đang soạn câu trả lời") và BƯỚC đã làm (`step: true`), mỗi lần
   tra cứu một bước, nói rõ đã xem gì và ra sao ("Xem đơn chờ bạn duyệt: Hiện không có đơn nào chờ bạn duyệt.").
 - `token`: chữ của câu trả lời do LLM phát dần ở node finalize. Đây là BẢN NHÁP: `done.response` là bản đã qua verifier
-  C-11 và client thay toàn bộ chữ bằng nó (verifier có thể bỏ câu hay thêm ghi chú). Chế độ offline không phát token. KHÔNG BAO GIỜ lộ tên công cụ hay chi tiết lỗi ra ngoài. Thẻ (`card`) do
+  C-11 và client thay toàn bộ chữ bằng nó (verifier có thể bỏ câu hay thêm ghi chú). Trợ lý tắt (không có khóa API) thì không phát token. KHÔNG BAO GIỜ lộ tên công cụ hay chi tiết lỗi ra ngoài. Thẻ (`card`) do
 server dựng từ DB cho đúng người xem (agent chỉ nêu id luồng qua `card_refs`), không do LLM viết, nên tắt LLM thì nút vẫn dùng được.
 `with_keepalive` chèn dòng chú thích mỗi KEEPALIVE_SECONDS khi lặng, để proxy không cắt kết nối.
 """

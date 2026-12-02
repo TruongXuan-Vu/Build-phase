@@ -531,7 +531,6 @@ async def run_assistant(pack_path: str, dataset: str, engine, *, online: bool) -
     from sqlalchemy.orm import Session
 
     from src.agents.graph import build_graph
-    from src.agents.offline import offline_generate, offline_reason
     from src.agents.tools.context import ToolContext
     from src.core.approval_config import from_pack
     from src.core.auth import CurrentUser
@@ -539,7 +538,7 @@ async def run_assistant(pack_path: str, dataset: str, engine, *, online: bool) -
 
     pack = load_pack(pack_path)
     cfg = from_pack(pack.model_dump())
-    graph = build_graph() if online else build_graph(reason_fn=offline_reason, generate_fn=offline_generate)
+    graph = build_graph()  # agent của server: không có OPENAI_API_KEY thì Trợ lý tắt (src/agents/graph.py)
     callbacks = _langfuse_callbacks()
     rows = [
         json.loads(x)
@@ -1046,7 +1045,7 @@ async def main(
         return 2
     online = (force_llm or llm_enabled()) and not force_offline
     started = time.perf_counter()
-    sections = _engine_sections(th, suite) + await _assistant_sections(th, suite, online=False)
+    sections = _engine_sections(th, suite)  # bộ Trợ lý chỉ chạy bằng LLM thật, bên dưới
     mode = "offline, tất định" + (
         " (ép bằng --offline)" if force_offline else "; kết quả LLM ở results/report_llm.md" if online
         else " (chưa có OPENAI_API_KEY thật)"

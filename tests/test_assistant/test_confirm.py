@@ -7,7 +7,7 @@ import json
 import pytest
 from langgraph.checkpoint.memory import MemorySaver
 
-from src.agents.graph import build_graph
+from src.agents.graph import DISABLED_TEXT, build_graph
 from src.agents.guards import submit_route
 from src.agents.verifier import WRITE_NOTE, verify
 from src.api import routes
@@ -131,6 +131,24 @@ def test_verifier_keeps_a_write_claim_only_when_the_user_confirmed_it():
     text = "Trợ lý vừa gửi đơn của bạn tới Ban Giám hiệu."
     assert verify(text, citation_ids=set(), looked_up_policy=False).issues == ["claimed_write"]
     assert verify(text, citation_ids=set(), looked_up_policy=False, performed={"submit_my_leave"}).answer == text
+
+
+# ---------- không có khóa API: Trợ lý tắt, phần còn lại không đổi ----------
+
+
+async def test_without_a_key_chat_answers_one_fixed_sentence_and_health_says_disabled(client, auth, monkeypatch):
+    from src.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "openai_api_key", "")
+    monkeypatch.setattr(routes, "agent", build_graph())
+    for message in ("Tôi xin nghỉ ốm ngày 23/11 vì sốt", "Gửi đơn giúp tôi", "xin chào"):
+        r = await client.post("/api/v1/chat", json={"message": message}, headers=auth("u-teacher"))
+        assert r.status_code == 200 and r.json()["response"] == DISABLED_TEXT, message
+        assert r.json()["confirmation"] is None
+    r = await client.post("/api/v1/chat/stream", json={"message": "xin chào"}, headers=auth("u-teacher"))
+    assert r.status_code == 200 and DISABLED_TEXT in r.text
+    assert (await client.get("/health")).json()["agent_mode"] == "disabled"
+    assert (await client.get("/api/v1/cases", headers=auth("u-teacher"))).status_code == 200  # phần còn lại không đổi
 
 
 # ---------- client bấm Dừng giữa luồng ----------

@@ -31,7 +31,7 @@ async def lifespan(app: FastAPI):
             f"classify={info['model_classify']}, effort={info['reasoning_effort'] or 'mặc định'})"
         )
     else:
-        print("Trợ lý: offline (luật tất định, chưa có OPENAI_API_KEY thật)")
+        print("Trợ lý: tắt (chưa có OPENAI_API_KEY thật); phần còn lại của ứng dụng chạy bình thường")
     if settings.langchain_tracing_v2 and is_placeholder(settings.langchain_api_key):
         print("Cảnh báo: LANGCHAIN_TRACING_V2=true nhưng LANGCHAIN_API_KEY là chuỗi mẫu; đặt LANGCHAIN_TRACING_V2=false")
     # Mở sẵn index quy chế (model embedding đã có trong cache, không tải) ở thread nền: request đầu không phải chờ
@@ -82,7 +82,7 @@ app.include_router(router, prefix="/api/v1")
 
 @app.get("/health")
 async def health():
-    """Không có key hay bí mật nào: chỉ chế độ Trợ lý (llm/offline), tên model, cách tìm quy chế."""
+    """Không có key hay bí mật nào: chỉ chế độ Trợ lý (llm/disabled), tên model, cách tìm quy chế."""
     from src.packs import get_pack
     from src.services import policy_index
 

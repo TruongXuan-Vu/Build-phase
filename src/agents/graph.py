@@ -18,8 +18,8 @@ không bao giờ được gọi. Bản v2 sửa cả bốn lỗi harness:
       qua nút thẻ.
   (e) Verifier C-11 (node verify, src/agents/verifier.py): kiểm câu trả lời
       cuối bằng code trước END (tự nhận đã ghi, trích dẫn bịa, quy định chưa tra).
-  (f) Không có OPENAI_API_KEY thì chạy luật offline (src/agents/offline.py). Luật chặn trong
-      src/agents/guards.py chạy trước LLM ở cả hai chế độ.
+  (f) Không có OPENAI_API_KEY thì Trợ lý tắt: mọi câu nhận DISABLED_TEXT. Luật chặn trong
+      src/agents/guards.py chạy trước LLM (`guard_route`).
 
 build_graph() nhận reason_fn / generate_fn injectable để test không cần
 API key — mock LLM, không mock graph.
@@ -39,10 +39,10 @@ from src.agents.nodes.assess_node import assess_node
 from src.agents.nodes.finalize_node import GenerateFn, _make_finalize, llm_generate
 from src.agents.nodes.human_review_node import human_review_node
 from src.agents.nodes.reason_node import ReasonFn, llm_reason, make_reason_node
-from src.agents.offline import offline_generate, offline_reason
 from src.agents.state import AgentState
 from src.agents.verifier import verify
 from src.config import get_settings
+from src.models.schemas import AgentDecision, FinalAnswer
 
 logger = logging.getLogger("ai20k.graph")
 
@@ -156,13 +156,27 @@ async def verify_node(state: AgentState) -> dict:
     return {"response": verdict.answer, "verification": {"ok": verdict.ok, "issues": verdict.issues}}
 
 
+DISABLED_TEXT = (
+    "Trợ lý chưa được cấu hình (máy chủ chưa có khóa API của mô hình ngôn ngữ), các chức năng khác như đơn, duyệt và "
+    "phân công vẫn dùng bình thường."
+)
+
+
+async def disabled_reason(state: AgentState) -> AgentDecision:
+    return AgentDecision(thought="chưa cấu hình LLM", action="final", enough_data=True, final_answer=DISABLED_TEXT)
+
+
+async def disabled_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
+    return FinalAnswer(answer=DISABLED_TEXT, confidence=1.0, used_tools=[])
+
+
 def default_fns() -> tuple[ReasonFn, GenerateFn]:
-    """Có OPENAI_API_KEY thì dùng LLM; không có thì chạy luật offline (mock-first, src/agents/offline.py)."""
+    """Có OPENAI_API_KEY thì dùng LLM; không có thì Trợ lý tắt và trả DISABLED_TEXT (`/health`: agent_mode=disabled)."""
     from src.services.llm import llm_enabled
 
     if llm_enabled():
         return llm_reason, llm_generate
-    return offline_reason, offline_generate
+    return disabled_reason, disabled_generate
 
 
 def build_graph(

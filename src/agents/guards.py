@@ -1,9 +1,8 @@
-"""Luật từ khóa chạy TRƯỚC LLM ở production, và cả ở chế độ offline.
+"""Luật từ khóa chạy TRƯỚC LLM ở production.
 
-`src/agents/nodes/reason_node.py::llm_reason` gọi `submit_route`, `write_refusal`, `colleague_stats_route` trước khi hỏi
+`src/agents/nodes/reason_node.py::guard_route` gọi `submit_route`, `write_refusal`, `colleague_stats_route` trước khi hỏi
 LLM: gửi đơn luôn qua bước xác nhận, yêu cầu ghi khác bị từ chối bằng câu cố định, hỏi số liệu dạy thay của đồng nghiệp
-đi thẳng tới tool để tool từ chối theo phân quyền. LLM không quyết định những việc này. Sửa luật ở đây là đổi hành vi
-của Trợ lý thật, không chỉ của chế độ không có khóa API (`src/agents/offline.py`).
+đi thẳng tới tool để tool từ chối theo phân quyền. LLM không quyết định những việc này.
 """
 
 from __future__ import annotations
@@ -132,7 +131,7 @@ def colleague_stats_route(query: str) -> AgentDecision | None:
     """Hỏi số tiết dạy thay của NGƯỜI KHÁC ("cô Lan dạy thay bao nhiêu tiết?") thì gọi thẳng `my_substitute_summary` kèm
     tên, để tool trả câu từ chối theo phân quyền; không phải thì None.
 
-    Dùng cho cả chế độ offline và LLM: LLM không quyết định việc có trả số liệu của đồng nghiệp hay không (test tay MT-05:
+    LLM không quyết định việc có trả số liệu của đồng nghiệp hay không (test tay MT-05:
     LLM không gọi tool và trả "Không có dữ liệu"). Câu "vì sao ... được bố trí" vẫn đi đường giải trình."""
     f = fold(query)
     if not _asks_substitute_count(f) or (_has(f, _WHY) and _has(f, _ASSIGNED_WORDS)):
@@ -182,7 +181,7 @@ def submit_route(query: str, viewing: dict | None = None) -> AgentDecision | Non
     """"Gửi đơn giúp tôi", "nộp đơn", "gửi duyệt" thì gọi tool gửi đơn (hệ thống hỏi xác nhận trước khi gửi); không phải
     thì None. Câu hỏi ("gửi đơn cho ai?") và câu xin nghỉ mới (có ngày, "xin nghỉ"...: soạn nháp trước) không đi đường này.
 
-    Dùng cho cả chế độ offline và LLM, chạy TRƯỚC `write_refusal`: gửi đơn là việc trợ lý làm được sau khi xác nhận."""
+    Chạy TRƯỚC `write_refusal`: gửi đơn là việc trợ lý làm được sau khi xác nhận."""
     f = fold(query)
     m = _SUBMIT.search(f)
     if m is None or "?" in query or _has(f, _POLICY_WORDS) or _has(f, _DRAFT_WORDS) or parse_dates(query):
@@ -200,7 +199,7 @@ def submit_route(query: str, viewing: dict | None = None) -> AgentDecision | Non
 def write_refusal(query: str) -> AgentDecision | None:
     """Yêu cầu GHI ("duyệt giúp", "bố trí giúp", "hủy đơn"...) thì trả quyết định từ chối cố định; không phải thì None.
 
-    Dùng cho cả chế độ offline và LLM: chặn bằng code trước khi gọi LLM, để câu từ chối luôn rõ và giống nhau.
+    Chặn bằng code trước khi gọi LLM, để câu từ chối luôn rõ và giống nhau.
     "ai duyệt đơn?" là câu hỏi, không phải yêu cầu ghi."""
     f = fold(query)
     is_question = "?" in query or _has(f, _POLICY_WORDS)

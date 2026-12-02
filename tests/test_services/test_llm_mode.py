@@ -1,9 +1,8 @@
-"""Chế độ Trợ lý: key thật -> LLM, rỗng hoặc chuỗi mẫu -> offline; /health báo chế độ, không bao giờ lộ key."""
+"""Chế độ Trợ lý: key thật -> LLM, rỗng hoặc chuỗi mẫu -> Trợ lý tắt; /health báo chế độ, không bao giờ lộ key."""
 
 import pytest
 
 from src.agents import graph
-from src.agents.offline import offline_reason
 from src.config import get_settings
 from src.services import llm
 
@@ -17,11 +16,11 @@ def key(monkeypatch):
 
 
 @pytest.mark.parametrize("value", ["", "   ", "sk-your-key-here", "<openai-key>", "changeme"])
-def test_empty_or_placeholder_key_means_offline(key, value):
+def test_empty_or_placeholder_key_means_disabled(key, value):
     key(value)
     assert llm.llm_enabled() is False
-    assert llm.mode_info() == {"agent_mode": "offline", "llm_provider": None}
-    assert graph.default_fns()[0] is offline_reason
+    assert llm.mode_info() == {"agent_mode": "disabled", "llm_provider": None}
+    assert graph.default_fns()[0] is graph.disabled_reason
 
 
 def test_real_looking_key_means_llm_and_lists_models(key):

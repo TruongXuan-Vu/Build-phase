@@ -29,7 +29,7 @@ _TASK_TO_SETTING = {
 }
 
 
-# Chuỗi mẫu trong .env.example: coi như CHƯA có key (chạy offline) thay vì gọi OpenAI rồi nhận lỗi 401.
+# Chuỗi mẫu trong .env.example: coi như CHƯA có key (Trợ lý tắt) thay vì gọi OpenAI rồi nhận lỗi 401.
 _PLACEHOLDER_HINTS = ("your-key", "your_key", "sk-your", "<", "changeme", "xxx")
 
 
@@ -39,7 +39,7 @@ def is_placeholder(key: str) -> bool:
 
 
 def llm_enabled() -> bool:
-    """True khi có OPENAI_API_KEY thật (không rỗng, không phải chuỗi mẫu): Trợ lý gọi LLM; False: luật offline."""
+    """True khi có OPENAI_API_KEY thật (không rỗng, không phải chuỗi mẫu): Trợ lý gọi LLM; False: Trợ lý tắt."""
     return not is_placeholder(get_settings().openai_api_key)
 
 
@@ -47,7 +47,7 @@ def mode_info() -> dict[str, object]:
     """Chế độ Trợ lý cho /health và log khởi động. Không bao giờ trả key."""
     s = get_settings()
     if not llm_enabled():
-        return {"agent_mode": "offline", "llm_provider": None}
+        return {"agent_mode": "disabled", "llm_provider": None}
     return {
         "agent_mode": "llm",
         "llm_provider": provider_label(),
