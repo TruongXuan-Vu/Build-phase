@@ -1,9 +1,9 @@
 """Nhật ký toàn trường (T-044): danh sách AuditLog có lọc, tìm và phạm vi xem.
 
-Phạm vi (cùng nguyên tắc với phạm vi xem ca ở src/services/cases.py):
-- người duyệt (approver_role, hiệu trưởng) và quản trị: mọi dòng của trường, kể cả dòng không gắn ca (ủy quyền).
-- vai trò được ủy quyền (BGH): dòng của các ca thuộc cơ sở đang được ủy quyền, và dòng do chính mình làm.
+Phạm vi (giao diện v2: một cơ sở, không ủy quyền duyệt; role_rules.audit_roles):
+- Ban Giám hiệu (Hiệu trưởng, Phó hiệu trưởng) và quản trị: mọi dòng của trường, kể cả dòng không gắn ca.
 - vai trò khác: 403 (xem nhật ký của một ca ở GET /cases/{id}/audit).
+Chỉ đọc: không có đường sửa hay xóa; bảng audit_log còn được trigger DB chặn UPDATE/DELETE (src/db/audit_triggers.py).
 
 Phân trang bằng con trỏ `before_id` (id giảm dần, mới nhất trước): ổn định khi có dòng mới chen vào. Lý do xin miễn
 không bao giờ lộ cho người xin nghỉ: nhật ký toàn trường không dành cho vai trò xin nghỉ, nên không cần ẩn thêm ở đây.
@@ -11,6 +11,9 @@ không bao giờ lộ cho người xin nghỉ: nhật ký toàn trường không
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -18,14 +21,13 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from src.core import role_rules
 from src.core.approval_config import ApprovalConfig
 from src.core.auth import CurrentUser, tenant_select
 from src.core.clock import VN_TZ
 from src.core.errors import Forbidden
-from src.core.labels import audit_action_label
+from src.core.labels import audit_action_label, to_vn
 from src.db.models import AuditLog, Case, User
-from src.services import delegations
-from src.services.cases import EXTRA_VIEW_ALL_ROLES
 from src.services.directory import names_by_id
 from src.services.timetable_import import fold
 
@@ -52,13 +54,10 @@ class FeedPage:
 
 
 def scope(session: Session, user: CurrentUser, cfg: ApprovalConfig) -> str:
-    """"tenant" | "delegation"; vai trò khác thì Forbidden."""
-    if user.role == cfg.approver_role or user.role in EXTRA_VIEW_ALL_ROLES:
+    """"tenant" cho Ban Giám hiệu và quản trị; vai trò khác thì Forbidden."""
+    if user.role in role_rules.audit_roles(cfg):
         return "tenant"
-    if cfg.allow_delegation and user.role == cfg.delegate_role:
-        return "delegation"
-    who = cfg.role_label(cfg.approver_role)
-    raise Forbidden(f"Nhật ký toàn trường chỉ dành cho {who}, quản trị và người được ủy quyền duyệt")
+    raise Forbidden(role_rules.AUDIT_DENIAL)
 
 
 def _day_start(d: date) -> datetime:
@@ -79,12 +78,8 @@ def list_feed(
     before_id: int | None = None,
     limit: int = 50,
 ) -> FeedPage:
-    where = scope(session, user, cfg)
+    scope(session, user, cfg)
     stmt = tenant_select(AuditLog, user)
-    if where == "delegation":
-        campuses = list(delegations.delegated_campuses(session, user.id, user.tenant_id))
-        in_campus = select(Case.id).where(Case.tenant_id == user.tenant_id, Case.campus_id.in_(campuses))
-        stmt = stmt.where(or_(AuditLog.actor_id == user.id, AuditLog.case_id.in_(in_campus)))
     if case_id:
         stmt = stmt.where(AuditLog.case_id == case_id)
     if actor_id:
@@ -142,3 +137,47 @@ def list_feed(
 
 def _known_actions(session: Session, user: CurrentUser) -> list[str]:
     return list(session.scalars(select(AuditLog.action).where(AuditLog.tenant_id == user.tenant_id).distinct()))
+
+
+# ---------- xuất CSV ----------
+
+MAX_EXPORT_ROWS = 10_000
+CSV_HEADER = ("Ngày", "Giờ", "Người làm", "Hành động", "Mã thao tác", "Mã ca", "Người xin nghỉ", "Chi tiết")
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_cell(value: Any) -> str:
+    """Chặn chèn công thức khi mở bằng Excel: ô bắt đầu bằng = + - @ được thêm dấu nháy đơn ở đầu."""
+    text = "" if value is None else str(value)
+    return "'" + text if text.startswith(_FORMULA_START) else text
+
+
+def export_csv(session: Session, user: CurrentUser, cfg: ApprovalConfig, **filters: Any) -> str:
+    """Mọi dòng khớp bộ lọc (như list_feed, mới nhất trước, tối đa MAX_EXPORT_ROWS) thành CSV UTF-8 có BOM để Excel đọc
+    đúng tiếng Việt. Cùng phạm vi quyền với list_feed (vai trò khác nhận Forbidden)."""
+    rows: list[FeedEntry] = []
+    before_id = None
+    while len(rows) < MAX_EXPORT_ROWS:
+        page = list_feed(session, user, cfg, before_id=before_id, limit=MAX_LIMIT, **filters)
+        rows.extend(page.items)
+        if page.next_before_id is None:
+            break
+        before_id = page.next_before_id
+    buf = io.StringIO()
+    out = csv.writer(buf, lineterminator="\r\n")
+    out.writerow(CSV_HEADER)
+    for e in rows[:MAX_EXPORT_ROWS]:
+        at = to_vn(e.at)
+        detail = json.dumps(e.tool_result, ensure_ascii=False, sort_keys=True) if e.tool_result else ""
+        values = (
+            at.strftime("%d/%m/%Y"),
+            at.strftime("%H:%M"),
+            e.actor_name or "Hệ thống",
+            e.action_label,
+            e.action,
+            e.case_id,
+            e.requester_name,
+            detail,
+        )
+        out.writerow([_csv_cell(v) for v in values])
+    return "﻿" + buf.getvalue()

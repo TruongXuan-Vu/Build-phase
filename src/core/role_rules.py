@@ -57,3 +57,35 @@ def role_denial(role: str, allowed: Iterable[str], denied: Mapping[str, str] | N
     if role in frozenset(allowed):
         return None
     return (denied or {}).get(role, DEFAULT_DENIAL)
+
+
+# Quản trị dữ liệu trường (pack chưa có khóa riêng; cùng tên với EXTRA_VIEW_ALL_ROLES ở src/services/cases.py)
+DATA_ADMIN_ROLES: tuple[str, ...] = ("admin",)
+AUDIT_DENIAL = "Nhật ký toàn trường chỉ dành cho Ban Giám hiệu và quản trị"
+
+
+def leadership_roles(cfg: ApprovalConfig) -> tuple[str, ...]:
+    """Ban Giám hiệu: Hiệu trưởng (approver_role) và Phó hiệu trưởng (delegate_role); cùng quyền xem toàn trường."""
+    return tuple(dict.fromkeys(r for r in (cfg.approver_role, cfg.delegate_role, *cfg.deciding_roles) if r))
+
+
+def audit_roles(cfg: ApprovalConfig) -> tuple[str, ...]:
+    """Ai xem và xuất Nhật ký toàn trường (chỉ đọc): Ban Giám hiệu và quản trị."""
+    return (*leadership_roles(cfg), *DATA_ADMIN_ROLES)
+
+
+def audit_denied(cfg: ApprovalConfig) -> dict[str, str]:
+    """Mọi vai trò khác của pack nhận cùng một lý do."""
+    allowed = set(audit_roles(cfg))
+    others = (*cfg.requester_roles, *cfg.coordinator_roles, *cfg.substitute_roles, *(r for r, _ in cfg.role_labels))
+    return {r: AUDIT_DENIAL for r in others if r not in allowed}
+
+
+def data_admin_roles(_cfg: ApprovalConfig) -> tuple[str, ...]:
+    """Ai soạn, áp dụng, hoàn tác, bỏ thay đổi dữ liệu trường sau khi nạp."""
+    return DATA_ADMIN_ROLES
+
+
+def data_viewer_roles(cfg: ApprovalConfig) -> tuple[str, ...]:
+    """Ai xem danh sách thay đổi dữ liệu: quản trị và Ban Giám hiệu."""
+    return audit_roles(cfg)

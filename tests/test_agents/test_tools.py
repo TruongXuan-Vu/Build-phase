@@ -28,6 +28,7 @@ def test_registry_has_only_domain_read_and_draft_tools():
         "cases_to_approve",
         "my_work_overview",
         "absences_in_range",
+        "propose_data_change",  # nhóm datachange: chỉ xem trước, không lưu
     }
     assert all(t.read_only for t in TOOL_REGISTRY.values())
     assert RISKY_TOOL_NAMES == frozenset()

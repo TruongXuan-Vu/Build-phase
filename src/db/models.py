@@ -24,6 +24,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.db.base import Base
+from src.db.datachange_models import DataChange  # noqa: F401  (nhóm datachange: đăng ký bảng data_changes)
 
 
 def _now() -> datetime:

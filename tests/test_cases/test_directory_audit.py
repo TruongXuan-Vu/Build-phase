@@ -150,15 +150,14 @@ async def test_date_filter_uses_vietnam_days(flow, client, auth):
     assert (await client.get(f"{API}/audit", params={"from": "2000-01-01", "to": "2000-01-02"}, headers=h)).json()["items"] == []
 
 
-async def test_delegated_bgh_sees_only_their_campus_and_their_own_actions(flow, client, auth, grant):
-    grant("u-bgh-a", "campus-a")
-    a = await flow.to_awaiting_substitute()  # u-teacher ở cơ sở A
-    b = await flow.to_awaiting_substitute(owner="u-teacher-b")  # cơ sở B
-    seen = {i["case_id"] for i in (await client.get(f"{API}/audit", headers=auth("u-bgh-a"))).json()["items"]}
-    assert seen == {a["id"]}
-    assert b["id"] not in seen
-    # BGH cơ sở B chưa được ủy quyền: không thấy gì của ai (chỉ dòng do chính mình làm, ở đây không có)
-    assert (await client.get(f"{API}/audit", headers=auth("u-bgh-b"))).json()["items"] == []
+async def test_vice_principal_sees_the_whole_school_like_the_principal(flow, client, auth):
+    """Giao diện v2: một cơ sở, không ủy quyền; Ban Giám hiệu (cả Phó hiệu trưởng) xem toàn bộ nhật ký."""
+    a = await flow.to_awaiting_substitute()
+    b = await flow.to_awaiting_substitute(owner="u-teacher-b")
+    for who in ("u-bgh-a", "u-bgh-b", "u-principal", "u-admin"):
+        r = await client.get(f"{API}/audit", headers=auth(who))
+        assert r.status_code == 200, (who, r.text)
+        assert {i["case_id"] for i in r.json()["items"]} == {a["id"], b["id"]}
 
 
 async def test_delegation_events_without_a_case_are_visible_to_the_principal(client, auth):
