@@ -155,7 +155,7 @@ Chi tiết: `prototype/ui-v2/screenshots/a11y-report.md` (sinh tự động).
 7. Chưa có chế độ tối.
 8. Có cần lưu độ rộng khung chat theo từng người (trên server) không, hay chỉ trên máy như hiện nay?
 9. Yêu cầu dạy thay hiện tính vào định mức như tiết dạy thêm; cần quy chế của trường để biết có giới hạn số tiết dạy thay mỗi tuần không.
-10. Giờ chuông thật của trường (đang giả định 07:00 / 13:30, tiết 45 phút).
+10. ~~Giờ chuông thật của trường~~: đã có (02/12/2026), xem "Giờ chuông thật của trường" bên dưới; bản thử còn giờ giả định.
 11. Hai đơn cũ trong cover flow là dữ liệu mẫu (đơn 25/11/2026 trùng với mục đã có trong Hộp yêu cầu).
 
 
@@ -212,9 +212,10 @@ Chi tiết: `prototype/ui-v2/screenshots/a11y-report.md` (sinh tự động).
 - **Phân công dạy thay (sửa 02/12/2026):**
   - Tổ trưởng luôn *phân công*, không "nhờ".
   - Tiết hôm nay: người được phân công nhận báo ngay, không chờ xác nhận.
-  - Tiết ngày khác: người được phân công xác nhận, hoặc từ chối kèm lý do trước 17:00 hôm trước. Không trả lời thì coi như nhận. Từ chối thì tiết quay lại "Tiết cần người".
-- **Giờ vào/ra tiết (mặc định, chờ trường xác nhận):**
-  - Mỗi tiết 45 phút, nghỉ 5 phút giữa hai tiết.
-  - Sáng: tiết 1 07:00–07:45, tiết 2 07:50–08:35, ra chơi 15 phút, tiết 3 08:50–09:35, tiết 4 09:40–10:25, tiết 5 10:30–11:15.
-  - Chiều: tiết 1 13:30–14:15, tiết 2 14:20–15:05, ra chơi 10 phút, tiết 3 15:15–16:00.
-  - Không có quy định quốc gia về giờ chuông; mỗi trường tự đặt. Backend phải để giờ chuông thành cấu hình của trường.
+  - Tiết ngày khác: phân công có hiệu lực ngay (người được phân công đã là người dạy). Người đó xác nhận, hoặc từ chối kèm lý do (bắt buộc) chậm nhất 24 giờ trước giờ vào tiết (`COVER_DECLINE_HOURS`, sửa 02/12/2026, thay cho "17:00 hôm trước"). Không trả lời thì coi như nhận. Từ chối thì tiết quay lại "Tiết cần người"; tổ trưởng thấy lý do, giáo viên nghỉ không thấy.
+  - Backend: một endpoint phân công `POST /cases/{id}/assignment`; trả lời bằng `POST /cover/periods/{id}/confirm` và `/decline`; tiết có `respond_by` (hạn trả lời, trống = gấp) và `confirmed_at`.
+- **Giờ chuông thật của trường (người dùng cung cấp 02/12/2026; cấu hình `BELL_*` ở src/config.py):**
+  - Mỗi tiết 45 phút, nghỉ 5 phút giữa hai tiết, không có ra chơi dài.
+  - Sáng tiết 1..5: mùa đông (01/11–31/03) vào 06:45 (tiết 1 06:45–07:30 … tiết 5 10:05–10:50); mùa hè vào 07:00 (tiết 5 10:20–11:05).
+  - Chiều tiết 6..10 (tiết 1..5 buổi chiều) vào 14:00: tiết 6 14:00–14:45 … tiết 10 17:20–18:05.
+  - Bản thử (prototype/ui-v2/src/data/dates.ts) còn giờ giả định cũ, cần sửa theo giờ này.

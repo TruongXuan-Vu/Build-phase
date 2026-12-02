@@ -106,7 +106,8 @@ def find_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str 
 
     Trùng khi người đó đang nghỉ (có ca xin nghỉ khác, trạng thái không phải draft/rejected/cancelled, bao ngày của tiết),
     hoặc đã có tiết dạy của chính mình (thời khóa biểu) vào đúng thứ và tiết đó, hoặc đã nhận dạy thay
-    một tiết khác cùng ngày và cùng số tiết. Tiết đại diện (không có số tiết) không kiểm được nên không bao giờ trùng.
+    một tiết khác cùng ngày và cùng số tiết, hoặc đã hẹn dạy bù một tiết của mình (ca nghỉ khác) vào đúng giờ đó.
+    Tiết đại diện (không có số tiết) không kiểm được nên không bao giờ trùng.
     """
     on_leave = find_leave_conflict(session, period, teacher_id)
     if on_leave is not None:
@@ -139,6 +140,20 @@ def find_conflict(session: Session, period: CasePeriod, teacher_id: str) -> str 
     ).first()
     if other is not None:
         return f"đã nhận dạy thay một tiết khác vào {_label(period)}"
+    makeup = session.scalars(
+        select(CasePeriod.id)
+        .join(Case, Case.id == CasePeriod.case_id)
+        .where(
+            CasePeriod.tenant_id == period.tenant_id,
+            CasePeriod.id != period.id,
+            CasePeriod.status == pf.MAKEUP,
+            CasePeriod.makeup_date == period.date,
+            CasePeriod.makeup_period == period.period,
+            Case.requester_id == teacher_id,
+        )
+    ).first()
+    if makeup is not None:
+        return f"đã hẹn dạy bù một tiết của mình vào {_label(period)}"
     return None
 
 

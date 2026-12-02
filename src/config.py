@@ -88,11 +88,24 @@ class Settings(BaseSettings):
     embedding_backend: Literal["fastembed", "hash", "off"] = "fastembed"
     embedding_cache_dir: str = "./data/models"
 
-    # Dạy thay theo giờ (src/core/bell.py, src/services/cover.py). CHƯA CHỐT với trường, đây là giá trị mặc định:
-    # giờ chuông dạng "1=07:00-07:45;2=07:50-08:35" (trống = giờ chuông của bản thử ui-v2), và số giờ người được nhờ
-    # có để trả lời lời nhờ dạy thay (hạn thực tế không muộn hơn giờ vào tiết).
-    bell_schedule: str = ""
-    cover_reply_hours: float = Field(default=24.0, gt=0, le=24 * 14)
+    # Giờ chuông của trường (src/core/bell.py), theo mùa: mỗi tiết 45 phút, nghỉ 5 phút giữa hai tiết, không có ra chơi
+    # dài. Sáng tiết 1..5 vào 06:45 (mùa đông) hoặc 07:00 (mùa hè); chiều tiết 6..10 vào 14:00. Mùa đông tính theo ngày
+    # tháng "MM-DD", gồm cả hai đầu (mặc định 01/11 tới 31/03).
+    bell_morning_start_winter: str = "06:45"
+    bell_morning_start_summer: str = "07:00"
+    bell_afternoon_start: str = "14:00"
+    bell_period_minutes: int = Field(default=45, ge=10, le=120)
+    bell_break_minutes: int = Field(default=5, ge=0, le=60)
+    bell_morning_periods: int = Field(default=5, ge=1, le=8)
+    bell_afternoon_periods: int = Field(default=5, ge=0, le=8)
+    bell_winter_from: str = "11-01"
+    bell_winter_to: str = "03-31"
+    # Phân công dạy thay tiết ngày khác: người được phân công xác nhận hoặc từ chối (kèm lý do) chậm nhất N giờ trước giờ
+    # vào tiết; không trả lời thì coi như nhận (src/services/cover.py).
+    cover_decline_hours: float = Field(default=24.0, ge=0, le=24 * 14)
+    # Chu kỳ (phút) việc nền tự ghi "đã dạy" / "đã dạy bù" khi hết giờ (src/main.py). 0 = tắt (khi đó cần cron gọi
+    # POST /api/v1/cover/sweep). Không chạy khi APP_ENV=test.
+    cover_sweep_minutes: float = Field(default=5.0, ge=0, le=24 * 60)
 
     # LangSmith: bật mà key là chuỗi mẫu thì chỉ sinh lỗi trong log (app cảnh báo lúc khởi động)
     langchain_tracing_v2: bool = False

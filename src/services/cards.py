@@ -354,6 +354,16 @@ def _audit_phrase(entry: AuditLog) -> str:
                 "replace": "đổi người thay",
                 "makeup": "chuyển sang dạy bù",
             }.get(detail.get("option"), "xử lý xin miễn")
+        case "cover.confirm":
+            return "xác nhận dạy thay"
+        case "cover.decline":
+            return "từ chối dạy thay"  # không nêu lý do: thẻ có thể hiện cho người xin nghỉ
+        case "cover.no_show":
+            return "báo người dạy thay vắng"
+        case "case.auto_done":
+            return f"tự ghi đã dạy {n} tiết" if n else "tự ghi đã dạy"
+        case "case.makeup_slot":
+            return "hẹn giờ dạy bù"
         case "handover.save":
             return f"lưu ghi chú bàn giao {n} tiết" if n else "lưu ghi chú bàn giao"
         case "case.report_done":

@@ -111,6 +111,19 @@ class SheetResult:
     blocks: int = 1  # số khối buổi trong sheet (2 = sáng và chiều chung một sheet)
 
 
+def _morning_periods() -> int:
+    from src.config import get_settings
+
+    return get_settings().bell_morning_periods
+
+
+def _bell_max_period() -> int:
+    from src.config import get_settings
+
+    s = get_settings()
+    return s.bell_morning_periods + s.bell_afternoon_periods
+
+
 def _find_header(sheet: SheetLike) -> int | None:
     for r in range(min(sheet.nrows, 25)):
         first = fold(text_of(sheet.row_values(r)[0] if sheet.ncols else ""))
@@ -157,8 +170,12 @@ def parse_sheet(sheet: SheetLike, aliases: Aliases) -> SheetResult:
             # Hàng tên lớp lặp lại = khối buổi sau trong cùng sheet (sáng rồi chiều), tiết lại đánh số từ 1. Đánh số nối
             # tiếp tiết lớn nhất của khối trước (sáng 5 tiết thì chiều là 6, 7, 8): nếu không, một người dạy tiết 1 sáng
             # và tiết 1 chiều bị coi là đứng hai lớp cùng lúc.
+            # Khối chiều (khối thứ hai) bắt đầu SAU số tiết buổi sáng của giờ chuông (src/core/bell.py, sáng 5 tiết thì
+            # chiều là 6..10) dù sheet buổi sáng chỉ dùng 4 tiết: nếu không, tiết 1 chiều thành "tiết 5" và bị coi là
+            # tiết 5 buổi sáng (tự ghi "đã dạy" trước khi lớp vào học).
             # shortcut: giao diện hiện "Tiết 6" cho tiết 1 buổi chiều; cần nhãn buổi thì thêm số tiết buổi sáng vào pack.
-            offset, block_max, weekday = offset + block_max, 0, None
+            used = block_max if result.blocks > 1 else max(block_max, _morning_periods())
+            offset, block_max, weekday = offset + used, 0, None
             result.blocks += 1
             continue
         day_cell = text_of(row[0]) if row else ""
@@ -377,6 +394,8 @@ def _report(
             "classes": len({s["class_id"] for s in slots}),
             "has_saturday": any(s["weekday"] == 6 for s in slots),
             "max_period": max((s["period"] for s in slots), default=0),
+            # Tiết không có trong giờ chuông (src/core/bell.py): không biết giờ vào/ra nên không tự ghi "đã dạy"
+            "periods_outside_bell": sorted({s["period"] for s in slots if s["period"] > _bell_max_period()}),
         },
         "teacher_conflicts": conflicts,
         # Tên tắt bị tách thành nhiều người vì một tên đứng hai lớp cùng thứ và tiết (suy đoán, cần kiểm lại)

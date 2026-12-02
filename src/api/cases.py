@@ -24,6 +24,7 @@ from src.db.models import ApprovalStep, AuditLog, Case, CasePeriod, LessonHandov
 from src.models.cards import Card
 from src.services import cards as card_svc
 from src.services import cases as svc
+from src.services import cover as cover_svc
 from src.services import handover as handover_svc
 from src.services import substitutes
 
@@ -168,6 +169,9 @@ class PeriodOut(BaseModel):
     # Số lần xin miễn còn lại trong ca của người gọi, chỉ có ở tiết đang do chính người gọi dạy (assigned hoặc
     # exemption_requested) và khi cấu hình có giới hạn; null ở các trường hợp còn lại (UI ẩn nút khi bằng 0).
     exemptions_left: int | None = None
+    # Phân công tiết ngày khác (src/services/cover.py): hạn xác nhận / từ chối (null = có hiệu lực ngay) và lúc xác nhận
+    respond_by: datetime | None = None
+    confirmed_at: datetime | None = None
 
 
 class StepOut(BaseModel):
@@ -279,6 +283,12 @@ def _period(
             prop.exemption_reason if prop and p.status == "exemption_requested" and not hide_reason else None
         ),
         exemptions_left=left if mine else None,
+        respond_by=(
+            cover_svc._aware(prop.respond_by) if prop and prop.status == "assigned" and prop.respond_by else None
+        ),
+        confirmed_at=(
+            cover_svc._aware(prop.confirmed_at) if prop and prop.status == "assigned" and prop.confirmed_at else None
+        ),
     )
 
 
@@ -302,8 +312,11 @@ def _detail(session: Session, case: Case, user: CurrentUser, config: ApprovalCon
     )
 
 
-def _audit(a: AuditLog, hide_reason: bool = False) -> AuditOut:
+def _audit(a: AuditLog, hide_reason: bool = False, coordinator: bool = False) -> AuditOut:
+    """`hide_reason`: người xin nghỉ. `coordinator`: người thấy được lý do từ chối phân công (cover.sees_decline_reason)."""
     result = a.tool_result
+    if not coordinator and result and "reason" in result and a.action in cover_svc.COORDINATOR_ONLY_REASON_ACTIONS:
+        result = {k: v for k, v in result.items() if k != "reason"}  # lý do từ chối chỉ tổ trưởng thấy
     if hide_reason and result and "reason" in result and a.action == "case.request_exemption":
         result = {k: v for k, v in result.items() if k != "reason"}  # lý do xin miễn không lộ qua audit
     if hide_reason and result and "note" in result and a.action == "case.return":
@@ -348,7 +361,8 @@ def case_audit(
 ) -> list[AuditOut]:
     case = svc.get_case(session, user, case_id, config)
     hide = user.id == case.requester_id
-    return [_audit(a, hide) for a in svc.audit_trail(session, user, case_id, config)]
+    coordinator = cover_svc.sees_decline_reason(session, user, case, config)
+    return [_audit(a, hide, coordinator) for a in svc.audit_trail(session, user, case_id, config)]
 
 
 @router.get("/{case_id}/periods", response_model=list[PeriodOut])

@@ -68,6 +68,12 @@ AUDIT_ACTION_LABELS: dict[str, str] = {
     "case.request_exemption": "Xin miễn dạy thay",
     "case.resolve_exemption": "Xử lý xin miễn",
     "case.schedule_makeup": "Xếp dạy bù",
+    # nhóm cover: phân công có xác nhận / từ chối, việc tự ghi theo giờ chuông
+    "cover.confirm": "Xác nhận phân công dạy thay",
+    "cover.decline": "Từ chối phân công dạy thay",
+    "cover.no_show": "Báo người dạy thay vắng",
+    "case.auto_done": "Tự ghi đã dạy",
+    "case.makeup_slot": "Hẹn giờ dạy bù",
     # Dòng nhật ký cũ (trước khi bỏ ủy quyền duyệt 02/12/2026) vẫn hiện đúng nhãn
     "delegation.create": "Ủy quyền duyệt",
     "delegation.revoke": "Thu hồi ủy quyền",
