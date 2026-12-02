@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ChatProvider } from './chat/ChatProvider'
 import { MobileShell } from './mobile/Shell'
 import { useSession } from './state/session'
 import { LoginScreen } from './ui/Account'
@@ -22,7 +23,7 @@ export default function App() {
   const { user, choosing, status, retry } = useSession()
   if (user && !choosing) {
     const Shell = mobile ? MobileShell : WebShell
-    return <Shell key={`${user.id}|${user.role}`} />
+    return <ChatProvider key={`${user.id}|${user.role}`}><Shell /></ChatProvider>
   }
   if (status === 'loading') return <main className="mx-auto max-w-5xl space-y-4 p-6" aria-busy="true" aria-label="Đang mở lại phiên làm việc"><Skeleton className="h-12" /><Skeleton className="h-[480px]" /></main>
   if (status === 'offline') return <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center p-4"><EmptyState icon="warn" title="Không kết nối được máy chủ" text="Bạn kiểm tra mạng rồi thử lại. Phiên đăng nhập của bạn vẫn còn." action={<Button v="primary" onClick={retry}>Thử lại</Button>} /></main>

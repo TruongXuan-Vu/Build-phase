@@ -1,3 +1,154 @@
-export function ChatPanel({ className = '' }: { className?: string; onClose?: () => void }) {
-  return <aside aria-label="Trò chuyện với trợ lý" className={`glass-light rounded-[20px] ${className}`} />
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useApi } from '../api/queries.ts'
+import type { Card } from '../api/types.ts'
+import { CardView, Citation } from '../cards/CardView'
+import { messageOf } from '../cards/useWrite'
+import { useSchool } from '../state/school'
+import { useMe } from '../state/session'
+import { useViewing } from '../state/viewing'
+import { Icon } from '../ui/Icon'
+import { Banner, Button } from '../ui/kit'
+import { useChat } from './ChatProvider'
+import { MemoryDialog } from './Memory'
+import type { Extras, Turn } from './turn'
+
+const CHIPS: Record<string, string[]> = {
+  teacher: ['Xin nghỉ ốm ngày mai vì sốt', 'Đơn của tôi đã duyệt chưa?', 'Tuần này tôi dạy thay tiết nào?'],
+  dept_head: ['Hôm nay tổ tôi còn tiết nào chưa có người?', 'Ai trong tổ dạy thay nhiều nhất?', 'Xin nghỉ ốm ngày mai vì sốt'],
+  bgh: ['Đơn nào đang chờ tôi duyệt?', 'Hôm nay có tiết nào chưa có người dạy?', 'Nghỉ ốm cần giấy tờ gì?'],
+  principal: ['Đơn nào đang chờ tôi duyệt?', 'Hôm nay có tiết nào chưa có người dạy?', 'Nghỉ ốm cần giấy tờ gì?'],
+  admin: ['Nghỉ ốm cần giấy tờ gì?', 'Ai duyệt đơn nghỉ?'],
+}
+
+const inline = (s: string): ReactNode[] => s.split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : <Fragment key={i}>{x}</Fragment>))
+function Text({ text }: { text: string }) {
+  return (
+    <div className="space-y-1 break-words">
+      {text.split('\n').filter((l) => l.trim()).map((l, i) => {
+        const li = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(l)
+        return li ? <p key={i} className="flex gap-2 pl-1"><span aria-hidden="true">•</span><span>{inline(li[1])}</span></p> : <p key={i}>{inline(l.replace(/^#+\s*/, ''))}</p>
+      })}
+    </div>
+  )
+}
+
+function Bubble({ mine, children }: { mine?: boolean; children: ReactNode }) {
+  return <div className={`rise flex ${mine ? 'justify-end' : 'justify-start'}`}><div data-from={mine ? 'user' : 'assistant'} className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[14px] leading-relaxed ${mine ? 'bg-btn-primary text-white' : 'bg-white text-ink'}`}>{children}</div></div>
+}
+
+function LiveCard({ card, onCreated }: { card: Card; onCreated: (caseId: string) => void }) {
+  const q = useApi('/api/v1/threads')
+  const exists = !!card.case_id && (q.data?.some((t) => t.id === card.thread_id) ?? false)
+  return exists ? <ThreadCard card={card} /> : <CardView card={card} onDone={(data, a) => a.path.endsWith('/cases') && onCreated((data as { id: string }).id)} />
+}
+function ThreadCard({ card }: { card: Card }) {
+  const q = useApi('/api/v1/threads/{thread_id}', { path: { thread_id: card.thread_id } })
+  return <CardView card={q.data?.cards.find((c) => c.id === card.id) ?? card} skip={['timeline']} />
+}
+
+function Attachments({ id, x }: { id: string; x: Extras }) {
+  const { replaceCard } = useChat()
+  return (
+    <>
+      {x.citations.length > 0 && (
+        <details className="max-w-[92%] rounded-2xl bg-white px-3.5 py-1 text-[13px]">
+          <summary className="flex min-h-9 cursor-pointer items-center gap-1.5 font-semibold text-ink-2"><Icon n="book" size={14} />Căn cứ ({x.citations.length})</summary>
+          <div className="space-y-2 pb-2">{x.citations.map((c) => <Citation key={c.id} source={[c.title, c.source].filter(Boolean).join(', ')} quote={c.text} verified={c.verified} />)}</div>
+        </details>
+      )}
+      {x.cards.map((c) => <LiveCard key={c.id} card={c} onCreated={(caseId) => void replaceCard(id, c, caseId)} />)}
+      {x.note && <p className="px-1 text-[13px] font-medium text-ink-2">{x.note}</p>}
+    </>
+  )
+}
+
+function Working({ turn }: { turn: Turn }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const secs = Math.round((Date.now() - turn.startedAt) / 1000)
+  return (
+    <Bubble>
+      <ul className="space-y-1.5" aria-label="Các bước trợ lý đang làm">
+        {turn.steps.map((s, i) => <li key={i} className="flex items-start gap-2"><Icon n="check" size={16} className="mt-0.5 text-committed" />{s}</li>)}
+        {!turn.end && <li className="flex items-start gap-2 font-semibold"><span className="mt-1 size-3.5 shrink-0 animate-spin rounded-full border-2 border-ink-3 border-t-transparent" aria-hidden="true" /><span>{turn.steps.at(-1) === turn.status ? 'Đang làm tiếp' : turn.status}…{secs >= 5 && <span className="block text-[13px] font-normal text-ink-2">Đã {secs} giây. Trợ lý thường cần 10 đến 40 giây.</span>}</span></li>}
+      </ul>
+      {turn.text && <div className="mt-2"><Text text={turn.text} /></div>}
+    </Bubble>
+  )
+}
+
+export function ChatPanel({ className = '', onClose }: { className?: string; onClose?: () => void }) {
+  const me = useMe()
+  const enabled = useSchool().data?.assistant_enabled ?? true
+  const viewing = useViewing()
+  const { q, messages, pending, extras, turn, send, stop, answer, resuming } = useChat()
+  const [text, setText] = useState('')
+  const [memOpen, setMemOpen] = useState(false)
+  const endRef = useRef<HTMLDivElement>(null)
+  const lastId = messages.at(-1)?.id
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [lastId, turn?.steps.length, turn?.status, turn?.text.length, turn?.cards.length, pending?.question])
+
+  const busy = !!turn || resuming
+  const submit = (t: string) => {
+    if (!t.trim() || busy || !enabled) return
+    setText('')
+    void send(t.trim())
+  }
+  const shown = pending && messages.at(-1)?.text === pending.question ? messages.slice(0, -1) : messages
+  const orphan = shown.length < messages.length ? extras[messages.at(-1)!.id] : undefined
+  const memories = q.data?.memory_count ?? 0
+  return (
+    <aside aria-label="Trò chuyện với trợ lý" className={`glass-light flex min-h-0 flex-col rounded-[20px] ${className}`}>
+      <header className="flex items-center gap-2.5 border-b border-white/70 px-4 py-3">
+        <span className="grid size-9 place-items-center rounded-xl bg-btn-primary text-white"><Icon n="spark" size={18} /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-bold leading-tight">Trợ lý điều phối</h2>
+          <p className="text-xs font-medium text-ink-2">{!enabled ? 'Đang tắt' : busy ? 'Đang trả lời…' : 'Sẵn sàng · việc báo cho người khác thì hỏi bạn trước'}</p>
+        </div>
+        <button type="button" onClick={() => setMemOpen(true)} aria-label={`Trợ lý đang nhớ ${memories} điều về bạn. Xem và xóa`} title="Trợ lý nhớ gì về bạn" className="flex min-h-11 items-center gap-1 rounded-xl border border-btn-glass bg-white px-2.5 text-[12px] font-semibold text-ink"><Icon n="book" size={15} />Nhớ · {memories}</button>
+        {onClose && <button type="button" aria-label="Đóng trò chuyện" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-full bg-white"><Icon n="x" /></button>}
+      </header>
+      {memOpen && <MemoryDialog onClose={() => setMemOpen(false)} />}
+      {!enabled && <div className="p-3"><Banner tone="neutral" title="Trợ lý đang tắt">Máy chủ chưa được cấu hình mô hình ngôn ngữ. Đơn, duyệt và phân công vẫn làm được ở các trang bên cạnh.</Banner></div>}
+      {q.error && !q.data && <div className="p-3"><Banner tone="danger" title="Chưa mở được cuộc trò chuyện" action={<Button onClick={() => void q.refetch()}>Thử lại</Button>}>{messageOf(q.error)}</Banner></div>}
+      <div className="scroll-thin min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" role="log" aria-label="Hội thoại" aria-busy={busy}>
+        {!messages.length && !turn && q.data && enabled && <Bubble><p>Chào {me.name}. Bạn cần gì thì nhắn một câu, mình tra cứu và soạn sẵn. Việc nào báo cho người khác thì mình hỏi bạn trước khi làm.</p></Bubble>}
+        {shown.map((m) => (
+          <Fragment key={m.id}>
+            {m.role === 'summary'
+              ? <details className="mx-auto max-w-[92%] text-[12px] text-ink-2"><summary className="flex min-h-11 cursor-pointer items-center justify-center gap-1 font-medium"><Icon n="book" size={13} />Trao đổi trước đó đã được tóm tắt</summary><Text text={m.text} /></details>
+              : <Bubble mine={m.role === 'user'}><Text text={m.text} /></Bubble>}
+            {extras[m.id] && <Attachments id={m.id} x={extras[m.id]} />}
+          </Fragment>
+        ))}
+        {orphan && <Attachments id={messages.at(-1)!.id} x={orphan} />}
+        {turn && <><Bubble mine><Text text={turn.user} /></Bubble><Working turn={turn} />{turn.cards.map((c) => <CardView key={c.id} card={{ ...c, actions: [] }} />)}</>}
+        <div ref={endRef} />
+      </div>
+      {viewing && enabled && <p className="mx-3 mb-1 flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-2"><Icon n="eye" size={14} /><span className="truncate">Đang xem: {viewing.title}</span></p>}
+      {pending && (
+        <div role="alertdialog" aria-labelledby="cf-t" data-testid="pending" className="mx-3 mb-2 rounded-xl border-2 border-ink bg-white p-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-ink-2">{pending.action}</p>
+          <div id="cf-t" className="mt-1 text-[14px] font-semibold text-ink"><Text text={pending.question} /></div>
+          <div className="mt-2 flex flex-wrap gap-2"><Button v="primary" icon="check" disabled={resuming} onClick={() => void answer('approve')}>{resuming ? 'Đang làm…' : 'Đồng ý'}</Button><Button disabled={resuming} onClick={() => void answer('reject')}>Không</Button></div>
+        </div>
+      )}
+      {enabled && !pending && !busy && !text && (
+        <div className="no-scrollbar flex gap-2 overflow-x-auto px-3 pb-2" role="group" aria-label="Gợi ý câu hỏi">
+          {(CHIPS[me.role] ?? []).map((c) => <button key={c} type="button" onClick={() => submit(c)} className="min-h-11 shrink-0 whitespace-nowrap rounded-full border border-btn-glass bg-white px-3 text-[13px] font-medium text-ink hover:bg-neutral-bg md:min-h-9">{c}</button>)}
+        </div>
+      )}
+      <form className="flex items-end gap-2 border-t border-white/70 p-3" onSubmit={(e) => { e.preventDefault(); submit(text) }}>
+        <label className="sr-only" htmlFor="chat-in">Nhắn cho trợ lý</label>
+        <textarea id="chat-in" rows={2} value={text} disabled={!enabled} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder={enabled ? 'Nhắn cho trợ lý…' : 'Trợ lý đang tắt'}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(text) } }}
+          className="min-h-12 flex-1 resize-none rounded-xl border border-input-edge bg-white px-3 py-2 text-[14px] placeholder:text-ink-3 disabled:bg-neutral-bg" />
+        {turn ? <Button icon="x" onClick={stop} className="!min-h-12">Dừng</Button>
+          : <Button type="submit" icon="send" disabled={!enabled || busy || !text.trim()} aria-label="Gửi" className="!min-h-12 !px-3" />}
+      </form>
+    </aside>
+  )
 }
