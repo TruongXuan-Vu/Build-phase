@@ -137,6 +137,7 @@ class CaseCardInput:
     department_head_available: bool = False
     planned: Mapping[str, SubstituteProposal] = field(default_factory=dict)
     reply_open_period_ids: frozenset[str] = frozenset()
+    on_leave_period_ids: frozenset[str] = frozenset()
 
 
 def _picker_campus(inp: CaseCardInput) -> str | None:
@@ -693,6 +694,10 @@ def _own_request(inp: CaseCardInput) -> Card:
     if decision and decision.note and c.state in (CHANGES_REQUESTED, REJECTED):
         label = "Ghi chú của người duyệt" if c.state == CHANGES_REQUESTED else "Lý do từ chối"
         blocks.append(FactsBlock(rows=[Fact(label=label, value=decision.note)]))
+    approved = next((a for a in reversed(inp.audit) if a.action == "case.approve"), None)
+    if approved is not None and (released := (approved.tool_result or {}).get("released_duties")):
+        value = f"{'; '.join(released)}. Hệ thống tự trả khi đơn được duyệt, vì trùng ngày nghỉ"
+        blocks.append(FactsBlock(rows=[Fact(label="Việc đã trả lại", value=value)]))
     if c.cancel_requested_at is not None and c.state in CANCEL_REQUESTABLE_STATES:
         blocks.append(FactsBlock(rows=[Fact(label="Xin hủy nghỉ", value="Đang chờ Ban Giám hiệu quyết định")]))
     if c.state in (AWAITING_APPROVAL, RETURNED):
@@ -1320,6 +1325,7 @@ def _reply_actions(inp: CaseCardInput, rows: list[tuple[CasePeriod, SubstitutePr
                     consequence=f"Bạn nhận dạy {text}. Đã xác nhận thì không từ chối được nữa; có việc đột xuất thì xin miễn.",
                     irreversible=True,
                 ),
+                disabled_reason=periods.LEAVE_PENDING_DENIED if p.id in inp.on_leave_period_ids else None,
             ),
             _action(
                 inp,
@@ -1328,7 +1334,15 @@ def _reply_actions(inp: CaseCardInput, rows: list[tuple[CasePeriod, SubstitutePr
                 "secondary",
                 path=f"{path}/decline",
                 body={"reason": "{{reason}}"},
-                inputs=[ActionInput(name="reason", kind="note", label="Lý do từ chối", required=True)],
+                inputs=[
+                    ActionInput(
+                        name="reason",
+                        kind="note",
+                        label="Lý do từ chối",
+                        required=True,
+                        default=f"Tôi đã xin nghỉ ngày {p.date:%d/%m}" if p.id in inp.on_leave_period_ids else None,
+                    )
+                ],
                 confirm=ActionConfirm(
                     title="Từ chối dạy thay?",
                     consequence=f"Tiết quay lại cho tổ trưởng phân công người khác; chỉ người điều phối thấy lý do. "
@@ -1348,23 +1362,24 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
     actions = _reply_actions(inp, replying)
     if assigned:
         ok, err = _period_action_state(inp, assigned, Action.REPORT_DONE)
-        actions.append(
-            _action(
-                inp,
-                "report_done",
-                "Báo đã dạy xong",
-                "primary",
-                path=f"/cases/{c.id}/report-done",
-                body={"version": c.version, "period_ids": "{{period_ids}}"},
-                inputs=[_selection_input(ok, "Báo xong các tiết này (chỉ tiết đã tới ngày dạy)", assigned)],
-                confirm=ActionConfirm(
-                    title="Báo đã dạy xong?",
-                    consequence="Các tiết được ghi là đã dạy. Không hoàn tác được.",
-                    irreversible=True,
-                ),
-                disabled_reason=err,
+        if not (err and replying):
+            actions.append(
+                _action(
+                    inp,
+                    "report_done",
+                    "Báo đã dạy xong",
+                    "primary",
+                    path=f"/cases/{c.id}/report-done",
+                    body={"version": c.version, "period_ids": "{{period_ids}}"},
+                    inputs=[_selection_input(ok, "Báo xong các tiết này (chỉ tiết đã tới ngày dạy)", assigned)],
+                    confirm=ActionConfirm(
+                        title="Báo đã dạy xong?",
+                        consequence="Các tiết được ghi là đã dạy. Không hoàn tác được.",
+                        irreversible=True,
+                    ),
+                    disabled_reason=err,
+                )
             )
-        )
         if exemptable and (inp.exemptions_left is None or inp.exemptions_left > 0):
             ex_ok, ex_err = _period_action_state(inp, exemptable, Action.REQUEST_EXEMPTION)
             left = "" if inp.exemptions_left is None else f" Bạn còn {inp.exemptions_left} lượt xin miễn trong ca này."
@@ -1397,6 +1412,19 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
     if inp.exemptions_left is not None:
         facts_rows.append(Fact(label="Lượt xin miễn còn lại", value=str(inp.exemptions_left)))
     blocks: list[Block] = [FactsBlock(rows=facts_rows), PeriodRowsBlock(title="Các tiết bạn dạy", rows=rows)]
+    if on_leave := [p for p, _ in assigned if p.id in inp.on_leave_period_ids]:
+        blocks.insert(
+            0,
+            ImpactNotesBlock(
+                items=[
+                    ImpactNote(
+                        text=f"Bạn đã xin nghỉ trùng {', '.join(_lc(_period_text(p)) for p in on_leave)}, đơn đang chờ duyệt. "
+                        "Được duyệt thì hệ thống tự trả tiết về tổ trưởng, bạn không cần làm gì. Không được duyệt thì bạn vẫn dạy.",
+                        tone="warning",
+                    )
+                ]
+            ),
+        )
     if any(p.status == pf.EXEMPTION_REQUESTED_PERIOD for p, _ in mine):
         blocks.append(
             ImpactNotesBlock(
@@ -1603,6 +1631,7 @@ class _Loader:
         self.today = clock.today()
         self._people: dict[str, Person] = {}
         self._campuses: dict[str, str] | None = None
+        self._leaves: list[Case] | None = None
         self._bundles: dict[str, tuple[list, list, list, dict]] = {}
 
     def people(self, ids: set[str]) -> dict[str, Person]:
@@ -1709,6 +1738,7 @@ class _Loader:
                 for p, prop in views
                 if prop is not None and prop.teacher_id == self.user.id and cover.reply_open(prop, clock.now())
             ),
+            on_leave_period_ids=self._on_leave(views),
         )
 
     def _dept_head(self, case: Case) -> bool:
@@ -1728,6 +1758,14 @@ class _Loader:
             self.session, case.tenant_id, case.requester_id, case.date_from, case.date_to, exclude_id=case.id
         )
         return tuple(f"{fmt_range(o.date_from, o.date_to)} (mã {o.id[:8]})" for o in others)
+
+    def _on_leave(self, views: list[tuple[CasePeriod, SubstituteProposal | None]]) -> frozenset[str]:
+        mine = [p for p, prop in views if prop is not None and prop.teacher_id == self.user.id and p.status == pf.ASSIGNED]
+        if not mine:
+            return frozenset()
+        if self._leaves is None:
+            self._leaves = periods.pending_leaves(self.session, self.user.tenant_id, self.user.id)
+        return frozenset(p.id for p in mine if periods.on_pending_leave(p, self._leaves))
 
     def _duties(self, case: Case) -> str | None:
         if case.state not in (DRAFT, CHANGES_REQUESTED, AWAITING_APPROVAL, RETURNED):

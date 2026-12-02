@@ -242,6 +242,8 @@ def confirm(session: Session, user: CurrentUser, period_id: str, config: Approva
     now = clock.now()
     p, case, prop = _my_assignment(session, user, period_id, cfg)
     _require_reply_open(p, prop, now)
+    if periods.on_pending_leave(p, periods.pending_leaves(session, user.tenant_id, user.id)):
+        raise InvalidTransition(periods.LEAVE_PENDING_DENIED)
     _cas_proposal(session, prop, confirmed_at=now)
     _audit(session, case.id, case.tenant_id, user.id, AUDIT_CONFIRM,
            {"period_id": p.id, "proposal_id": prop.id, "teacher_id": user.id})  # fmt: skip
@@ -308,6 +310,7 @@ def release_for_leave(session: Session, leave: Case, *, actor_id: str, config: A
     teacher = leave.requester_id
     freed: dict[str, list[dict[str, Any]]] = defaultdict(list)
     duties = periods.duties_on(session, leave.tenant_id, teacher, leave.date_from, leave.date_to)
+    texts = [periods.duty_text(p) for p in duties]
     for p in duties:
         was = p.status
         if was == pf.MAKEUP:
@@ -322,7 +325,7 @@ def release_for_leave(session: Session, leave: Case, *, actor_id: str, config: A
         _rederive(session, session.get(Case, case_id), _cfg(config), actor_id=actor_id, action=AUDIT_ON_LEAVE,
                   entries=entries, extra={"teacher_id": teacher})  # fmt: skip
     session.flush()
-    return [p.id for p in duties]
+    return texts
 
 
 def _done_proposal(session: Session, p: CasePeriod) -> SubstituteProposal | None:
@@ -534,10 +537,11 @@ def todo(session: Session, user: CurrentUser) -> list[TodoItem]:
         )
     ).all()
     assigned_items = []
+    leaves = periods.pending_leaves(session, user.tenant_id, user.id) if mine_assigned else []
     for prop, p in mine_assigned:
         if bell.phase(p.date, p.period, now) != bell.UPCOMING:
             continue
-        needs = reply_open(prop, now)
+        needs = reply_open(prop, now) and not periods.on_pending_leave(p, leaves)
         if needs or prop.respond_by is None or p.date == today:
             assigned_items.append(TodoItem("cover_assignment", p.case_id, p, prop, needs))
     assigned_items.sort(key=lambda i: (_start(i.period), i.period.id))

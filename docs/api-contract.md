@@ -110,7 +110,7 @@ KHÔNG có ủy quyền (đã bỏ `/delegations`, gọi vào nhận `404`), m�
 nêu tên người đã quyết định; nếu ca rời chỗ chờ vì giáo viên rút đơn thì `409` nói rút đơn (không nêu quyết định của
 vòng trước). Đơn của phó hiệu trưởng chỉ hiệu trưởng duyệt; không tự duyệt; tổ trưởng nhận `403`.
 
-**Nghỉ trùng việc đã nhận.** Duyệt đơn (kể cả duyệt một phần) thì trong cùng giao dịch: tiết dạy thay người đó đang nhận trong ngày nghỉ về `open` ở ca kia, giờ dạy bù đã hẹn trong ngày nghỉ bị bỏ để hẹn lại; nhật ký ca kia ghi `cover.on_leave`, `GET /cover/open-periods` trả `reopened.kind = "on_leave"`. Đơn bị từ chối thì không đổi gì.
+**Nghỉ trùng việc đã nhận.** Duyệt đơn (kể cả duyệt một phần) thì trong cùng giao dịch: tiết dạy thay người đó đang nhận trong ngày nghỉ về `open` ở ca kia, giờ dạy bù đã hẹn trong ngày nghỉ bị bỏ để hẹn lại; nhật ký ca kia ghi `cover.on_leave`, `GET /cover/open-periods` trả `reopened.kind = "on_leave"`. Đơn bị từ chối thì không đổi gì. Trong lúc đơn chờ duyệt, `POST /cover/periods/{id}/confirm` cho tiết trùng ngày trả `409` và `needs_reply` là `false`; `decline` vẫn nhận.
 
 **Gói phương án trước duyệt.** Gửi duyệt sinh các tiết của ca (từ thời khóa biểu, như trước đây sinh lúc duyệt). Khi
 đơn chờ duyệt hoặc bị trả lại, tổ trưởng cùng tổ (hoặc BGH điều phối dự phòng) chuẩn bị phương án bằng `POST /cases/{id}/plan`:
