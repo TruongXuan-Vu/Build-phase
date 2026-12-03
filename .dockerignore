@@ -1,6 +1,6 @@
 # DANH SÁCH CHO PHÉP: loại hết, chỉ mở lại đúng thứ image cần.
 # data/ chứa dữ liệu THẬT của trường (thời khóa biểu .xls, teacher_map.local.json, JSON ẩn danh, văn bản nội bộ): KHÔNG
-# BAO GIỜ vào image. Chỉ data/holidays_2026.csv (lịch nghỉ lễ công khai) được mở lại. Kiểm tra sau khi build:
+# BAO GIỜ vào image. Chỉ data/holidays_vn.csv (lịch nghỉ lễ công khai) được mở lại. Kiểm tra sau khi build:
 #   docker run --rm --entrypoint sh p069-api -c "find /app -type f | grep -v /opt/venv"
 *
 
@@ -11,7 +11,7 @@
 !config/
 !prompts/
 !docs/policies/
-!data/holidays_2026.csv
+!data/holidays_vn.csv
 !requirements.txt
 
 # Script trong image: chỉ khởi động và seed DỮ LIỆU TỔNG HỢP (không có script nạp thời khóa biểu thật)

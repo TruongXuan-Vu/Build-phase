@@ -72,7 +72,7 @@ substitute:                  # gợi ý người thay; hệ thống chỉ gợi 
   max_exemption_requests: 1  # chờ phỏng vấn (PRD #10): số lần xin miễn tối đa mỗi ca; sau đó chỉ còn đổi người hoặc dạy bù
 
 holidays:                    # dùng khi đếm ngày làm việc
-  source: data/holidays_2026.csv   # file do T-022 bổ sung; loader chưa kiểm tra file tồn tại
+  source: data/holidays_vn.csv   # file do T-022 bổ sung; loader chưa kiểm tra file tồn tại
 
 policy_corpus:               # văn bản đưa vào RAG (scripts/build_policy_index.py); thiếu file chỉ là cảnh báo
   - doc_id: blld_2019

@@ -21,6 +21,14 @@ def test_default_packs_point_at_a_holiday_file_that_exists_and_parses():
     assert all(h.name for h in calendar.holiday_list(pack))
 
 
+def test_next_year_is_in_the_calendar():
+    pack = get_pack()
+    assert calendar.leave_working_days(date(2027, 1, 1), date(2027, 1, 1), pack) == 0
+    # T2 1/2 đến T6 12/2: nghỉ Tết T5 4/2 đến hết T4 10/2
+    assert calendar.leave_working_days(date(2027, 2, 1), date(2027, 2, 12), pack) == 5
+    assert date(2027, 5, 3) not in calendar.teaching_days(date(2027, 4, 29), date(2027, 5, 4), pack)
+
+
 def test_working_days_skip_holidays_and_teaching_days_skip_sunday_and_holidays():
     pack = get_pack()
     # T2 27/4 (nghỉ bù Giỗ Tổ) đến T6 1/5: 27/4, 30/4, 1/5 là lễ -> còn T3 28/4, T4 29/4

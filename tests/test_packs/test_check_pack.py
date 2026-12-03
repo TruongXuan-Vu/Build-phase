@@ -29,7 +29,7 @@ def test_bad_holiday_file_fails(tmp_path, capsys):
     csv = tmp_path / "h.csv"
     csv.write_text("ngay,ten\n2026-01-01,x\n", encoding="utf-8")
     pack = tmp_path / "p.yaml"
-    text = (ROOT / "packs" / "bo07.yaml").read_text(encoding="utf-8").replace("data/holidays_2026.csv", csv.as_posix())
+    text = (ROOT / "packs" / "bo07.yaml").read_text(encoding="utf-8").replace("data/holidays_vn.csv", csv.as_posix())
     pack.write_text(text, encoding="utf-8")
     assert check_pack.main([str(pack)]) == 1
     assert "thiếu cột 'date'" in capsys.readouterr().out

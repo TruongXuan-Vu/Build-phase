@@ -81,7 +81,7 @@ Chỉ đọc, mọi người đăng nhập (kể cả `admin`), luôn trong trư
 
 Xác nhận trước việc báo cho người khác: câu "gửi đơn giúp tôi" (không kèm ngày) làm Trợ lý gọi tool `submit_my_leave` — dừng ở interrupt (`/chat`: `response` là câu hỏi xác nhận và `confirmation: {question, action, resume_path}`, không có tên công cụ hay tham số nội bộ; `/chat/stream`: sự kiện `interrupt` có `question`, `action`: "Gửi đơn tới " + người duyệt theo pack, vd "Gửi đơn tới Hiệu trưởng hoặc Thành viên Ban Giám hiệu"; câu hỏi nêu ai phân công dạy thay: tổ trưởng cùng tổ, hoặc Ban Giám hiệu khi người xin nghỉ là tổ trưởng duy nhất của tổ hay là thành viên Ban Giám hiệu). Chỉ khi `POST /chat/resume` với `approve` đơn mới được gửi (cùng hàm với nút "Gửi duyệt", có `version` chốt lúc hỏi: đơn đổi giữa chừng thì không gửi). Không có đơn nháp / nhiều đơn nháp / vai trò không xin nghỉ: trả lý do, không hỏi. Client hủy stream giữa chừng (nút Dừng): không lưu câu trả lời dở; lượt sau chạy lại từ đầu.
 
-`parsed_leave` = `{leave_type, date_from, date_to, working_days, reason, urgent}`. `working_days` do code tính, không do LLM (trừ thứ Bảy, Chủ nhật và ngày lễ trong `data/holidays_2026.csv`, `src/services/calendar.py`); chỉ để hiển thị, **không** dùng để định tuyến duyệt. `working_days` luôn là số ngày **T2 đến T6** (hiển thị); danh sách tiết của ca (`periods`) thì theo thời khóa biểu thật, nên có tiết thứ Bảy nếu thời khóa biểu có (xem mục "Bố trí theo từng tiết"). Chủ thread (tenant, người dùng) lưu **trong bộ nhớ** cùng vòng đời với checkpointer của graph: khởi động lại server thì `session_id` cũ nhận `404`.
+`parsed_leave` = `{leave_type, date_from, date_to, working_days, reason, urgent}`. `working_days` do code tính, không do LLM (trừ thứ Bảy, Chủ nhật và ngày lễ trong `data/holidays_vn.csv`, `src/services/calendar.py`); chỉ để hiển thị, **không** dùng để định tuyến duyệt. `working_days` luôn là số ngày **T2 đến T6** (hiển thị); danh sách tiết của ca (`periods`) thì theo thời khóa biểu thật, nên có tiết thứ Bảy nếu thời khóa biểu có (xem mục "Bố trí theo từng tiết"). Chủ thread (tenant, người dùng) lưu **trong bộ nhớ** cùng vòng đời với checkpointer của graph: khởi động lại server thì `session_id` cũ nhận `404`.
 
 ### Luồng và thẻ (khung "Trợ lý") — `docs/card-schema.md`
 Chỉ đọc. Hợp đồng đầy đủ ở `docs/card-schema.md`; ví dụ JSON ở `tests/fixtures/cards/`. Agent KHÔNG có tool ghi: mọi thao tác ghi đi qua nút trên thẻ, gọi các endpoint có `version` ở dưới. Thẻ không lưu trong DB mà dựng lại từ trạng thái ca/tiết + vai trò người xem; nút sinh từ dữ liệu, không do LLM viết, nên vẫn bấm được khi LLM lỗi.
@@ -790,15 +790,13 @@ Ca ngoài phạm vi xem, ví dụ tổ trưởng mở đơn của tổ khác (`4
 
 ## Chưa làm (đến thời điểm đồng bộ này)
 - **Thẻ**: cảnh báo tiết trùng lịch kiểm tra (khối `checks`/`citation` của `pending_approval` đã có cho người duyệt, xem docs/policy-rag.md mục 5); `unread` chưa có mốc "đã đọc" theo người dùng (xấp xỉ: có việc cần bạn mà người làm gần nhất là người khác); `token` của `/chat/stream` chưa phát (LLM chưa stream từng đoạn).
-- **Nạp thời khóa biểu** (`timetable_slots`): chưa có endpoint; nạp bằng script `scripts/import_timetable_xls.py` rồi `scripts/seed_timetable.py` (`docs/timetable-ranking.md`). Bảng có `valid_from`/`valid_to` (mỗi học kỳ một bản) và cho nhiều giáo viên một tiết. Ngày lễ chưa loại khi sinh tiết (chưa có bảng `Holiday`).
+- **Nạp thời khóa biểu** (`timetable_slots`): chưa có endpoint; nạp bằng script `scripts/import_timetable_xls.py` rồi `scripts/seed_timetable.py` (`docs/timetable-ranking.md`). Bảng có `valid_from`/`valid_to` (mỗi học kỳ một bản) và cho nhiều giáo viên một tiết.
 - Ca đã duyệt mà người xin nghỉ **có thời khóa biểu nhưng không có tiết nào** trong khoảng nghỉ vẫn có một tiết đại diện (để người điều phối xử lý cả ca); chưa có luồng "không cần dạy thay".
 - Đổi `date_from`/`date_to` hay thời khóa biểu sau khi ca đã duyệt **không sinh lại tiết** (tiết chỉ sinh một lần khi duyệt).
 - **Thông báo in-app** (`/notifications`): chưa làm; đơn `urgent` chỉ có cờ, chưa có ưu tiên thông báo.
 - `impact` và `citations`: `GET /cases/{id}` trả `impact: null`, `citations: []`.
 - Gợi ý người thay: không có endpoint riêng; đề xuất (người chính, dự phòng, lý do, dạy bù) nằm ở `proposal` của từng tiết trong thẻ `period_plan` và `replan` (`GET /cases/{id}/cards`). `GET /cases/{id}/substitutes` vẫn chỉ trả các lần đã bố trí.
 - Hết đề xuất, quá hạn, nhắc lại sau 24 giờ; đường quay về `submitted`.
-- Hủy ca sau khi duyệt xong: trả `409` (cần cả người tạo và người duyệt, PRD §5).
-- Số ngày làm việc chưa trừ ngày lễ (chưa có bảng `Holiday`).
 - Lọc `department` và `campus` ở `GET /cases`. Chưa có `/balances/me`, `/packs/current`.
 - Vai trò `admin` xem cả trường vẫn **viết cứng** trong `src/services/cases.py` (`EXTRA_VIEW_ALL_ROLES`), chưa đọc từ pack.
 - Câu hỏi xác nhận còn chờ của Trợ lý chưa có hạn: người dùng không trả lời thì checkpoint ở lại Postgres tới khi họ nhắn tin mới hoặc bấm nút.
