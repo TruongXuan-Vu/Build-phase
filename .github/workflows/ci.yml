@@ -13,6 +13,21 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: p069
+          POSTGRES_PASSWORD: p069
+          POSTGRES_DB: p069_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U p069 -d p069_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
     steps:
       - uses: actions/checkout@v4
 
@@ -33,12 +48,13 @@ jobs:
         env:
           APP_ENV: test
           OPENAI_API_KEY: test-key
+          P069_TEST_PG_URL: postgresql+psycopg://p069:p069@127.0.0.1:5432/p069_test
 
-  frontend:
+  ui-v2:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend
+        working-directory: prototype/ui-v2
 
     steps:
       - uses: actions/checkout@v4
@@ -46,15 +62,12 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22 # LTS; frontend/package.json yêu cầu >= 20.19
+          node-version: 24
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: prototype/ui-v2/package-lock.json
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Lint
-        run: npm run lint
 
       - name: Test
         run: npm test

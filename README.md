@@ -26,7 +26,7 @@ Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · LangGraph · Pydantic v2 · 
 
 Kiến trúc: [ARCHITECTURE.md](ARCHITECTURE.md) (tóm tắt, luồng dữ liệu) và [docs/architecture_diagram.md](docs/architecture_diagram.md) (4 sơ đồ Mermaid).
 
-CI (GitHub Actions) chạy ruff + pytest trên Python 3.12 và lint/test/build frontend trên Node 22. Observability (Langfuse hoặc LangSmith) chưa chốt.
+CI (GitHub Actions) chạy ruff + pytest trên Python 3.12 và test/build giao diện v2 (`prototype/ui-v2`) trên Node 24; test Postgres chạy trên Postgres thật. `frontend/` cũ không còn trong CI. Observability (Langfuse hoặc LangSmith) chưa chốt.
 
 ## Quick start
 

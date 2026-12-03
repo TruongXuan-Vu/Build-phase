@@ -1,4 +1,4 @@
-"""Kiểm tra .github/workflows/ci.yml (Actions đang không chạy được, nên khẳng định cấu hình bằng test)."""
+"""Kiểm tra .github/workflows/ci.yml."""
 
 from pathlib import Path
 
@@ -38,18 +38,19 @@ def test_backend_job_uses_python_312_and_lints_migrations(ci):
     assert any(r.startswith("pytest") for r in run_steps(ci["jobs"]["lint-and-test"]))
 
 
-def test_frontend_job_installs_lints_tests_and_builds(ci):
-    job = ci["jobs"]["frontend"]
-    assert job["defaults"]["run"]["working-directory"] == "frontend"
-    runs = run_steps(job)
-    for cmd in ("npm ci", "npm run lint", "npm test", "npm run build"):
-        assert cmd in runs
-    assert runs.index("npm ci") < runs.index("npm run lint") < runs.index("npm test") < runs.index("npm run build")
+def test_backend_job_gives_the_postgres_tests_a_database(ci):
+    """Thiếu P069_TEST_PG_URL thì test khóa, test hai tiến trình và test chỉ đọc bị bỏ qua mà CI vẫn xanh."""
+    job = ci["jobs"]["lint-and-test"]
+    url = next(s for s in job["steps"] if str(s.get("run", "")).startswith("pytest"))["env"]["P069_TEST_PG_URL"]
+    pg = job["services"]["postgres"]["env"]
+    assert url == f"postgresql+psycopg://{pg['POSTGRES_USER']}:{pg['POSTGRES_PASSWORD']}@127.0.0.1:5432/{pg['POSTGRES_DB']}"
 
 
-def test_frontend_job_caches_npm_by_the_lockfile(ci):
-    node = next(s for s in ci["jobs"]["frontend"]["steps"] if str(s.get("uses", "")).startswith("actions/setup-node"))
-    assert node["with"]["cache"] == "npm"
-    assert node["with"]["cache-dependency-path"] == "frontend/package-lock.json"
-    assert int(node["with"]["node-version"]) >= 20
-    assert (CI.parents[2] / "frontend" / "package-lock.json").exists()
+def test_ui_job_installs_tests_and_builds_from_the_lockfile(ci):
+    job = ci["jobs"]["ui-v2"]
+    folder = job["defaults"]["run"]["working-directory"]
+    assert folder == "prototype/ui-v2"
+    assert run_steps(job) == ["npm ci", "npm test", "npm run build"]
+    node = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/setup-node"))
+    assert node["with"]["cache-dependency-path"] == f"{folder}/package-lock.json"
+    assert (CI.parents[2] / folder / "package-lock.json").exists()
