@@ -141,7 +141,7 @@ stateDiagram-v2
 ```mermaid
 graph LR
     subgraph Local["Local dev"]
-        LFE["Vite dev localhost:3000"]
+        LFE["Vite dev localhost:5273"]
         LBE["FastAPI localhost:8000"]
         LDB[("SQLite data/dev.db hoặc PostgreSQL (Docker Compose)")]
         LCH[("Chroma + model e5 trong data/")]
@@ -161,7 +161,7 @@ graph LR
     end
 
     subgraph External
-        GH["GitHub Actions CI: ruff · pytest · frontend lint/test/build"]
+        GH["GitHub Actions CI: ruff · pytest · frontend test/build"]
         LLM["OpenAI API (tùy chọn)"]
     end
 

@@ -8,9 +8,6 @@ WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-COPY tests/fixtures/cards /app/tests/fixtures/cards
-# "/" = gọi API cùng địa chỉ với trang (không trỏ cứng tới localhost:8000)
-ENV VITE_API_URL=/ VITE_USE_MOCK=false
 RUN npm run build
 
 # ---- Stage 2: thư viện Python ----

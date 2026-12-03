@@ -105,7 +105,7 @@ Hạng mục lấy từ `docs/ui-flow.md` (khung Trợ lý: thẻ, panel, màn c
 | API danh sách luồng + schema thẻ; API người dùng/cơ sở; API theo tiết | M2, M3, M4 (người dùng API) | M1 | T-043, T-045, T-042 | chưa có (T-043, T-045); PR #20 (T-042) |
 | Trung tâm thông báo in-app | – | bỏ | – | `GET /notifications` không còn cần cho giao diện (việc cần xem là luồng ở sidebar) |
 
-Quy ước: mỗi thẻ hoặc hạng mục một PR nhỏ, review chéo M1↔M2 và M3↔M4 như trên; không commit `.env`; thêm trang mới thì khai báo ở `frontend/src/auth/access.ts`.
+Quy ước: mỗi thẻ hoặc hạng mục một PR nhỏ, review chéo M1↔M2 và M3↔M4 như trên; không commit `.env`.
 
 ## Ghi chú
 - Mỗi người cam kết 40 giờ/tuần × 6 tuần = 240 giờ. Bảng chỉ tính các việc đã liệt kê (~140–180 giờ/người); phần còn lại là dự phòng cho debug, làm lại, họp, học công cụ và tích hợp. Nếu một người sớm hết việc, kéo từ backlog (S-05, C-10, C-12, C-14, C-16).

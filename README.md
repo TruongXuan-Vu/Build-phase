@@ -26,18 +26,18 @@ Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · LangGraph · Pydantic v2 · 
 
 Kiến trúc: [ARCHITECTURE.md](ARCHITECTURE.md) (tóm tắt, luồng dữ liệu) và [docs/architecture_diagram.md](docs/architecture_diagram.md) (4 sơ đồ Mermaid).
 
-CI (GitHub Actions) chạy ruff + pytest trên Python 3.12 và test/build giao diện v2 (`prototype/ui-v2`) trên Node 24; test Postgres chạy trên Postgres thật. `frontend/` cũ không còn trong CI. Observability (Langfuse hoặc LangSmith) chưa chốt.
+CI (GitHub Actions) chạy ruff + pytest trên Python 3.12 và test/build giao diện (`frontend/`) trên Node 24; test Postgres chạy trên Postgres thật. Observability (Langfuse hoặc LangSmith) chưa chốt.
 
 ## Quick start
 
-### Chạy cả hệ thống bằng một lệnh (giao diện v2)
+### Chạy cả hệ thống bằng một lệnh
 Cần Docker, Python 3.12 và Node 22 trở lên.
 ```bash
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env      # để trống OPENAI_API_KEY = Trợ lý tắt, phần còn lại vẫn chạy; KHÔNG commit .env
 make dev                  # hoặc scripts/dev.sh
 ```
-Mở http://localhost:5273. Lệnh này bật Postgres trong Docker (nếu cổng 5432 chưa có), tạo database riêng `p069_v2`, chạy migration, seed trường mẫu, rồi chạy API ở `127.0.0.1:8000` và giao diện [prototype/ui-v2](prototype/ui-v2); Ctrl+C dừng API và giao diện. Cấu hình LLM lấy từ `.env`; `DATABASE_URL` trong `.env` không được dùng và không bị sửa.
+Mở http://localhost:5273. Lệnh này bật Postgres trong Docker (nếu cổng 5432 chưa có), tạo database riêng `p069_v2`, chạy migration, seed trường mẫu, rồi chạy API ở `127.0.0.1:8000` và giao diện [frontend](frontend/README.md); Ctrl+C dừng API và giao diện. Cấu hình LLM lấy từ `.env`; `DATABASE_URL` trong `.env` không được dùng và không bị sửa.
 
 Trường mẫu (`scripts/seed_local_demo.py`) có 42 giáo viên, 16 lớp, tên đều bịa, và bốn đơn nghỉ ở bốn trạng thái. Mật khẩu chung `dev-only-password`:
 
@@ -69,13 +69,13 @@ Kiểm tra chế độ đang chạy: `GET /health` trả `agent_mode` là `llm` 
 Swagger UI: http://localhost:8000/docs
 
 ### Frontend
+Cần API đang chạy ở cổng 8000 (đổi bằng `API_PORT`).
 ```bash
 cd frontend
-npm install
-cp .env.example .env      # VITE_API_URL trỏ tới backend (mặc định http://localhost:8000)
+npm ci
 npm run dev
 ```
-Mở http://localhost:3000 (cổng này khớp `CORS_ORIGINS` mặc định của backend). Chi tiết: [frontend/README.md](frontend/README.md)
+Mở http://localhost:5273. Vite chuyển `/api` và `/health` về API nên không cần file `.env` hay CORS. Chi tiết: [frontend/README.md](frontend/README.md)
 
 ### Docker Compose
 ```bash
@@ -127,13 +127,11 @@ python eval/run_eval.py
 | `FRONTEND_DIST` | Backend phục vụ bản build frontend cùng địa chỉ với API (image Docker đặt sẵn `/app/frontend/dist`) | không đặt khi dev |
 | `PORT`, `RUN_MIGRATIONS`, `SEED_DEMO` | Chỉ trong image Docker (`scripts/docker_start.sh`): cổng, chạy `alembic upgrade head`, seed dữ liệu mẫu | `8000`, `1`, `0` |
 
-Frontend (`frontend/.env.local`, xem [frontend/.env.example](frontend/.env.example)): `VITE_API_URL` là địa chỉ backend
-(mặc định `http://localhost:8000`; `/` khi API cùng địa chỉ với giao diện), `VITE_USE_MOCK=true` chạy với dữ liệu mẫu
-trong trình duyệt. Mọi biến `VITE_*` bị đóng gói vào mã gửi cho trình duyệt, không đặt bí mật ở đó.
+Giao diện không đọc biến môi trường nào lúc build: nó luôn gọi API cùng địa chỉ với trang.
 
 ## Tài khoản demo
 
-Bộ nhỏ cho `frontend/`, khác bộ của `make dev` ở trên; hai bộ không dùng chung một database. Tạo bằng `python scripts/seed_dev_users.py`. Mật khẩu chung **`dev-only-password`**: đây là dữ liệu dev công khai trong
+Bộ nhỏ, dùng khi seed tay hoặc chạy image Docker với `SEED_DEMO=1`; khác bộ của `make dev` ở trên; hai bộ không dùng chung một database. Tạo bằng `python scripts/seed_dev_users.py`. Mật khẩu chung **`dev-only-password`**: đây là dữ liệu dev công khai trong
 repo, script từ chối chạy khi `APP_ENV=production`.
 
 | Email | Vai trò | Ghi chú |
