@@ -127,12 +127,12 @@ Chưa dựng index hoặc thiếu model thì rơi về tìm từ khóa. Đoạn 
 
 ## Triển khai
 
-- **Dev**: Vite `localhost:3000` gọi FastAPI `localhost:8000`; DB là PostgreSQL (`docker compose up -d db`) hoặc SQLite.
-- **Một image Docker** (`Dockerfile`): build frontend với `VITE_API_URL=/`, backend phục vụ `frontend/dist` cùng địa chỉ
+- **Dev**: Vite `localhost:5273` chuyển `/api` về FastAPI `localhost:8000`; DB là PostgreSQL (`docker compose up -d db`) hoặc SQLite.
+- **Một image Docker** (`Dockerfile`): build `frontend/`, backend phục vụ `frontend/dist` cùng địa chỉ
   với API khi đặt `FRONTEND_DIST`. Image không chứa `data/` (thời khóa biểu thật, model, index).
 - `docker-compose.yml` có `db` (pgvector/pg16), `redis` và `backend`. Code hiện chưa dùng Redis (chỉ có biến
   `REDIS_URL` trong config).
-- Chưa có deploy production tự động từ CI. CI (GitHub Actions) chạy ruff, pytest và lint/test/build frontend.
+- Chưa có deploy production tự động từ CI. CI (GitHub Actions) chạy ruff, pytest và test/build frontend.
 
 ## Bảo mật và dữ liệu
 

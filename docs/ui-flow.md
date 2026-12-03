@@ -1,6 +1,6 @@
 # UI Flow & Wireframe — Trợ lý điều phối vắng mặt & dạy thay
 
-**Đội:** P-069   **Ngày:** 15/11/2026 (cập nhật 18/11/2026: viết lại theo khung "Trợ lý", bỏ kiểu nhiều màn dashboard; cập nhật 19/11/2026: khớp với bản đã triển khai trên `develop` sau PR #27 và quy tắc đã xác nhận với trường ngày 18/11)   **Trạng thái:** Mô tả giao diện v1 (`frontend/`) ngày 19/11; từ 02/12/2026 backend đã bỏ ủy quyền duyệt và chỉ còn một cơ sở, luồng hiện tại ở `docs/ui-v2.md` (wireframe dạng ASCII; mockup có màu sắc ở liên kết dưới). Khi tài liệu này và code khác nhau thì theo code; hợp đồng chi tiết của thẻ ở `docs/card-schema.md`.
+**Đội:** P-069   **Ngày:** 15/11/2026 (cập nhật 18/11/2026: viết lại theo khung "Trợ lý", bỏ kiểu nhiều màn dashboard; cập nhật 19/11/2026: khớp với bản đã triển khai trên `develop` sau PR #27 và quy tắc đã xác nhận với trường ngày 18/11)   **Trạng thái:** Mô tả giao diện v1 ngày 19/11, đã xóa khỏi repo ngày 04/12/2026 (file `frontend/...` nêu dưới đây là của bản đó); từ 02/12/2026 backend đã bỏ ủy quyền duyệt và chỉ còn một cơ sở, luồng hiện tại ở `docs/ui-v2.md` (wireframe dạng ASCII; mockup có màu sắc ở liên kết dưới). Khi tài liệu này và code khác nhau thì theo code; hợp đồng chi tiết của thẻ ở `docs/card-schema.md`.
 
 Mockup (Artifact kiểu Design, các artboard `Tro-ly`, `Tro-ly-mobile`, `S1-tao-don`, `Auth`, `Nhat-ky`): https://claude.ai/artifact/85rtmSCuNDEvZAyavRZHr3 . Mockup là dữ liệu mẫu để thống nhất bố cục; khi mockup và tài liệu này khác nhau thì theo tài liệu này (xem "Khác biệt giữa mockup và bản làm thật" ở cuối).
 

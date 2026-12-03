@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-UI_DIR="$ROOT/prototype/ui-v2"
+UI_DIR="$ROOT/frontend"
 PYTHON="${PYTHON:-$ROOT/.venv/bin/python}"
 DB_PORT="${DB_PORT:-5432}"
 DB_NAME="${DB_NAME:-p069_v2}"

@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import openapiTS, { astToString } from 'openapi-typescript'
 
-const root = fileURLToPath(new URL('../../..', import.meta.url))
+const root = fileURLToPath(new URL('../..', import.meta.url))
 const venv = `${root}.venv/bin/python`
 const python = process.env.PYTHON ?? (fs.existsSync(venv) ? venv : 'python3')
 const MARK = '<<<openapi>>>'

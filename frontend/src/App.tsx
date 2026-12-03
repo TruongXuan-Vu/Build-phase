@@ -1,51 +1,31 @@
-import { lazy, Suspense, type ReactElement } from 'react'
-import { Route, Routes } from 'react-router'
-import { PAGES } from './auth/access.ts'
-import RequireRole from './auth/RequireRole.tsx'
-import Layout from './components/Layout.tsx'
-import AssistantPage from './pages/AssistantPage.tsx'
-import LoginPage from './pages/LoginPage.tsx'
-import NotFoundPage from './pages/NotFoundPage.tsx'
-import RolePickerPage from './pages/RolePickerPage.tsx'
+import { useEffect, useState } from 'react'
+import { ChatProvider } from './chat/ChatProvider'
+import { MobileShell } from './mobile/Shell'
+import { useSession } from './state/session'
+import { LoginScreen } from './ui/Account'
+import { Button, EmptyState, Skeleton } from './ui/kit'
+import { WebShell } from './web/Shell'
 
-// Hai trang chỉ cho hiệu trưởng/BGH/quản trị: tách mã ra, giáo viên không phải tải.
-const AuditPage = lazy(() => import('./pages/AuditPage.tsx'))
-const DelegationsPage = lazy(() => import('./pages/DelegationsPage.tsx'))
-
-function Loading() {
-  return (
-    <p role="status" className="m-0 px-6 py-6 text-muted-foreground">
-      Đang tải…
-    </p>
-  )
-}
-
-// Trang nào ai được vào khai báo ở auth/access.ts (PAGES); ở đây chỉ nối `key` với màn hình.
-const ELEMENTS: Record<string, ReactElement> = {
-  assistant: <AssistantPage />,
-  audit: (
-    <Suspense fallback={<Loading />}>
-      <AuditPage />
-    </Suspense>
-  ),
-  delegations: (
-    <Suspense fallback={<Loading />}>
-      <DelegationsPage />
-    </Suspense>
-  ),
-  'choose-role': <RolePickerPage />,
+function useIsMobile() {
+  const q = '(max-width: 767px)'
+  const [m, setM] = useState(() => matchMedia(q).matches)
+  useEffect(() => {
+    const mq = matchMedia(q)
+    const f = () => setM(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [])
+  return m
 }
 
 export default function App() {
-  return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route path="/login" element={<LoginPage />} />
-        {PAGES.map((p) => (
-          <Route key={p.key} path={p.path} element={<RequireRole roles={p.roles}>{ELEMENTS[p.key]}</RequireRole>} />
-        ))}
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
-  )
+  const mobile = useIsMobile()
+  const { user, choosing, status, retry } = useSession()
+  if (user && !choosing) {
+    const Shell = mobile ? MobileShell : WebShell
+    return <ChatProvider key={`${user.id}|${user.role}`}><Shell /></ChatProvider>
+  }
+  if (status === 'loading') return <main className="mx-auto max-w-5xl space-y-4 p-6" aria-busy="true" aria-label="Đang mở lại phiên làm việc"><Skeleton className="h-12" /><Skeleton className="h-[480px]" /></main>
+  if (status === 'offline') return <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center p-4"><EmptyState icon="warn" title="Không kết nối được máy chủ" text="Bạn kiểm tra mạng rồi thử lại. Phiên đăng nhập của bạn vẫn còn." action={<Button v="primary" onClick={retry}>Thử lại</Button>} /></main>
+  return <LoginScreen />
 }

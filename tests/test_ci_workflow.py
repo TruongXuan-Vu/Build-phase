@@ -47,9 +47,9 @@ def test_backend_job_gives_the_postgres_tests_a_database(ci):
 
 
 def test_ui_job_installs_tests_and_builds_from_the_lockfile(ci):
-    job = ci["jobs"]["ui-v2"]
+    job = ci["jobs"]["frontend"]
     folder = job["defaults"]["run"]["working-directory"]
-    assert folder == "prototype/ui-v2"
+    assert folder == "frontend"
     assert run_steps(job) == ["npm ci", "npm test", "npm run build"]
     node = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/setup-node"))
     assert node["with"]["cache-dependency-path"] == f"{folder}/package-lock.json"

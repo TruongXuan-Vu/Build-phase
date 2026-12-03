@@ -1,164 +1,70 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { DirectoryUser } from '../types/api.ts'
-import { loadDirectory } from './directory.ts'
-import type { InputValue } from './fill.ts'
-import { FIELD } from './styles.ts'
-import type { ActionInput } from './types.ts'
+import { useId, useState } from 'react'
+import { useApi } from '../api/queries.ts'
+import type { ActionInput } from '../api/types.ts'
+import { Skeleton } from '../ui/kit'
+import type { InputValue } from './fill'
+import { messageOf } from './useWrite'
 
+export const FIELD = 'w-full rounded-xl border border-input-edge bg-white px-3 text-[15px] font-normal text-ink disabled:bg-neutral-bg'
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
 
-function TeacherPicker({ input, value, onChange }: { input: ActionInput; value: string; onChange: (v: string) => void }) {
-  const [people, setPeople] = useState<DirectoryUser[] | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [q, setQ] = useState('')
-  const rolesKey = input.substitute_roles?.join(',') ?? null // khóa chuỗi: mảng mới cùng nội dung không nạp lại
-  useEffect(() => {
-    let live = true
-    const roles = rolesKey === null ? null : rolesKey.split(',')
-    loadDirectory(input.campus_id)
-      .then(
-        (rows) =>
-          live &&
-          setPeople(
-            rows.filter(
-              (u) =>
-                (!roles || u.roles.some((r) => roles.includes(r))) &&
-                (!input.campus_id || u.campus_id === input.campus_id),
-            ),
-          ),
-      )
-      .catch(() => live && setFailed(true))
-    return () => {
-      live = false
-    }
-  }, [input.campus_id, rolesKey])
-  const shown = useMemo(() => {
-    const key = q.trim().toLocaleLowerCase('vi')
-    const rows = people ?? []
-    return key ? rows.filter((u) => u.name.toLocaleLowerCase('vi').includes(key) || u.id === value) : rows
-  }, [people, q, value])
-  const id = `in-${input.name}`
-  if (failed)
-    return (
-      <label className="block text-sm">
-        <span className="mb-1 block font-medium">{input.label}</span>
-        <input id={id} className={FIELD} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Mã giáo viên" />
-        <span className="mt-1 block text-xs text-muted-foreground">Không tải được danh bạ; nhập mã giáo viên.</span>
-      </label>
-    )
+export function TeacherPicker({ value, onChange, roles, campusId, label, required }: { value: string; onChange: (id: string) => void; roles?: string[] | null; campusId?: string | null; label: string; required?: boolean }) {
+  const q = useApi('/api/v1/users', { query: { limit: 200 } })
+  const [text, setText] = useState('')
+  const name = useId()
+  const all = (q.data ?? []).filter((u) => (!roles?.length || u.roles.some((r) => roles.includes(r))) && (!campusId || u.campus_id === campusId))
+  const shown = all.filter((u) => u.id === value || fold(`${u.name} ${u.department ?? ''}`).includes(fold(text)))
   return (
-    <div className="text-sm">
-      <label htmlFor={id} className="mb-1 block font-medium">
-        {input.label}
-      </label>
-      <input
-        aria-label={`Tìm ${input.label.toLocaleLowerCase('vi')}`}
-        className={`${FIELD} mb-1`}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Gõ tên để lọc…"
-      />
-      <select id={id} className={FIELD} value={value} onChange={(e) => onChange(e.target.value)} disabled={people === null}>
-        <option value="">{people === null ? 'Đang tải danh bạ…' : 'Chọn giáo viên'}</option>
-        {shown.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.name}
-            {u.department ? ` · Tổ ${u.department}` : ''}
-            {u.campus_name ? ` · ${u.campus_name}` : ''}
-          </option>
-        ))}
-      </select>
-    </div>
+    <fieldset className="grid gap-1.5">
+      <legend className="mb-1 text-[13px] font-semibold text-ink-2">{label}{required && ' (bắt buộc)'}</legend>
+      <input type="search" aria-label="Tìm giáo viên theo tên hoặc tổ" placeholder="Tìm theo tên hoặc tổ" value={text} onChange={(e) => setText(e.target.value)} className={`${FIELD} min-h-11`} />
+      {q.isPending ? <Skeleton className="h-32" /> : q.isError ? <p role="alert" className="text-[14px] text-danger">{messageOf(q.error)}</p> : (
+        <div className="scroll-thin max-h-52 overflow-y-auto rounded-xl border border-line bg-white p-1">
+          {shown.map((u) => (
+            <label key={u.id} className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-[14px] text-ink hover:bg-neutral-bg">
+              <input type="radio" name={name} checked={u.id === value} onChange={() => onChange(u.id)} className="size-4" />
+              <span className="flex-1 font-medium">{u.name}</span><span className="text-[13px] text-ink-2">{u.department ?? ''}</span>
+            </label>
+          ))}
+          {!shown.length && <p className="p-3 text-[14px] text-ink-2">Không có ai khớp.</p>}
+        </div>
+      )}
+    </fieldset>
   )
 }
 
-export function InputField({
-  input,
-  value,
-  onChange,
-}: {
-  input: ActionInput
-  value: InputValue
-  onChange: (v: InputValue) => void
-}) {
-  const id = `in-${input.name}`
-  const label = (
-    <label htmlFor={id} className="mb-1 block font-medium">
-      {input.label}
-      <span className="font-normal text-muted-foreground">{input.required ? ' (bắt buộc)' : ' (không bắt buộc)'}</span>
+export function InputField({ input, value, onChange, invalid }: { input: ActionInput; value: InputValue; onChange: (v: InputValue) => void; invalid?: boolean }) {
+  const id = useId()
+  const label = `${input.label}${input.required && input.kind !== 'period_selection' ? ' (bắt buộc)' : ''}`
+  if (input.kind === 'teacher_picker') return <TeacherPicker label={input.label} required={input.required} value={value as string} onChange={onChange} roles={input.substitute_roles} campusId={input.campus_id} />
+  if (input.kind === 'period_selection') {
+    const picked = value as string[]
+    return (
+      <fieldset>
+        <legend className="mb-1 text-[13px] font-semibold text-ink-2">{input.label}</legend>
+        <div className="scroll-thin max-h-52 overflow-y-auto rounded-xl border border-line bg-white p-1">
+          {(input.options ?? []).map((o) => (
+            <label key={o.value} className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-[14px] font-medium text-ink hover:bg-neutral-bg">
+              <input type="checkbox" checked={picked.includes(o.value)} onChange={(e) => onChange(e.target.checked ? [...picked, o.value] : picked.filter((x) => x !== o.value))} className="size-4" />{o.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    )
+  }
+  const common = { id, required: input.required, 'aria-invalid': invalid || undefined, value: value as string }
+  return (
+    <label htmlFor={id} className="grid gap-1 text-[13px] font-semibold text-ink-2">{label}
+      {input.kind === 'choice' ? (
+        <select {...common} onChange={(e) => onChange(e.target.value)} className={`${FIELD} min-h-11`}>
+          <option value="">Chọn…</option>
+          {(input.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      ) : input.kind === 'date' ? (
+        <input {...common} type="date" min={input.min ?? undefined} onChange={(e) => onChange(e.target.value)} className={`${FIELD} min-h-11`} />
+      ) : (
+        <textarea {...common} rows={input.name === 'text' || input.name === 'content' ? 5 : 2} onChange={(e) => onChange(e.target.value)} className={`${FIELD} py-2`} />
+      )}
     </label>
   )
-  switch (input.kind) {
-    case 'note':
-      return (
-        <div className="text-sm">
-          {label}
-          <textarea id={id} rows={3} aria-required={input.required} className={FIELD} value={String(value)} onChange={(e) => onChange(e.target.value)} />
-        </div>
-      )
-    case 'date':
-      return (
-        <div className="text-sm">
-          {label}
-          <input
-            id={id}
-            type="date"
-           
-            aria-required={input.required}
-            className={FIELD}
-            value={String(value)}
-            min={input.min ?? undefined}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        </div>
-      )
-    case 'choice':
-      return (
-        <div className="text-sm">
-          {label}
-          <select id={id} aria-required={input.required} className={FIELD} value={String(value)} onChange={(e) => onChange(e.target.value)}>
-            {String(value) === '' && <option value="">Chọn…</option>}
-            {(input.options ?? []).map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )
-    case 'teacher_picker':
-      return <TeacherPicker input={input} value={String(value)} onChange={onChange} />
-    case 'period_selection': {
-      const picked = Array.isArray(value) ? value : []
-      return (
-        <fieldset className="m-0 border-0 p-0 text-sm">
-          <legend className="mb-1 font-medium">
-            {input.label}
-            <span className="font-normal text-muted-foreground">{input.required ? ' (bắt buộc)' : ' (không bắt buộc)'}</span>
-          </legend>
-          <div className="flex flex-col gap-1">
-            {(input.options ?? []).map((o) => (
-              <label key={o.value} className="flex min-h-11 items-center gap-3 md:min-h-8">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5 flex-none accent-primary"
-                  checked={picked.includes(o.value)}
-                  onChange={(e) =>
-                    onChange(e.target.checked ? [...picked, o.value] : picked.filter((x) => x !== o.value))
-                  }
-                />
-                {o.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )
-    }
-    default:
-      return (
-        <div className="text-sm">
-          {label}
-          <input id={id} aria-required={input.required} className={FIELD} value={String(value)} onChange={(e) => onChange(e.target.value)} />
-        </div>
-      )
-  }
 }

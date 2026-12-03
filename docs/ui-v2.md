@@ -1,6 +1,6 @@
 # Giao diện v2: Trợ lý dạy thay theo hướng AI-first
 
-Tài liệu thiết kế của `prototype/ui-v2/` (chạy và kiểm tra: `prototype/ui-v2/README.md`). Từ 03/12/2026 giao diện gọi API v2 và LLM thật. Tài liệu này **không thay** `DESIGN.md` hay `PRODUCT.md`; các đề xuất sửa hai file đó nằm ở mục 8.
+Tài liệu thiết kế của `frontend/` (chạy và kiểm tra: `frontend/README.md`). Từ 03/12/2026 giao diện gọi API v2 và LLM thật. Tài liệu này **không thay** `DESIGN.md` hay `PRODUCT.md`; các đề xuất sửa hai file đó nằm ở mục 8.
 
 **Có trong bản thử kịch bản nhưng chưa có trên giao diện này, vì backend chưa có:** đổi tiết giữa hai giáo viên, nộp giấy khám, nghỉ nửa ngày hoặc theo tiết, giáo viên gợi ý giờ dạy bù trước khi duyệt, nhập file thời khóa biểu trên trình duyệt. Bản thử đó ở nhánh `feat/ui-v2-prototype`.
 
@@ -64,7 +64,7 @@ Nút nào bấm được do server quyết định; nút khóa kèm lý do. Ngư
 
 **Giờ hiện tại trên thời khóa biểu.** Ở tuần hiện tại, dòng "Bây giờ" cho biết tiết đang diễn ra, giải lao hoặc hết giờ học. Giờ chuông lấy từ server.
 
-## 4. Token (`prototype/ui-v2/src/tokens.css`)
+## 4. Token (`frontend/src/tokens.css`)
 
 Mọi màu nằm trong một file; component chỉ đọc token. Bốn lớp:
 
@@ -105,7 +105,7 @@ Popup chọn người dạy thay dùng danh sách phẳng, vì người chọn c
 
 ## 6. Kết quả kiểm tra truy cập
 
-Đo ngày 03/12/2026 bằng `npm run a11y` và `npm run screens` (báo cáo: `prototype/ui-v2/screenshots/a11y-report.md`, sinh tự động, không nằm trong git).
+Đo ngày 03/12/2026 bằng `npm run a11y` và `npm run screens` (báo cáo: `frontend/screenshots/a11y-report.md`, sinh tự động, không nằm trong git).
 
 - Tương phản: mọi cặp chữ đang dùng đạt 4,5:1.
 - Bàn phím: lưới thời khóa biểu là một điểm dừng Tab, di chuyển bằng mũi tên; mọi điểm dừng có vòng tiêu điểm.
@@ -148,7 +148,7 @@ Popup chọn người dạy thay dùng danh sách phẳng, vì người chọn c
 - **Thời khóa biểu của giáo viên:** Tổng quan là tuần này của mình. Trang Thời khóa biểu xem được tuần sau và lịch từng lớp.
 - **Lịch sử:** chứa toàn bộ đơn cũ, có lọc theo tháng. "Đơn của tôi" chỉ giữ 2 đơn gần nhất.
 
-## Bổ sung so với bản cũ `frontend/` (02/12/2026)
+## Bổ sung so với giao diện v1 (02/12/2026)
 
 Đã quyết **không làm**:
 - phiên trò chuyện mới;

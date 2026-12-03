@@ -20,11 +20,12 @@
 !scripts/seed_demo_cases.py
 !scripts/build_policy_index.py
 
-# Frontend: chỉ dùng ở bước build (image cuối chỉ có frontend/dist). Fixture thẻ tổng hợp cho mã mock của bản build.
+# Frontend: chỉ dùng ở bước build (image cuối chỉ có frontend/dist).
 !frontend/
-!tests/fixtures/cards/
 frontend/node_modules
 frontend/dist
+frontend/screenshots
+frontend/.ai-log
 frontend/.env*
 
 **/__pycache__
