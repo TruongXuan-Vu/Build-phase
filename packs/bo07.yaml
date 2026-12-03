@@ -31,7 +31,7 @@ approval:
   requester_roles: [employee, deputy]   # quản lý xin nghỉ ngoài hệ thống
 
 holidays:
-  source: data/holidays_2026.csv   # file do T-022 bổ sung; loader chưa kiểm tra file tồn tại
+  source: data/holidays_vn.csv   # file do T-022 bổ sung; loader chưa kiểm tra file tồn tại
 
 notifications:
   channel: in_app

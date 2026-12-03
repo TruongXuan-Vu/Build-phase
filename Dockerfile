@@ -38,7 +38,7 @@ COPY packs/ packs/
 COPY config/ config/
 COPY prompts/ prompts/
 COPY docs/policies/ docs/policies/
-COPY data/holidays_2026.csv data/holidays_2026.csv
+COPY data/holidays_vn.csv data/holidays_vn.csv
 COPY scripts/ scripts/
 COPY --from=frontend /app/frontend/dist frontend/dist
 

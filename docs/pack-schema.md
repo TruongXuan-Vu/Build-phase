@@ -73,7 +73,7 @@ substitute:                          # S-02..S-04 (chỉ pack Trường)
   response_timeout_hours: 24         # S-06: nhắc người thay; người thay không từ chối tùy ý nên không còn chuyển người kế tiếp (chưa làm)
 
 holidays:                            # dùng khi đếm ngày làm việc
-  source: data/holidays_2026.csv
+  source: data/holidays_vn.csv
 
 policy_corpus:                       # văn bản đưa vào RAG (docs/policy-rag.md); thiếu file chỉ là cảnh báo
   - doc_id: blld_2019
@@ -128,6 +128,6 @@ Bộ đọc cấu hình **từ chối** (ném lỗi nêu rõ lý do) ba khóa c�
 Các khóa `approval.urgent.enabled`, `same_day_cutoff` và `skip_levels` của bản cũ **không bị từ chối nhưng không còn được đọc**: nghỉ đột xuất chỉ là cờ `urgent` trên đơn, không đổi luồng (bộ đọc hiện bỏ qua cả khối `urgent`).
 
 ## Việc chưa chốt
-- Lịch lễ: `data/holidays_2026.csv` (cột `date,name`, nằm trong repo; mọi thứ khác trong `data/` vẫn bị gitignore). Đọc ở `src/services/calendar.py`: đếm ngày làm việc của đơn bỏ cuối tuần và ngày lễ; sinh tiết bỏ Chủ nhật và ngày lễ. File thiếu thì coi như không có ngày lễ (ghi cảnh báo một lần); sai định dạng thì lỗi nêu dòng. Danh sách 2026 lấy theo tin báo chí về thông báo nghỉ lễ, **chưa đối chiếu văn bản gốc**; chưa có 2027.
+- Lịch lễ: `data/holidays_vn.csv` (cột `date,name`, nằm trong repo; mọi thứ khác trong `data/` vẫn bị gitignore). Đọc ở `src/services/calendar.py`: đếm ngày làm việc của đơn bỏ cuối tuần và ngày lễ; sinh tiết bỏ Chủ nhật và ngày lễ. File thiếu thì coi như không có ngày lễ (ghi cảnh báo một lần); sai định dạng thì lỗi nêu dòng. Có năm 2026 và 2027, lấy theo tin báo chí (Tết và Quốc khánh 2027: Thông báo 11483/TB-BNV), **chưa đối chiếu văn bản gốc**. Chưa ghi 24/11/2026 (nghỉ lần đầu năm 2026) vì bộ test và eval lấy tuần đó làm tuần học mẫu. Mỗi năm phải thêm lịch năm sau.
 - Chờ xác nhận với trường: thứ Bảy có học không, giờ chuông từng tiết, ngưỡng số ngày cần giấy khám.
 - Quy trình v2 đã xác nhận với trường 18/11 (một bước duyệt, ủy quyền theo cơ sở, tổ trưởng điều phối, lãnh đạo dự phòng). Hiệu trưởng cấp trường hay theo cơ sở chưa chốt (khối `approval` hiện giả định cấp trường).
