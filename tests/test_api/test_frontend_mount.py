@@ -36,3 +36,17 @@ def test_serves_static_files_and_falls_back_to_index_for_client_routes(tmp_path)
     assert c.get("/api/v1/khong-co").status_code == 404
     r = c.get("/..%2Fsecret.txt")
     assert "bí mật" not in r.text
+
+
+def test_a_new_release_shows_up_without_clearing_the_browser_cache(tmp_path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<html></html>")
+    (tmp_path / "assets" / "index-abc123.js").write_text("1")
+    app = FastAPI()
+    assert mount_frontend(app, str(tmp_path))
+    client = TestClient(app)
+    for page in ("/", "/index.html", "/trang-nao-do"):
+        assert client.get(page).headers["cache-control"] == "no-cache"
+    assert "immutable" in client.get("/assets/index-abc123.js").headers["cache-control"]
+    missing = client.get("/assets/index-cu.js")
+    assert "immutable" not in missing.headers.get("cache-control", "")

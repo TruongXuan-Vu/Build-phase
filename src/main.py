@@ -94,6 +94,10 @@ async def health():
     return {"status": "ok", "env": settings.app_env, **mode_info(), **policy_index.status(get_pack())}
 
 
+REVALIDATE = "no-cache"
+KEEP = "public, max-age=31536000, immutable"
+
+
 def mount_frontend(application: FastAPI, dist: str | None) -> bool:
     from pathlib import Path
 
@@ -110,8 +114,9 @@ def mount_frontend(application: FastAPI, dist: str | None) -> bool:
             raise HTTPException(status_code=404, detail="Không tìm thấy")
         target = (root / path).resolve()
         if path and target.is_file() and target.is_relative_to(root):
-            return FileResponse(target)
-        return FileResponse(root / "index.html")
+            hashed = target.is_relative_to(root / "assets")
+            return FileResponse(target, headers={"Cache-Control": KEEP if hashed else REVALIDATE})
+        return FileResponse(root / "index.html", headers={"Cache-Control": REVALIDATE})
 
     return True
 
