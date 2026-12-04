@@ -49,7 +49,7 @@ def provider_label() -> str:
     return f"openai-compatible ({netloc.rpartition('@')[2]})"
 
 
-def get_llm(task_type: TaskType = "generate") -> Any:
+def _models(task_type: TaskType) -> list[ChatOpenAI]:
     settings = get_settings()
 
     if task_type == "judge" and settings.model_judge == settings.model_generate:
@@ -59,13 +59,10 @@ def get_llm(task_type: TaskType = "generate") -> Any:
             "Sửa MODEL_JUDGE trong .env."
         )
 
-    model_name = getattr(settings, _TASK_TO_SETTING[task_type])
-    temperature = 0.0 if task_type in ("classify", "judge") else settings.llm_temperature
-
     kwargs: dict[str, Any] = {
-        "model": model_name,
+        "model": getattr(settings, _TASK_TO_SETTING[task_type]),
         "api_key": settings.openai_api_key,
-        "temperature": temperature,
+        "temperature": 0.0 if task_type in ("classify", "judge") else settings.llm_temperature,
         "timeout": settings.llm_timeout_seconds,
         "max_retries": settings.llm_max_retries,
     }
@@ -74,10 +71,21 @@ def get_llm(task_type: TaskType = "generate") -> Any:
     if settings.llm_reasoning_effort:
         kwargs["reasoning_effort"] = settings.llm_reasoning_effort
     if task_type == "judge" or not settings.model_fallback:
-        return ChatOpenAI(**kwargs)
-    primary = ChatOpenAI(**{**kwargs, "max_retries": 0})
-    return primary.with_fallbacks([ChatOpenAI(**{**kwargs, "model": settings.model_fallback})])
+        return [ChatOpenAI(**kwargs)]
+    return [ChatOpenAI(**{**kwargs, "max_retries": 0}), ChatOpenAI(**{**kwargs, "model": settings.model_fallback})]
+
+
+def get_llm(task_type: TaskType = "generate") -> Any:
+    primary, *fallback = _models(task_type)
+    return primary.with_fallbacks(fallback) if fallback else primary
 
 
 def get_structured_llm(task_type: TaskType, schema: type) -> Any:
-    return get_llm(task_type).with_structured_output(schema, method=get_settings().llm_structured_method)
+    def answered(result: Any) -> Any:
+        if result is None:
+            raise ValueError(f"Mô hình không trả về {schema.__name__}")
+        return result
+
+    method = get_settings().llm_structured_method
+    primary, *fallback = [m.with_structured_output(schema, method=method) | answered for m in _models(task_type)]
+    return primary.with_fallbacks([*fallback, primary]) if fallback else primary

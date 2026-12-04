@@ -1,4 +1,4 @@
-"""Mô hình chính từ chối (429) thì câu hỏi được trả lời bằng MODEL_FALLBACK, với cả gọi có cấu trúc lẫn gọi từng đoạn."""
+"""Mô hình chính từ chối (429) hoặc trả chữ thường thay vì gọi công cụ thì câu hỏi được trả lời bằng MODEL_FALLBACK, với cả gọi có cấu trúc lẫn gọi từng đoạn."""
 
 import asyncio
 import json
@@ -34,9 +34,13 @@ class BusyPrimary(BaseHTTPRequestHandler):
 
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        if asked["model"] == "ban":
+        self.server.asked.append(asked["model"])
+        if asked["model"] == "ban" or self.server.asked == ["ban-mot-lan"]:
             return self._send(429, "application/json", '{"error": {"message": "rate limited", "code": 429}}')
         head = {"id": "1", "created": 0, "model": asked["model"]}
+        if asked["model"] == "noi-suong":
+            choice = {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "Nghỉ ngày 10/12."}}
+            return self._send(200, "application/json", json.dumps({**head, "object": "chat.completion", "choices": [choice]}))
         if asked.get("stream"):
             chunk = {**head, "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "xin chào"}}]}
             return self._send(200, "text/event-stream", f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
@@ -49,6 +53,7 @@ class BusyPrimary(BaseHTTPRequestHandler):
 @pytest.fixture
 def busy_primary(monkeypatch):
     server = ThreadingHTTPServer(("127.0.0.1", 0), BusyPrimary)
+    server.asked = []
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("OPENAI_API_KEY", "khoa-thu")
     monkeypatch.setenv("OPENAI_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
@@ -88,4 +93,25 @@ def test_without_a_fallback_the_refusal_reaches_the_caller(busy_primary):
     busy_primary.setenv("MODEL_FALLBACK", "")
     get_settings.cache_clear()
     with pytest.raises(openai.RateLimitError):
+        get_structured_llm("classify", Day).invoke("nghỉ ngày nào")
+
+
+def test_prose_instead_of_a_tool_call_goes_to_the_fallback(busy_primary):
+    busy_primary.setenv("MODEL_CLASSIFY", "noi-suong")
+    get_settings.cache_clear()
+    assert get_structured_llm("classify", Day).invoke("nghỉ ngày nào").day == "2026-12-10"
+
+
+def test_prose_from_the_fallback_gives_the_main_model_another_try(busy_primary):
+    busy_primary.setenv("MODEL_CLASSIFY", "ban-mot-lan")
+    busy_primary.setenv("MODEL_FALLBACK", "noi-suong")
+    get_settings.cache_clear()
+    assert get_structured_llm("classify", Day).invoke("nghỉ ngày nào").day == "2026-12-10"
+
+
+def test_prose_without_a_fallback_is_an_error_not_an_empty_answer(busy_primary):
+    busy_primary.setenv("MODEL_CLASSIFY", "noi-suong")
+    busy_primary.setenv("MODEL_FALLBACK", "")
+    get_settings.cache_clear()
+    with pytest.raises(ValueError, match="Day"):
         get_structured_llm("classify", Day).invoke("nghỉ ngày nào")
