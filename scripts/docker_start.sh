@@ -7,7 +7,6 @@ if [ "${RUN_MIGRATIONS:-1}" = "1" ]; then
   python -m alembic upgrade head
 fi
 if [ "${SEED_DEMO:-0}" = "1" ]; then
-  python scripts/seed_dev_users.py
-  python scripts/seed_demo_cases.py
+  python scripts/seed_local_demo.py
 fi
 exec uvicorn src.main:app --host 0.0.0.0 --port "${PORT:-8000}" --proxy-headers --forwarded-allow-ips='*'

@@ -125,13 +125,13 @@ python eval/run_eval.py
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Chỉ cho `eval/run_eval.py` (cần gói `langfuse`); trống = không gắn callback | trống |
 | `AI_LOG_SERVER`, `AI_LOG_API_KEY`, `AI_LOG_DIR` | Hook ghi log AI của khóa học (`scripts/submit_log.py`), không phải của app | xem `.env.example` |
 | `FRONTEND_DIST` | Backend phục vụ bản build frontend cùng địa chỉ với API (image Docker đặt sẵn `/app/frontend/dist`) | không đặt khi dev |
-| `PORT`, `RUN_MIGRATIONS`, `SEED_DEMO` | Chỉ trong image Docker (`scripts/docker_start.sh`): cổng, chạy `alembic upgrade head`, seed dữ liệu mẫu | `8000`, `1`, `0` |
+| `PORT`, `RUN_MIGRATIONS`, `SEED_DEMO` | Chỉ trong image Docker (`scripts/docker_start.sh`): cổng, chạy `alembic upgrade head`, seed trường mẫu (`scripts/seed_local_demo.py`) | `8000`, `1`, `0` |
 
 Giao diện không đọc biến môi trường nào lúc build: nó luôn gọi API cùng địa chỉ với trang.
 
 ## Tài khoản demo
 
-Bộ nhỏ, dùng khi seed tay hoặc chạy image Docker với `SEED_DEMO=1`; khác bộ của `make dev` ở trên; hai bộ không dùng chung một database. Tạo bằng `python scripts/seed_dev_users.py`. Mật khẩu chung **`dev-only-password`**: đây là dữ liệu dev công khai trong
+Bộ nhỏ, dùng khi seed tay; khác bộ của `make dev` ở trên (image Docker với `SEED_DEMO=1` dùng bộ của `make dev`); hai bộ không dùng chung một database. Tạo bằng `python scripts/seed_dev_users.py`. Mật khẩu chung **`dev-only-password`**: đây là dữ liệu dev công khai trong
 repo, script từ chối chạy khi `APP_ENV=production`.
 
 | Email | Vai trò | Ghi chú |
@@ -186,4 +186,4 @@ Các câu trên đều có trong bộ eval (`eval/datasets/`). Kết quả chạ
 
 ## Liên kết
 - Repo: https://github.com/AI20K-Build-Phase-Cohort-5/P-069
-- Live URL: chưa deploy (dự kiến Render + Vercel)
+- Bản demo chạy trên một máy ảo GCE, đưa lên bằng `deploy/deploy.sh <tag>`; dữ liệu là trường mẫu, tên đều bịa

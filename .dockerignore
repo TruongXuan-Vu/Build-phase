@@ -14,10 +14,12 @@
 !data/holidays_vn.csv
 !requirements.txt
 
-# Script trong image: chỉ khởi động và seed DỮ LIỆU TỔNG HỢP (không có script nạp thời khóa biểu thật)
+# Script trong image: chỉ khởi động và seed DỮ LIỆU TỔNG HỢP (không có dữ liệu thật của trường)
 !scripts/docker_start.sh
 !scripts/seed_dev_users.py
-!scripts/seed_demo_cases.py
+!scripts/seed_timetable.py
+!scripts/seed_local_demo.py
+!scripts/data/demo_school.json
 !scripts/build_policy_index.py
 
 # Frontend: chỉ dùng ở bước build (image cuối chỉ có frontend/dist).

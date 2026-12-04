@@ -1,0 +1,5 @@
+# HTTPS tự động (Let's Encrypt) cho tên miền SITE
+{$SITE} {
+	encode gzip
+	reverse_proxy backend:8000
+}
