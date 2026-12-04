@@ -5,6 +5,7 @@ import { useSchool } from '../state/school'
 import { useMe } from '../state/session'
 import { AccountMenu, Forbidden } from '../ui/Account'
 import { Icon } from '../ui/Icon'
+import { Logo } from '../ui/kit'
 import { useBell } from './bell'
 import { PageView } from './pages'
 
@@ -29,7 +30,7 @@ function PageBar({ items, view, go }: { items: NavItem[]; view: View; go: (v: Vi
         const on = view === x.v
         return (
           <button key={x.v} type="button" aria-current={on ? 'page' : undefined} onClick={() => go(x.v)}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-[15px] ${on ? 'border-line bg-neutral-bg font-semibold text-ink shadow-[inset_0_-2px_0_#1a1f1c]' : 'border-transparent font-medium text-ink-2 hover:bg-neutral-bg/60'}`}>
+            className={`flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-base ${on ? 'border-line bg-neutral-bg font-semibold text-ink shadow-[inset_0_-2px_0_#1a1f1c]' : 'border-transparent font-medium text-ink-2 hover:bg-neutral-bg/60'}`}>
             <Icon n={x.i} size={18} />{x.l}
           </button>
         )
@@ -78,12 +79,12 @@ export function WebShell() {
     <div className="app-frame min-[1100px]:h-dvh min-[1100px]:overflow-hidden">
       <header className="nav-bar sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 px-3 py-2">
         <div className="flex items-center gap-2 pr-1">
-          <span className="relative inline-block h-6 w-8 shrink-0" aria-hidden="true"><span className="absolute left-0 top-0 size-5 rounded-full bg-brand" /><span className="absolute left-2.5 top-1 size-5 rounded-full bg-[#5b8cff] opacity-90" /></span>
-          <p className="leading-tight"><span className="block whitespace-nowrap text-[15px] font-semibold">Trợ lý dạy thay</span>{school && <span className="hidden whitespace-nowrap text-[11.5px] font-medium text-white/75 min-[1280px]:block">{school.name}</span>}</p>
+          <Logo />
+          <p className="leading-tight"><span className="block whitespace-nowrap text-base font-semibold">Trợ lý dạy thay</span>{school && <span className="hidden whitespace-nowrap text-xs font-medium text-white/75 min-[1280px]:block">{school.name}</span>}</p>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => go(target)} aria-label={n ? `Thông báo: ${n} việc chờ bạn. Mở` : 'Không có việc mới. Mở Lịch sử'} className="relative grid size-10 place-items-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20">
-            <Icon n="bell" size={18} />{n > 0 && <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-white px-1 text-[11px] font-semibold leading-5 text-ink">{n}</span>}
+            <Icon n="bell" size={18} />{n > 0 && <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-white px-1 text-xs font-semibold leading-5 text-ink">{n}</span>}
           </button>
           <AccountMenu />
         </div>

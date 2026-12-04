@@ -30,8 +30,8 @@ export function ActionDialog({ action, busy, error, onRun, onClose, children, ex
         {(action.inputs ?? []).map((i) => (
           <InputField key={i.name} input={i} value={values[i.name]} invalid={tried && missing.includes(i)} onChange={(v) => setValues((x) => ({ ...x, [i.name]: v }))} />
         ))}
-        {tried && missing.length > 0 && <p role="alert" className="text-[14px] font-semibold text-danger">Còn thiếu: {missing.map((i) => i.label).join('; ')}.</p>}
-        {error && <p role="alert" className="text-[14px] font-semibold text-danger">{error}</p>}
+        {tried && missing.length > 0 && <p role="alert" className="text-sm font-semibold text-danger">Còn thiếu: {missing.map((i) => i.label).join('; ')}.</p>}
+        {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
       </form>
     </Dialog>, document.body)
 }
@@ -65,7 +65,7 @@ export function useCardActions(card?: Card, onDone?: (data: unknown, action: Car
     <>
       {open && <ActionDialog action={open} busy={busy} error={error} onRun={(v) => void run(open, v)} onClose={() => setOpen(null)} />}
       {result && createPortal(<Dialog wide title={result.title} onClose={() => setResult(null)}><CardView card={result} bare onDone={() => setResult(null)} /></Dialog>, document.body)}
-      {!open && error && <p role="alert" className="text-[14px] font-semibold text-danger">{error}</p>}
+      {!open && error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
     </>
   )
   return { start, busy, running, dialogs }
@@ -82,7 +82,7 @@ export function ActionBar({ card, actions = card?.actions ?? [], onDone, classNa
           <Button key={a.id} v={a.kind} data-action={a.id} disabled={busy || !!a.disabled_reason} title={a.disabled_reason ?? undefined} onClick={() => start(a)}>{running === a.id ? 'Đang lưu…' : a.label}</Button>
         ))}
       </div>
-      {reasons.map((r) => <p key={r} className="text-[13px] text-ink-2">{actions.filter((a) => a.disabled_reason === r).map((a) => a.label).join(', ')}: {r}.</p>)}
+      {reasons.map((r) => <p key={r} className="text-sm text-ink-2">{actions.filter((a) => a.disabled_reason === r).map((a) => a.label).join(', ')}: {r}.</p>)}
       {dialogs}
     </div>
   )

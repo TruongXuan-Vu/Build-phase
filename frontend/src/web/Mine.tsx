@@ -20,9 +20,9 @@ import { Loaded } from '../ui/Query'
 import { ThreadCards } from './History'
 
 const STATE: Record<string, [string, Tone]> = {
-  draft: ['Nháp', 'neutral'], changes_requested: ['Cần sửa', 'pending'], awaiting_approval: ['Chờ duyệt', 'info'], returned: ['Đang được bố trí lại', 'info'],
-  awaiting_substitute: ['Đã duyệt, đang bố trí', 'info'], substitute_assigned: ['Đã có người dạy', 'committed'], exemption_requested: ['Đang bố trí lại', 'info'],
-  makeup_pending: ['Chờ dạy bù', 'info'], completed: ['Hoàn tất', 'committed'], rejected: ['Không được duyệt', 'danger'], cancelled: ['Đã rút', 'neutral'],
+  draft: ['Nháp', 'neutral'], changes_requested: ['Cần sửa', 'pending'], awaiting_approval: ['Chờ duyệt', 'info'], returned: ['Đang được bố trí lại', 'pending'],
+  awaiting_substitute: ['Đã duyệt, đang bố trí', 'info'], substitute_assigned: ['Đã có người dạy', 'committed'], exemption_requested: ['Đang bố trí lại', 'pending'],
+  makeup_pending: ['Chờ dạy bù', 'pending'], completed: ['Hoàn tất', 'committed'], rejected: ['Không được duyệt', 'danger'], cancelled: ['Đã rút', 'neutral'],
 }
 
 export function NewLeave({ onClose }: { onClose: () => void }) {
@@ -39,7 +39,7 @@ export function NewLeave({ onClose }: { onClose: () => void }) {
     onClose()
     go('mine', r.data.id)
   }
-  const label = 'grid gap-1 text-[13px] font-semibold text-ink-2'
+  const label = 'grid gap-1 text-sm font-semibold text-ink-2'
   return createPortal(
     <Dialog title="Tạo đơn xin nghỉ" onClose={onClose} actions={<><Button onClick={onClose} disabled={busy}>Để sau</Button><Button v="primary" disabled={busy} data-action="create_leave" onClick={() => void save()}>{busy ? 'Đang lưu…' : 'Tạo đơn nháp'}</Button></>}>
       <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void save() }}>
@@ -49,8 +49,8 @@ export function NewLeave({ onClose }: { onClose: () => void }) {
           <label className={label}>Đến ngày<input type="date" className={`${FIELD} min-h-11`} min={f.date_from} value={f.date_to || f.date_from} onChange={(e) => set({ date_to: e.target.value })} /></label>
         </div>
         <label className={label}>Lý do<textarea rows={2} className={`${FIELD} py-2`} value={f.reason} onChange={(e) => set({ reason: e.target.value })} placeholder="Ví dụ: đi khám bệnh" /></label>
-        <label className="flex min-h-11 items-center gap-2 text-[14px] font-medium text-ink"><input type="checkbox" className="size-4" checked={f.urgent} onChange={(e) => set({ urgent: e.target.checked })} />Nghỉ đột xuất, cần xử lý sớm</label>
-        {error && <p role="alert" className="text-[14px] font-semibold text-danger">{error}</p>}
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-ink"><input type="checkbox" className="size-4" checked={f.urgent} onChange={(e) => set({ urgent: e.target.checked })} />Nghỉ đột xuất, cần xử lý sớm</label>
+        {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
       </form>
     </Dialog>, document.body)
 }
@@ -67,7 +67,7 @@ function Stepper({ state }: { state: string }) {
         const done = i < at || at === STEPS.length - 1
         return (
           <li key={l} className="flex items-center gap-1" aria-current={i === at ? 'step' : undefined}>
-            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-bold ${done ? 'bg-ok-bg text-ok-fg' : i === at ? 'bg-btn-primary text-white' : 'bg-neutral-bg text-neutral-fg'}`}>{done ? <Icon n="check" size={13} /> : <span className="text-xs">{i + 1}</span>}{l}</span>
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-sm font-bold ${done ? 'bg-ok-bg text-ok-fg' : i === at ? 'bg-btn-primary text-white' : 'bg-neutral-bg text-neutral-fg'}`}>{done ? <Icon n="check" size={13} /> : <span className="text-xs">{i + 1}</span>}{l}</span>
             {i < STEPS.length - 1 && <Icon n="right" size={14} className="text-ink-3" />}
           </li>
         )
@@ -85,7 +85,7 @@ function Periods({ c }: { c: CaseOut }) {
   if (!q.data) return q.error ? null : <div className="space-y-2"><Skeleton className="h-4" /><Skeleton className="h-4 w-2/3" /></div>
   const rows = q.data.cards.find((x) => x.type === 'own_request')?.blocks.flatMap((b) => (b.type === 'period_rows' ? b.rows : [])) ?? []
   return (
-    <ul className="space-y-2 text-[15px] text-ink-2" aria-label="Các tiết">
+    <ul className="space-y-2 text-base text-ink-2" aria-label="Các tiết">
       {rows.slice(0, 5).map((r) => <li key={r.period_id} className="flex items-baseline gap-2"><span className="size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-ink-2" aria-hidden="true" /><span>{[r.period && period(r.period), r.class_name && `Lớp ${r.class_name}`, r.current_teacher?.name].filter(Boolean).join(' · ')}</span></li>)}
       {rows.length > 5 && <li>và {rows.length - 5} tiết nữa</li>}
     </ul>
@@ -97,11 +97,11 @@ function LeaveFace({ c, type, near }: { c: CaseOut; type: string; near: boolean 
   return (
     <span className="flex h-full flex-col gap-2 overflow-hidden rounded-2xl bg-white p-6 text-left ring-1 ring-line">
       <span><Badge tone={tone}>{label}</Badge></span>
-      <span className="text-xs font-semibold uppercase tracking-wide text-ink-2">{type}</span>
-      <span className="text-[26px] font-semibold leading-tight text-ink">{fmtRange(c.date_from, c.date_to)}</span>
-      <span className="line-clamp-2 text-[15px] text-ink-2">Lý do: {c.reason}</span>
+      <span className="text-xs font-semibold text-ink-2">{type}</span>
+      <span className="text-3xl font-semibold leading-tight text-ink">{fmtRange(c.date_from, c.date_to)}</span>
+      <span className="line-clamp-2 text-base text-ink-2">Lý do: {c.reason}</span>
       <span className="mt-2 block min-h-0 flex-1 overflow-hidden">{near && <Periods c={c} />}</span>
-      <span className="flex items-center gap-1 border-t border-divider pt-3 text-[15px] font-semibold text-ink">Xem chi tiết<Icon n="right" size={14} /></span>
+      <span className="flex items-center gap-1 border-t border-divider pt-3 text-base font-semibold text-ink">Xem chi tiết<Icon n="right" size={14} /></span>
     </span>
   )
 }
@@ -112,7 +112,7 @@ const checksOf = (card: Card) => card.blocks.flatMap((b) => (b.type === 'checks'
 
 function Checks({ card }: { card: Card }) {
   const items = checksOf(card)
-  return items.length ? <ul className="space-y-1.5">{items.map((x) => <li key={x.result} className="flex items-start gap-2 text-[14px] text-ink"><Icon n="warn" size={16} className="mt-0.5 text-warn-fg" />{x.result}</li>)}</ul> : null
+  return items.length ? <ul className="space-y-1.5">{items.map((x) => <li key={x.result} className="flex items-start gap-2 text-sm text-ink"><Icon n="warn" size={16} className="mt-0.5 text-warn-fg" />{x.result}</li>)}</ul> : null
 }
 
 function DraftPeriods({ from, to }: { from: string; to: string }) {
@@ -121,9 +121,9 @@ function DraftPeriods({ from, to }: { from: string; to: string }) {
   const week = useApi('/api/v1/timetable', { query: { week_of: from, teacher_id: me.id } }).data
   if (!week || to > addDays(week.week_start, 6)) return null
   const slots = week.slots.filter((s) => s.date >= from && s.date <= to)
-  if (!slots.length) return <p className="text-[15px] text-ink-2">Bạn không có tiết dạy nào trong thời gian này.</p>
+  if (!slots.length) return <p className="text-base text-ink-2">Bạn không có tiết dạy nào trong thời gian này.</p>
   return (
-    <ul className="space-y-2 text-[15px] text-ink-2" aria-label="Các tiết cần người dạy thay">
+    <ul className="space-y-2 text-base text-ink-2" aria-label="Các tiết cần người dạy thay">
       {slots.slice(0, 5).map((s) => <li key={s.slot_id + s.date} className="flex items-baseline gap-2"><span className="size-1.5 shrink-0 -translate-y-0.5 rounded-full bg-ink-2" aria-hidden="true" /><span>{[from !== to && fmtRange(s.date, s.date), period(s.period), `Lớp ${s.class_id}`, s.subject].filter(Boolean).join(' · ')}</span></li>)}
       {slots.length > 5 && <li>và {slots.length - 5} tiết nữa</li>}
     </ul>
@@ -136,11 +136,11 @@ function DraftFace({ card }: { card: Card }) {
   return (
     <span className="flex h-full flex-col gap-2 overflow-hidden rounded-2xl bg-white p-6 text-left ring-[3px] ring-inset ring-ink">
       <span><Badge tone="neutral" icon="edit">Trợ lý vừa soạn, chưa lưu</Badge></span>
-      <span className="text-xs font-semibold uppercase tracking-wide text-ink-2">{f['Loại nghỉ'] === 'Chưa rõ' ? 'Chưa chọn loại nghỉ' : f['Loại nghỉ']}</span>
-      <span className="text-[26px] font-semibold leading-tight text-ink">{from && to >= from ? fmtRange(from, to) : 'Chưa chọn ngày'}</span>
-      <span className="line-clamp-2 text-[15px] text-ink-2">Lý do: {f['Lý do'] === 'Chưa rõ' ? 'chưa ghi' : f['Lý do']}</span>
+      <span className="text-xs font-semibold text-ink-2">{f['Loại nghỉ'] === 'Chưa rõ' ? 'Chưa chọn loại nghỉ' : f['Loại nghỉ']}</span>
+      <span className="text-3xl font-semibold leading-tight text-ink">{from && to >= from ? fmtRange(from, to) : 'Chưa chọn ngày'}</span>
+      <span className="line-clamp-2 text-base text-ink-2">Lý do: {f['Lý do'] === 'Chưa rõ' ? 'chưa ghi' : f['Lý do']}</span>
       <span className="mt-2 block min-h-0 flex-1 space-y-3 overflow-hidden">{from && to >= from && <DraftPeriods from={from} to={to} />}<Checks card={card} /></span>
-      <span className="flex items-center gap-1 border-t border-divider pt-3 text-[15px] font-semibold text-ink">Xem, sửa và tạo đơn<Icon n="right" size={14} /></span>
+      <span className="flex items-center gap-1 border-t border-divider pt-3 text-base font-semibold text-ink">Xem, sửa và tạo đơn<Icon n="right" size={14} /></span>
     </span>
   )
 }
@@ -177,9 +177,9 @@ function LeaveFlow({ cases, draft, openId, typeName, create }: { cases: CaseOut[
   const draftId = draft?.id
   useEffect(() => { if (draftId) setAt(DRAFT) }, [draftId])
   return (
-    <section className="surface flex flex-1 flex-col p-3" aria-label="Các đơn nghỉ của bạn">
-      <div className="flex flex-1 flex-col justify-center rounded-2xl bg-neutral-bg p-3">
-        <CoverFlow items={items} idx={idx} setIdx={(n) => setAt(items[n].id)} keyOf={(it) => it.id} labelOf={name} label="Các đơn nghỉ của bạn" height="clamp(320px, calc(100dvh - 290px), 640px)" width={480}
+    <section className="surface p-3" aria-label="Các đơn nghỉ của bạn">
+      <div className="rounded-2xl bg-neutral-bg p-3">
+        <CoverFlow items={items} idx={idx} setIdx={(n) => setAt(items[n].id)} keyOf={(it) => it.id} labelOf={name} label="Các đơn nghỉ của bạn" height="clamp(320px, calc(100dvh - 290px), 460px)" width={480}
           render={(it, i) => (
             <button type="button" data-mine={it.id} onClick={() => go('mine', it.id)} aria-label={it.draft ? `${name(it)}. Xem, sửa và tạo đơn` : `${name(it)}, ${badgeOf(it.c)[0]}. Mở chi tiết`} className="block h-full w-full rounded-2xl text-left">{it.draft ? <DraftFace card={it.draft} /> : <LeaveFace c={it.c} type={typeName(it.c)} near={Math.abs(i - idx) <= 1} />}</button>
           )} />
@@ -209,9 +209,9 @@ function LeaveList({ items, draft, typeName, create }: { items: CaseOut[]; draft
           return (
             <li key={c.id}>
               <button type="button" data-mine={c.id} onClick={() => go('mine', c.id)} className="w-full rounded-xl bg-white p-3 text-left ring-1 ring-line">
-                <span className="block text-[13px] font-semibold text-ink-2">{typeName(c)}</span>
-                <span className="block text-[18px] font-semibold leading-snug text-ink">{fmtRange(c.date_from, c.date_to)}</span>
-                <span className="mb-1.5 block truncate text-[13.5px] text-ink-2">{c.reason}</span>
+                <span className="block text-sm font-semibold text-ink-2">{typeName(c)}</span>
+                <span className="block text-xl font-semibold leading-snug text-ink">{fmtRange(c.date_from, c.date_to)}</span>
+                <span className="mb-1.5 block truncate text-sm text-ink-2">{c.reason}</span>
                 <Badge tone={tone}>{label}</Badge>
               </button>
             </li>

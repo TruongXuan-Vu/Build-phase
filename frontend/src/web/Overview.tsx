@@ -40,7 +40,7 @@ function Briefing() {
         return (
           <>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <h2 id="brief-h" className="text-lg font-extrabold">{mine.length ? `${mine.length} việc đang chờ bạn` : 'Không có việc nào chờ bạn'}</h2>
+            <h2 id="brief-h" className="text-xl font-extrabold">{mine.length ? `${mine.length} việc đang chờ bạn` : 'Không có việc nào chờ bạn'}</h2>
             {(me.role === 'teacher' || me.role === 'dept_head') && <MyDay />}
             {mine.length > SHOWN && <Button className="ml-auto !min-h-9" onClick={() => go('history')}>Xem cả {mine.length} việc</Button>}
             </div>

@@ -39,7 +39,7 @@ function RequesterWeek({ request, cards, mobile }: { request: CaseOut; cards: Ca
   return (
     <section className="surface p-3" aria-label="Thời khóa biểu của người xin nghỉ">
       <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
-        <h3 className="mr-auto text-[15px] font-bold">Tuần {label} của người xin nghỉ</h3>
+        <h3 className="mr-auto text-base font-bold">Tuần {label} của người xin nghỉ</h3>
         {last > first && <><Button icon="left" disabled={monday === first} onClick={() => setMonday(addDays(monday, -7))}>Tuần trước</Button><Button disabled={monday === last} onClick={() => setMonday(addDays(monday, 7))}>Tuần sau<Icon n="right" /></Button></>}
         <Legend />
       </div>
@@ -57,9 +57,9 @@ function DecisionBar({ card, mobile }: { card: Card; mobile?: boolean }) {
   return (
     <div className={`glass-float sticky z-20 rounded-[var(--radius-card)] p-3 ${mobile ? 'bottom-24' : 'bottom-4'}`} role="region" aria-label="Quyết định về đơn">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="min-w-[200px] flex-1 font-bold">{card.title}{rows.length > 0 && <span className="block text-[13px] font-medium text-ink-2">{rows.length} tiết, {ready} tiết đã có người dự kiến{ready < rows.length ? `, ${rows.length - ready} tiết chưa có` : ''}</span>}</p>
+        <p className="min-w-[200px] flex-1 font-bold">{card.title}{rows.length > 0 && <span className="block text-sm font-medium text-ink-2">{rows.length} tiết, {ready} tiết đã có người dự kiến{ready < rows.length ? `, ${rows.length - ready} tiết chưa có` : ''}</span>}</p>
         {mobile ? (
-          <><ActionBar card={card} actions={main} /><details className="w-full"><summary className="flex min-h-11 cursor-pointer items-center gap-1.5 text-[14px] font-semibold"><Icon n="down" size={16} />Cách xử lý khác</summary><ActionBar card={card} actions={rest} /></details></>
+          <><ActionBar card={card} actions={main} /><details className="w-full"><summary className="flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-semibold"><Icon n="down" size={16} />Cách xử lý khác</summary><ActionBar card={card} actions={rest} /></details></>
         ) : <ActionBar card={card} actions={[...rest, ...main]} />}
       </div>
     </div>
@@ -116,14 +116,14 @@ export function RequestsPage({ id, mobile }: { id: string | null; mobile?: boole
         const picked = id ?? (mobile ? null : (mine[0]?.id ?? null))
         if (!items.length && !picked) return <EmptyState icon="inbox" title={head ? 'Chưa có đơn nào trong tổ' : 'Chưa có đơn nào chờ bạn duyệt'} text="Khi giáo viên gửi đơn, cả gói phương án dạy thay sẽ hiện ở đây." />
         const list = (label: string, ts: Thread[]) => ts.length > 0 && (
-          <details open={label === MINE || ts.some((t) => t.id === picked)}><summary className="flex min-h-8 cursor-pointer items-center gap-1 px-1 text-[13px] font-bold uppercase tracking-wide text-ink-2"><Icon n="down" size={14} />{label} · {ts.length}</summary>
+          <details className={label === MINE ? 'min-w-[60%] flex-1 max-md:basis-full' : 'open:basis-full max-md:basis-full'} open={label === MINE || ts.some((t) => t.id === picked)}><summary className="flex min-h-11 cursor-pointer items-center gap-1 px-1 text-sm font-bold text-ink-2"><Icon n="down" size={14} />{label} · {ts.length}</summary>
             <ul className="mt-1 grid gap-2 p-1 md:grid-cols-2 min-[1280px]:grid-cols-3">{ts.map((t) => <li key={t.id}><ThreadButton t={t} on={t.id === picked} open={() => go('leave', t.id)} /></li>)}</ul></details>
         )
         if (mobile && picked) return <div className="space-y-3"><Button icon="left" onClick={() => go('leave')}>Về danh sách</Button><RequestView key={picked} threadId={picked} mobile /></div>
         return (
           <>
-            {items.length > 0 && <section className="surface space-y-1 p-2" aria-label="Các đơn">
-              {mine.length ? list(MINE, mine) : <p className="px-1 text-[14px] text-ink-2">Không có đơn nào đang chờ bạn{head ? '' : ' duyệt'}.</p>}
+            {items.length > 0 && <section className="surface flex flex-wrap items-start gap-x-2 p-2" aria-label="Các đơn">
+              {mine.length ? list(MINE, mine) : <p className="flex min-h-11 flex-1 items-center px-1 text-sm text-ink-2">Không có đơn nào đang chờ bạn{head ? '' : ' duyệt'}.</p>}
               {list('Đang chờ người khác', waiting)}
             </section>}
             {picked && <RequestView key={picked} threadId={picked} />}

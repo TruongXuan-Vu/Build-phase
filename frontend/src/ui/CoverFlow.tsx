@@ -46,9 +46,9 @@ export function CoverFlow<T>({ items, idx, setIdx, render, keyOf, labelOf, label
         {idx > 0 && <button type="button" aria-label="Thẻ trước" onClick={() => step(idx - 1)} className="absolute left-0 top-1/2 z-20 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white shadow-lg"><Icon n="left" /></button>}
         {idx < items.length - 1 && <button type="button" aria-label="Thẻ sau" onClick={() => step(idx + 1)} className="absolute right-0 top-1/2 z-20 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white shadow-lg"><Icon n="right" /></button>}
       </div>
-      <div className="mt-3 flex flex-wrap justify-center gap-2" role="tablist" aria-label={label}>
+      {items.length > 1 && <div className="mt-3 flex flex-wrap justify-center gap-2" role="tablist" aria-label={label}>
         {items.map((it, i) => (<button key={keyOf(it)} role="tab" type="button" aria-selected={i === idx} aria-label={labelOf(it)} onClick={() => setIdx(i)} className={`h-3 rounded-full transition-all ${i === idx ? 'w-8 bg-ink' : 'w-3 bg-white ring-1 ring-ink'}`} />))}
-      </div>
+      </div>}
     </div>
   )
 }

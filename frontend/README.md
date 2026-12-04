@@ -36,5 +36,3 @@ API đổi thì chạy `npm run gen:api`; `npm run build` báo chỗ giao diện
 | `npm run test:resize` | thanh đổi độ rộng khung chat |
 
 Trừ `build` và `test`, các lệnh cần `make dev` đang chạy và Chrome. Đổi cổng bằng `UI_PORT`, đổi trình duyệt bằng `CHROME`, đổi chỗ lưu ảnh bằng `SHOTS`. `npm run e2e` **tạo đơn thật** trong database đang chạy.
-
-Ảnh ở màn đăng nhập (`public/login/*.jpg`) chụp từ trường mẫu bằng `node scripts/login-assets.mjs`.

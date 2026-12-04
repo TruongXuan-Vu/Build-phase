@@ -24,8 +24,8 @@ export function HandoverFile({ caseId }: { caseId: string }) {
         <Icon n="upload" />{busy ? 'Trợ lý đang đọc giáo án…' : 'Bàn giao từ tệp giáo án'}
         <input type="file" accept=".docx,.pdf,.txt" disabled={busy} className="sr-only" data-action="handover_file" onChange={(e) => { void send(e.target.files?.[0]); e.target.value = '' }} />
       </label>
-      <p className="text-[13px] text-ink-2">Tệp Word (.docx), PDF có chữ hoặc .txt, tối đa 5 MB. Trợ lý tách theo tiết, bạn xem lại rồi mới lưu.</p>
-      {error && <p role="alert" className="text-[14px] font-semibold text-danger">{error}</p>}
+      <p className="text-sm text-ink-2">Tệp Word (.docx), PDF có chữ hoặc .txt, tối đa 5 MB. Trợ lý tách theo tiết, bạn xem lại rồi mới lưu.</p>
+      {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
       {draft && createPortal(<Dialog wide title={draft.title} onClose={() => setDraft(null)}><CardView card={draft} bare onDone={() => setDraft(null)} /></Dialog>, document.body)}
     </div>
   )

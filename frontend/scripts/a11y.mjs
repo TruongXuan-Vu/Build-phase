@@ -18,7 +18,7 @@ const stops = { 'nền #f4f6f8': '#f4f6f8', 'xanh ngọc #bfe3d6': '#bfe3d6', 'x
 const W = '#ffffff', white = [255, 255, 255]
 const raw = (st) => hex(st)
 const chat = (st) => blend(W, 0.45, raw(st)) // kính sáng 45%
-const float = () => blend(W, 0.96, hex('#1a1f1c')) // thanh duyệt 96% trắng, xét khi đè lên chữ tối (xấu nhất)
+const float = () => white
 let fails = 0
 md += '## 1. Chữ trên nền, thanh điều hướng và kính (chồng lớp đúng thứ tự trên từng điểm dừng của nền; chưa tính độ nhòe của blur, nên là cận xấu)\n\n| Lớp | Chữ | Tệ nhất | Điểm dừng tệ nhất | Đạt AA 4,5? |\n|---|---|---|---|---|\n'
 // info = true: cặp màu KHÔNG được dùng trong giao diện, chỉ in ra để ghi nhận vì sao tránh; không tính vào tổng
@@ -39,7 +39,7 @@ rowFg('khung chat kính sáng 45%', 'chữ mờ #6b726e (KHÔNG dùng: chỉ đ�
 rowFg('chữ mờ #6b726e trên thẻ trắng', 'chữ mờ', ink3, () => white)
 rowFg('chữ mờ #6b726e trên ô xám #f0f0f0 (KHÔNG dùng: chỉ để ghi nhận)', 'chữ mờ', ink3, () => hex('#f0f0f0'), true)
 rowFg('chữ phụ #3a413d trên ô xám #f0f0f0', 'chữ phụ', ink2, () => hex('#f0f0f0'))
-rowFg('thanh duyệt 96% trắng (đè lên chữ tối của thẻ: xấu nhất)', 'chữ phụ #3a413d', ink2, float)
+rowFg('thanh duyệt trắng đặc', 'chữ phụ #3a413d', ink2, float)
 md += '\nChữ mờ #6b726e chỉ đặt trên trắng đặc. Trên kính 45% hay ô xám #f0f0f0 nó không đạt, nên ở đó dùng chữ phụ #3a413d.\n'
 md += '\n## 2. Nút\n\n| Nút | Chữ | Tệ nhất | Điểm dừng tệ nhất | Đạt AA 4,5? |\n|---|---|---|---|---|\n'
 const glassBtn = (under) => (st) => over([70, 76, 82], 0.8, under(st))

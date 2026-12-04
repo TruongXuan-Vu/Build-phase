@@ -16,7 +16,7 @@ type Kind = 'text' | 'move_period' | 'add_teacher'
 type Body = NonNullable<Parameters<typeof api.post<'/api/v1/data-changes'>>[1]>['json']
 
 const STATUS: Record<string, [string, Tone]> = { proposed: ['Chờ bạn xem', 'proposed'], applied: ['Đã áp dụng', 'committed'], reverted: ['Đã hoàn tác', 'neutral'], discarded: ['Đã bỏ', 'neutral'] }
-const label = 'grid gap-1 text-[13px] font-semibold text-ink-2'
+const label = 'grid gap-1 text-sm font-semibold text-ink-2'
 const input = `${FIELD} min-h-11`
 
 function Diff({ c }: { c: DataChangeRow }) {
@@ -24,9 +24,9 @@ function Diff({ c }: { c: DataChangeRow }) {
     <ul className="space-y-2">
       {c.diff.map((d, i) => (
         <li key={i} className="grid gap-2 md:grid-cols-[1fr_auto_1fr] md:items-center">
-          <p className="rounded-lg bg-neutral-bg p-2.5 text-[14px]"><span className="block text-[12px] font-semibold text-ink-2">Trước</span>{d.before || 'Chưa có'}</p>
+          <p className="rounded-lg bg-neutral-bg p-2.5 text-sm"><span className="block text-xs font-semibold text-ink-2">Trước</span>{d.before || 'Chưa có'}</p>
           <Icon n="right" className="hidden text-ink-3 md:block" />
-          <p className="rounded-lg bg-ok-bg p-2.5 text-[14px] text-ok-fg"><span className="block text-[12px] font-semibold">Sau</span>{d.after}</p>
+          <p className="rounded-lg bg-ok-bg p-2.5 text-sm text-ok-fg"><span className="block text-xs font-semibold">Sau</span>{d.after}</p>
         </li>
       ))}
     </ul>
@@ -45,10 +45,10 @@ function ChangeCard({ c }: { c: DataChangeRow }) {
     : c.can_revert ? [act('revert', 'Hoàn tác', 'secondary', ['Hoàn tác thay đổi này?', 'Thời khóa biểu trở lại như trước và các giáo viên liên quan được báo.'])] : []
   return (
     <article data-change={c.status} className={`space-y-3 rounded-xl border bg-white p-3 ${c.status === 'proposed' ? 'border-2 border-ink' : 'border-line'}`}>
-      <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink"><Badge tone={tone}>{text}</Badge>Hiệu lực từ {DAY_NAMES[weekdayOf(c.effective_from)]} {fmtDate(c.effective_from)}</p>
+      <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink"><Badge tone={tone}>{text}</Badge>Hiệu lực từ {DAY_NAMES[weekdayOf(c.effective_from)]} {fmtDate(c.effective_from)}</p>
       <Diff c={c} />
       {c.status === 'proposed' && (
-        <ul className="space-y-1 text-[14px] text-ink">
+        <ul className="space-y-1 text-sm text-ink">
           {(checks.problems ?? []).map((x) => <li key={x} className="flex gap-1.5 text-danger"><Icon n="x" size={16} className="mt-0.5" />{x}</li>)}
           {(checks.warnings ?? []).map((x) => <li key={x} className="flex gap-1.5 text-warn-fg"><Icon n="warn" size={16} className="mt-0.5" />{x}</li>)}
           {!checks.problems?.length && !checks.warnings?.length && <li className="flex gap-1.5 text-ok-fg"><Icon n="check" size={16} className="mt-0.5" />Không trùng giờ, không vượt định mức</li>}
@@ -104,7 +104,7 @@ function Compose() {
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void preview() }}>
       <div role="radiogroup" aria-label="Loại thay đổi" className="flex flex-wrap gap-1 rounded-xl bg-neutral-bg p-1">
-        {([['text', 'Đổi giáo viên dạy'], ['move_period', 'Đổi giờ một tiết'], ['add_teacher', 'Thêm giáo viên']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => pick(k)} className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-[13.5px] font-bold ${kind === k ? 'bg-ink text-white' : 'text-ink-2'}`}>{l}</button>)}
+        {([['text', 'Đổi giáo viên dạy'], ['move_period', 'Đổi giờ một tiết'], ['add_teacher', 'Thêm giáo viên']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => pick(k)} className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-bold ${kind === k ? 'bg-ink text-white' : 'text-ink-2'}`}>{l}</button>)}
       </div>
       {kind === 'text' ? (
         <label className={label}>Viết một câu<input className={input} value={text} data-field="change_text" onChange={(e) => setText(e.target.value)} placeholder="Từ 14/12, Toán lớp 6A chuyển cho Nguyễn Văn A" /></label>
@@ -126,7 +126,7 @@ function Compose() {
           )}
         </div>
       )}
-      {error && <p role="alert" className="text-[14px] font-semibold text-danger">{error}</p>}
+      {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
       <Button v="primary" icon="eye" type="submit" data-action="change_preview" disabled={busy}>{busy ? 'Đang kiểm tra…' : 'Xem trước'}</Button>
     </form>
   )
@@ -137,8 +137,8 @@ export function DataPage() {
   return (
     <div className="flex flex-col gap-3">
       <section className="surface space-y-3 p-4" aria-labelledby="dc-h">
-        <h2 id="dc-h" className="text-lg font-semibold">Sửa thời khóa biểu và giáo viên</h2>
-        <p className="text-[14px] text-ink-2">Hệ thống soạn thay đổi và kiểm tra trùng giờ, định mức. Chỉ áp dụng khi bạn đồng ý, và hoàn tác được tới trước ngày hiệu lực.</p>
+        <h2 id="dc-h" className="text-xl font-semibold">Sửa thời khóa biểu và giáo viên</h2>
+        <p className="text-sm text-ink-2">Hệ thống soạn thay đổi và kiểm tra trùng giờ, định mức. Chỉ áp dụng khi bạn đồng ý, và hoàn tác được tới trước ngày hiệu lực.</p>
         <Compose />
       </section>
       <Loaded q={q} label="các thay đổi" height="h-60">{(all) => {
@@ -147,7 +147,7 @@ export function DataPage() {
         return (
           <section className="surface space-y-3 p-4" aria-label="Các thay đổi">
             {open.map((c) => <ChangeCard key={c.id} c={c} />)}
-            {past.length > 0 && <h3 className="pt-1 text-[13px] font-bold uppercase tracking-wide text-ink-3">Đã xử lý</h3>}
+            {past.length > 0 && <h3 className="pt-1 text-sm font-bold text-ink-3">Đã xử lý</h3>}
             {past.map((c) => <ChangeCard key={c.id} c={c} />)}
           </section>
         )
