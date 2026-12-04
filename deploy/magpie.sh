@@ -52,7 +52,7 @@ systemctl is-active magpie'
     vm "set -e; umask 077; cd ~/p069; . ./.env.prod
 for m in '$MODEL' '$FALLBACK'; do
   code=\$(curl -s -m 60 -o /tmp/magpie-thu -w '%{http_code}' -H \"Authorization: Bearer \$MAGPIE_KEY\" -H 'Content-Type: application/json' \
-    -d \"{\\\"model\\\":\\\"\$m\\\",\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"chào\\\"}]}\" http://172.17.0.1:3425/v1/chat/completions)
+    -d \"{\\\"model\\\":\\\"\$m\\\",\\\"reasoning_effort\\\":\\\"none\\\",\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"chào\\\"}]}\" http://172.17.0.1:3425/v1/chat/completions) || true
   [ \"\$code\" = 200 ] || { echo \"\$m không trả lời (HTTP \$code), giữ nguyên cấu hình cũ:\" >&2; head -c 300 /tmp/magpie-thu >&2; rm -f /tmp/magpie-thu; exit 1; }
   echo \"\$m trả lời được\"
 done
