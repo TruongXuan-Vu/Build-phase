@@ -12,7 +12,7 @@ Cần đã `alembic upgrade head`. DB lấy từ DATABASE_URL như ứng dụng.
   ca nghỉ đã tham chiếu tới chúng): bản sửa phải mang ngày áp dụng mới.
 Màn hình chỉ in số đếm, không in tên hay mật khẩu.
 
-Giới hạn: ứng dụng chưa có chức năng đổi mật khẩu, nên mật khẩu trong file là mật khẩu dùng lâu dài cho tới khi có.
+Mật khẩu trong file là mật khẩu lần đầu: mỗi người tự đổi ở menu tài khoản, quên thì quản trị cấp lại ở trang Tài khoản.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import secrets
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -31,7 +30,7 @@ from sqlalchemy import or_, select, update  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from scripts.seed_timetable import slot_id  # noqa: E402
-from src.core.security import hash_password  # noqa: E402
+from src.core.security import hash_password, new_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
 from src.db.models import Campus, TimetableSlot, User  # noqa: E402
 from src.services.staff_import import FORMAT, ROLE_PRINCIPAL  # noqa: E402
@@ -39,12 +38,6 @@ from src.services.timetable_import import bell_warnings  # noqa: E402
 from src.services.timetable_lock import lock_timetable  # noqa: E402
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
-# Bỏ các chữ dễ đọc nhầm khi chép tay (0/O, 1/l/I)
-PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-
-def new_password() -> str:
-    return "".join(secrets.choice(PASSWORD_ALPHABET) for _ in range(12))
 
 
 def seed_school(

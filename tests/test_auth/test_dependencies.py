@@ -105,7 +105,7 @@ async def test_tenant_select_only_returns_own_tenant(http, app, bearer):
     async with http(app) as c:
         t1 = await c.get("/users", headers=bearer())
         t2 = await c.get("/users", headers=bearer(user_id="u-other", tenant_id="t2"))
-    assert t1.json() == ["u-registrar", "u-teacher"]
+    assert t1.json() == ["u-admin", "u-registrar", "u-teacher"]
     assert t2.json() == ["u-other"]
 
 

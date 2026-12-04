@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react'
 
-export type View = 'overview' | 'timetable' | 'leave' | 'mine' | 'todo' | 'history' | 'report' | 'data' | 'audit'
+export type View = 'overview' | 'timetable' | 'leave' | 'mine' | 'todo' | 'history' | 'report' | 'data' | 'accounts' | 'audit'
 export interface NavItem { v: View; l: string; short: string; i: string }
 
 const item = (v: View, l: string, short: string, i: string): NavItem => ({ v, l, short, i })
@@ -18,9 +18,9 @@ const NAV: Record<string, NavItem[]> = {
   dept_head: [overview, timetable, item('leave', 'Đơn trong tổ', 'Trong tổ', 'inbox'), mine, todo, history, report],
   bgh: approver,
   principal: approver.filter((x) => x !== mine),
-  admin: [item('data', 'Dữ liệu trường', 'Dữ liệu', 'upload'), timetable, report, audit],
+  admin: [item('data', 'Dữ liệu trường', 'Dữ liệu', 'upload'), timetable, item('accounts', 'Tài khoản', 'Tài khoản', 'users'), report, audit],
 }
-const PHONE_TABS: Record<string, View[]> = { teacher: ['overview', 'mine', 'todo'], dept_head: ['overview', 'leave', 'todo'], bgh: ['overview', 'timetable', 'leave'], principal: ['overview', 'timetable', 'leave'] }
+const PHONE_TABS: Record<string, View[]> = { teacher: ['overview', 'mine', 'todo'], dept_head: ['overview', 'leave', 'todo'], bgh: ['overview', 'timetable', 'leave'], principal: ['overview', 'timetable', 'leave'], admin: ['data', 'timetable', 'accounts'] }
 export function phoneNav(role: string): { bar: NavItem[]; rest: NavItem[] } {
   const nav = navFor(role), tabs = PHONE_TABS[role]
   return tabs ? { bar: nav.filter((x) => tabs.includes(x.v)), rest: nav.filter((x) => !tabs.includes(x.v)) } : { bar: nav, rest: [] }

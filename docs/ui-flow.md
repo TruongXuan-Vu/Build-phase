@@ -166,7 +166,7 @@ Nhãn khác: quyết định "Duyệt", "Yêu cầu sửa", "Từ chối"; vai t
 | Lần truy cập này đã được ghi vào nhật ký.            |
 +------------------------------------------------------+
 ```
-- Không nói rõ sai email hay sai mật khẩu. Thông báo kèm **số lần thử còn lại** là mong muốn của mockup; **backend chưa đếm lần thử và chưa khóa tài khoản** (xem "Việc chưa chốt"). Bản làm thật chỉ hiện "Email hoặc mật khẩu không đúng."
+- Không nói rõ sai email hay sai mật khẩu. Thông báo kèm **số lần thử còn lại** là mong muốn của mockup; backend không trả số này. Bản làm thật hiện "Email hoặc mật khẩu không đúng", và khi nhập sai quá nhiều lần thì hiện còn bao nhiêu phút nữa thử lại được.
 - Chọn vai trò (`/choose-role`) chỉ hiện khi tài khoản có nhiều vai trò: `GET /me` trả danh sách `roles`, bấm một vai trò gọi `POST /auth/switch-role` để lấy token mới. Đổi vai trò sau đó ở chip người dùng góc dưới sidebar.
 - 403 nêu vai trò hiện tại, có đường về trang của tôi, và ghi lần truy cập vào nhật ký. Trang nào mở được theo vai trò do bảng trang theo vai trò quyết định (`frontend/src/auth/access.ts`), không viết cứng trong từng màn.
 - Sau khi đăng nhập, vào khung Trợ lý ở luồng tổng quan (hoặc luồng tạo đơn với giáo viên chưa có việc). F5 không mất phiên: trang tải lại hiện "Đang khôi phục phiên đăng nhập…" rồi vào lại đúng chỗ (cookie httpOnly, `POST /auth/refresh`); hội thoại với Trợ lý chưa lưu thì vẫn mất khi tải lại. Đóng trình duyệt, bấm Đăng xuất, hoặc phiên quá hạn thì về màn Đăng nhập.
@@ -263,7 +263,7 @@ Mỗi hộp là một thẻ trong luồng của người liên quan; sau mỗi b
 
 ### Khác biệt giữa mockup và bản làm thật
 - Mockup hiện tên công cụ (ví dụ `cases.list`, `policy.search`), mã trạng thái (ví dụ `substitute_assigned`) và mã ca, mã yêu cầu. Bản làm thật **không hiện** các thứ này cho người dùng thường: bước xử lý viết thành câu tiếng Việt, trạng thái dùng nhãn ở mục 3.
-- Mockup có "Còn 4 lần thử trước khi bị khóa 15 phút", "Quên mật khẩu?", "Đính kèm giấy khám", "Xuất CSV": chưa có API tương ứng; làm khi có API, nếu không thì ẩn.
+- Mockup có "Còn 4 lần thử trước khi bị khóa 15 phút", "Quên mật khẩu?", "Đính kèm giấy khám", "Xuất CSV": chưa có API tương ứng; làm khi có API, nếu không thì ẩn. Quên mật khẩu thì quản trị cấp lại.
 - Mockup dùng tên và dữ liệu mẫu (thầy Minh, cô Lan, ...) chỉ để minh họa.
 
 ## Đã làm (đối chiếu với các việc chưa chốt của bản 18/11)
@@ -277,7 +277,7 @@ Mỗi hộp là một thẻ trong luồng của người liên quan; sau mỗi b
 - API theo tiết và xếp hạng người thay (S-02 đến S-04): đã merge; lý do chọn người và "Hệ quả nếu áp dụng" do code tính.
 
 ## Việc chưa chốt
-- Đăng nhập: đếm số lần thử còn lại và khóa tạm chưa có ở backend; "Quên mật khẩu" và "Đính kèm giấy khám" chưa có.
+- "Đính kèm giấy khám" chưa có.
 - Gia hạn ủy quyền chưa có API sửa (hiện thu hồi + tạo mới).
 - Mốc "đã đọc" của luồng chưa lưu theo người dùng: luồng "cần bạn xử lý" luôn hiện là chưa đọc.
 - Câu hỏi còn chờ trường: có dạy thứ 7 không, giờ của từng tiết, nghỉ bao nhiêu ngày thì cần giấy khám. Số lần xin miễn tối đa mỗi ca (hiện 1) cũng chờ xác nhận.

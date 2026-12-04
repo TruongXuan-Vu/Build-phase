@@ -7,11 +7,12 @@ from __future__ import annotations
 from contextlib import suppress
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Cookie, Depends, Header, Response
+from fastapi import APIRouter, Cookie, Depends, Header, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from src.config import get_settings
+from src.core import clock
 from src.core.approval_config import ApprovalConfig, get_approval_config
 from src.core.auth import CurrentUser, get_current_user, get_token_claims, require_open_login
 from src.core.errors import Forbidden, Unauthenticated
@@ -26,7 +27,7 @@ from src.core.security import (
 )
 from src.db.base import get_session
 from src.db.models import User
-from src.services.auth import authenticate, revoke_login
+from src.services.auth import authenticate, change_password, revoke_login
 
 router = APIRouter(tags=["auth"])
 
@@ -38,6 +39,11 @@ class LoginRequest(BaseModel):
     email: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=256)
     role: str | None = Field(default=None, min_length=1, max_length=32)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
 
 
 class SwitchRoleRequest(BaseModel):
@@ -117,15 +123,37 @@ def _issue(response: Response, user: User, role: str, login: LoginSession, cfg: 
     return LoginResponse(access_token=token, user=_out(user, role, cfg))
 
 
+def client_address(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
 @router.post("/auth/login", response_model=LoginResponse)
 def login(
     body: LoginRequest,
     response: Response,
     session: Session = Depends(get_session),
     cfg: ApprovalConfig = Depends(get_approval_config),
+    address: str = Depends(client_address),
 ) -> LoginResponse:
-    user = authenticate(session, body.email, body.password)
-    return _issue(response, user, _pick(user, body.role), new_login(), cfg)
+    user = authenticate(session, body.email, body.password, address)
+    role = _pick(user, body.role)
+    user.last_login_at = clock.now()
+    session.commit()
+    return _issue(response, user, role, new_login(password_version=user.password_version), cfg)
+
+
+@router.post("/auth/change-password", response_model=LoginResponse)
+def change_own_password(
+    body: ChangePasswordRequest,
+    response: Response,
+    current: CurrentUser = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    cfg: ApprovalConfig = Depends(get_approval_config),
+    address: str = Depends(client_address),
+) -> LoginResponse:
+    """Mọi phiên đã mở của người này kết thúc; trình duyệt gọi nhận ngay một phiên mới, cùng vai trò đang dùng."""
+    user = change_password(session, current, body.current_password, body.new_password, address)
+    return _issue(response, user, current.role, new_login(password_version=user.password_version), cfg)
 
 
 @router.post("/auth/switch-role", response_model=LoginResponse)
@@ -154,15 +182,15 @@ def refresh(
 ) -> LoginResponse:
     """Cấp access token mới từ cookie làm mới (tải lại trang, hoặc access token hết hạn giữa chừng).
 
-    Không có cookie, cookie hết hạn, phiên đã đăng xuất, tài khoản không còn, hoặc vai trò trong cookie không còn là
+    Không có cookie, cookie hết hạn, phiên đã đăng xuất, mật khẩu đã đổi, tài khoản không còn, hoặc vai trò trong cookie không còn là
     vai trò của người này: 401 như chưa đăng nhập. Mỗi lần thành công thay cookie bằng token mới (gia hạn trong hạn tổng của phiên)."""
     if not refresh_cookie:
         raise Unauthenticated("Chưa đăng nhập")
     claims = decode_refresh_token(refresh_cookie)
-    require_open_login(session, claims.login)
     user = session.get(User, claims.user_id)
     if user is None or user.tenant_id != claims.tenant_id or claims.role not in user.all_roles:
         raise Unauthenticated("Phiên đăng nhập không còn hiệu lực, hãy đăng nhập lại")
+    require_open_login(session, user, claims.login)
     return _issue(response, user, claims.role, claims.login, cfg)
 
 

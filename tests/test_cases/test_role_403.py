@@ -27,6 +27,8 @@ MATRIX = [
     ("get", "/data-changes", None, {"principal", "bgh", "admin"}, rules.data_viewer_roles),
     ("post", "/data-changes/nope/apply", None, {"admin"}, rules.data_admin_roles),
     ("post", "/data-changes/nope/revert", None, {"admin"}, rules.data_admin_roles),
+    ("get", "/accounts", None, {"admin"}, rules.data_admin_roles),
+    ("post", "/users/nope/reset-password", None, {"admin"}, rules.data_admin_roles),
 ]  # fmt: skip
 
 

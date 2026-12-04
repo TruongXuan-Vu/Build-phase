@@ -50,6 +50,8 @@ class User(Base):
     campus_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("campuses.id"), index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     extra_roles: Mapped[list | None] = mapped_column(JSON)
+    password_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     @property
     def all_roles(self) -> list[str]:
@@ -61,6 +63,16 @@ class RevokedLogin(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LoginFailure(Base):
+    __tablename__ = "login_failures"
+    __table_args__ = (Index("ix_login_failures_name_at", "login_name", "at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    login_name: Mapped[str] = mapped_column(Text)
+    address: Mapped[str] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class Case(Base):

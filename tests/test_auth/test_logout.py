@@ -3,7 +3,6 @@
 from datetime import UTC, datetime, timedelta
 
 import jwt
-import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -11,39 +10,7 @@ from src.api.auth import REFRESH_COOKIE
 from src.config import get_settings
 from src.db import models
 from src.db.models import User
-from tests.test_auth.conftest import PASSWORD
-
-API = "/api/v1"
-APP = {"X-Requested-With": "p069-web"}
-
-
-@pytest.fixture
-def call(http, real_app):
-    """Gọi bằng đúng cookie và token đưa vào, không có kho cookie: mỗi lời gọi là một máy khác nhau."""
-
-    async def _call(method, path, *, cookie=None, access=None, json=None):
-        headers = dict(APP)
-        if cookie:
-            headers["Cookie"] = f"{REFRESH_COOKIE}={cookie}"
-        if access:
-            headers["Authorization"] = f"Bearer {access}"
-        async with http(real_app) as c:
-            return await c.request(method, f"{API}{path}", headers=headers, json=json)
-
-    return _call
-
-
-def _tokens(response) -> tuple[str, str]:
-    assert response.status_code == 200, response.text
-    return response.cookies[REFRESH_COOKIE], response.json()["access_token"]
-
-
-@pytest.fixture
-def login(call):
-    async def _login(email="gv@t1.vn"):
-        return _tokens(await call("POST", "/auth/login", json={"email": email, "password": PASSWORD}))
-
-    return _login
+from tests.test_auth.conftest import tokens
 
 
 def _reissue(token: str, **changes) -> str:
@@ -55,7 +22,7 @@ def _reissue(token: str, **changes) -> str:
 
 async def test_logout_refuses_every_refresh_token_of_the_session(call, login):
     first, _ = await login()
-    second, _ = _tokens(await call("POST", "/auth/refresh", cookie=first))
+    second, _ = tokens(await call("POST", "/auth/refresh", cookie=first))
     assert (await call("POST", "/auth/logout", cookie=second)).status_code == 204
     for copied in (first, second):
         r = await call("POST", "/auth/refresh", cookie=copied)
@@ -64,14 +31,14 @@ async def test_logout_refuses_every_refresh_token_of_the_session(call, login):
 
 async def test_logout_with_an_older_cookie_also_ends_the_tokens_issued_after_it(call, login):
     first, _ = await login()
-    second, _ = _tokens(await call("POST", "/auth/refresh", cookie=first))
+    second, _ = tokens(await call("POST", "/auth/refresh", cookie=first))
     await call("POST", "/auth/logout", cookie=first)
     assert (await call("POST", "/auth/refresh", cookie=second)).status_code == 401
 
 
 async def test_logout_with_an_expired_cookie_still_ends_a_session_someone_else_kept_alive(call, login):
     mine, _ = await login()
-    theirs, _ = _tokens(await call("POST", "/auth/refresh", cookie=mine))
+    theirs, _ = tokens(await call("POST", "/auth/refresh", cookie=mine))
     expired = _reissue(mine, exp=int((datetime.now(UTC) - timedelta(minutes=1)).timestamp()))
     assert (await call("POST", "/auth/refresh", cookie=expired)).status_code == 401
     await call("POST", "/auth/logout", cookie=expired)
@@ -92,7 +59,7 @@ async def test_switching_role_stays_in_the_session_even_without_the_cookie(call,
         s.get(User, "u-teacher").extra_roles = ["dept_head"]
         s.commit()
     before, access = await login()
-    after, new_access = _tokens(await call("POST", "/auth/switch-role", access=access, json={"role": "dept_head"}))
+    after, new_access = tokens(await call("POST", "/auth/switch-role", access=access, json={"role": "dept_head"}))
     refreshed = await call("POST", "/auth/refresh", cookie=after)
     assert refreshed.status_code == 200 and refreshed.json()["user"]["role"] == "dept_head"
     await call("POST", "/auth/logout", cookie=before)
@@ -110,8 +77,8 @@ async def test_logout_leaves_other_sessions_of_the_same_user_alone(call, login):
 
 async def test_two_tabs_refreshing_with_the_same_cookie_both_stay_signed_in(call, login):
     shared, _ = await login()
-    tab_a, _ = _tokens(await call("POST", "/auth/refresh", cookie=shared))
-    tab_b, _ = _tokens(await call("POST", "/auth/refresh", cookie=shared))
+    tab_a, _ = tokens(await call("POST", "/auth/refresh", cookie=shared))
+    tab_b, _ = tokens(await call("POST", "/auth/refresh", cookie=shared))
     for cookie in (tab_a, tab_b):
         assert (await call("POST", "/auth/refresh", cookie=cookie)).status_code == 200
 
@@ -148,7 +115,7 @@ async def test_no_token_outlives_the_session_hard_stop(call, login):
     s = get_settings()
     started = int((datetime.now(UTC) - timedelta(days=s.refresh_max_days) + timedelta(minutes=5)).timestamp())
     cookie, access = await login()
-    for issued in _tokens(await call("POST", "/auth/refresh", cookie=_reissue(cookie, sst=started))):
+    for issued in tokens(await call("POST", "/auth/refresh", cookie=_reissue(cookie, sst=started))):
         claims = jwt.decode(issued, s.jwt_secret, algorithms=[s.jwt_algorithm])
         assert claims["exp"] <= started + s.refresh_max_days * 86400
     past = started - 3600

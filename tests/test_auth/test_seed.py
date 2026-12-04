@@ -41,7 +41,7 @@ def test_seed_is_idempotent(session):
 
 def test_seeded_account_can_log_in_and_password_is_hashed(session):
     seed.seed_dev_users(session)
-    user = authenticate(session, "teacher@demo.vn", seed.DEV_PASSWORD)
+    user = authenticate(session, "teacher@demo.vn", seed.DEV_PASSWORD, "127.0.0.1")
     assert user.teacher_id == "t-001"
     assert user.department == "Toán"
     assert user.password_hash != seed.DEV_PASSWORD

@@ -46,7 +46,7 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 
 ### Điện thoại (390px): một thiết kế riêng
 
-- Thanh tab của giáo viên có Tổng quan, Đơn, Trả lời; của tổ trưởng có Tổng quan, Trong tổ, Trả lời. Thời khóa biểu đã có ở Tổng quan nên nằm trong "Thêm" (`phoneNav` ở `src/state/nav.ts`). Thẻ phân công có tối đa hai nút thì nút ghim ở đáy.
+- Thanh tab của giáo viên có Tổng quan, Đơn, Trả lời; của tổ trưởng có Tổng quan, Trong tổ, Trả lời; của quản trị có Dữ liệu, Lịch, Tài khoản. Thời khóa biểu đã có ở Tổng quan nên nằm trong "Thêm" (`phoneNav` ở `src/state/nav.ts`). Thẻ phân công có tối đa hai nút thì nút ghim ở đáy.
 - Một cột thẻ trắng đặc; thanh tab tối đặc ở đáy; vùng chạm ≥ 44px (đo tự động: 0 điều khiển nhỏ hơn).
 - Chat là **sheet từ dưới lên** (tab "Trợ lý"), không phải nút nổi, vì nút nổi từng che thanh hành động.
 - **Được phân công dạy thay là việc của mọi giáo viên, không phải vai riêng.** Thẻ phân công nằm ở trang **Việc cần trả lời**; Tổng quan và chuông dẫn tới đó.
@@ -59,7 +59,7 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 | Tổ trưởng | **Đơn trong tổ**: chọn người dự kiến cho từng tiết của đơn đang chờ; phân công tiết chưa có người |
 | Phó hiệu trưởng, Hiệu trưởng | **Đơn cần duyệt**: xem đơn và người dạy thay đề xuất cạnh nhau (hệ thống gợi ý, tổ trưởng chọn), thời khóa biểu ở dưới; duyệt cả đơn, duyệt phần đã ổn, trả lại cho tổ trưởng, yêu cầu sửa hoặc từ chối |
 | Người được phân công dạy thay | **Việc cần trả lời**: xác nhận, hoặc từ chối kèm lý do trước hạn; không trả lời thì coi như nhận. Tiết trùng đơn nghỉ đang chờ duyệt nằm ở nhóm "Chờ kết quả đơn nghỉ của bạn" |
-| Quản trị | **Dữ liệu trường**: viết một câu hoặc điền form, xem trước, áp dụng, hoàn tác |
+| Quản trị | **Dữ liệu trường**: viết một câu hoặc điền form, xem trước, áp dụng, hoàn tác. **Tài khoản**: tìm người theo tên, xem lần đăng nhập gần nhất, cấp lại mật khẩu; mật khẩu mới chỉ hiện một lần, có nút chép |
 
 Nút nào bấm được do server quyết định; nút khóa kèm lý do. Người khác xử lý trước thì màn báo ai đã làm và tự tải lại. Màn tự lấy dữ liệu mới mỗi 15 giây và khi quay lại tab.
 
@@ -162,6 +162,7 @@ Popup chọn người dạy thay dùng danh sách phẳng, vì người chọn c
 Đã thêm:
 
 - **Đăng nhập, đổi vai trò:** đăng xuất hoặc người khác đăng nhập thì về trang đầu; đổi vai thì giữ trang nếu vai mới xem được. người có nhiều vai trò chọn vai khi đăng nhập. Đổi vai và đăng xuất ở menu tài khoản. Vào trang không thuộc vai trò thì thấy trang "không có quyền", có nút về Tổng quan.
+- **Đổi mật khẩu:** ở menu tài khoản, trên cả web và điện thoại (`src/ui/Password.tsx`). Đổi xong thì trình duyệt đang dùng vẫn đăng nhập, máy khác về màn đăng nhập. Nhập sai quá nhiều lần thì màn đăng nhập ghi còn bao nhiêu phút.
 - **Trợ lý chỉ có một cuộc trò chuyện liên tục.**
   - Trao đổi cũ được tóm tắt vào *trí nhớ*, mở bằng nút "Nhớ · N". Người dùng xem và xóa từng điều, hoặc quên hết.
   - Câu trả lời hiện dần, có nút **Dừng**.

@@ -82,6 +82,8 @@ AUDIT_ACTION_LABELS: dict[str, str] = {
     "datachange.apply": "Sửa dữ liệu qua trợ lý",
     "datachange.revert": "Hoàn tác thay đổi dữ liệu",
     "datachange.discard": "Bỏ thay đổi dữ liệu",
+    "account.change_password": "Đổi mật khẩu",
+    "account.reset_password": "Cấp lại mật khẩu",
 }
 
 

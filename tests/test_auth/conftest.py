@@ -8,11 +8,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from src.api.auth import REFRESH_COOKIE
 from src.core.errors import register_error_handlers
 from src.core.security import create_access_token, hash_password, new_login
 from src.db.base import Base, get_session
 from src.db.models import User
 
+API = "/api/v1"
+APP = {"X-Requested-With": "p069-web"}
 PASSWORD = "mat-khau-test"
 _HASH = hash_password(PASSWORD)  # băm một lần cho nhanh
 
@@ -26,6 +29,7 @@ def engine():
             [
                 User(id="u-teacher", tenant_id="t1", email="gv@t1.vn", name="GV", role="teacher", teacher_id="tc1", department="Toán", password_hash=_HASH),
                 User(id="u-registrar", tenant_id="t1", email="gvu@t1.vn", name="GVu", role="registrar", password_hash=_HASH),
+                User(id="u-admin", tenant_id="t1", email="qt@t1.vn", name="Quản trị", role="admin", password_hash=_HASH),
                 User(id="u-other", tenant_id="t2", email="gv@t2.vn", name="GV2", role="teacher", password_hash=_HASH),
             ]
         )  # fmt: skip
@@ -74,8 +78,8 @@ def bearer(token_for):
 async def http():
     """Trả hàm mở client cho một app: `async with http(app) as c:`."""
 
-    def _open(app: FastAPI) -> AsyncClient:
-        return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    def _open(app: FastAPI, address: str = "127.0.0.1") -> AsyncClient:
+        return AsyncClient(transport=ASGITransport(app=app, client=(address, 50000)), base_url="http://test")
 
     return _open
 
@@ -94,3 +98,40 @@ def real_app(engine):
     app.dependency_overrides[get_session] = _session
     yield app
     app.dependency_overrides.pop(get_session, None)
+
+
+@pytest.fixture
+def call(http, real_app):
+    """Gọi bằng đúng cookie và token đưa vào, không có kho cookie: mỗi lời gọi là một máy khác nhau."""
+
+    async def _call(method, path, *, cookie=None, access=None, json=None, address="127.0.0.1"):
+        headers = dict(APP)
+        if cookie:
+            headers["Cookie"] = f"{REFRESH_COOKIE}={cookie}"
+        if access:
+            headers["Authorization"] = f"Bearer {access}"
+        async with http(real_app, address) as c:
+            return await c.request(method, f"{API}{path}", headers=headers, json=json)
+
+    return _call
+
+
+def tokens(response) -> tuple[str, str]:
+    assert response.status_code == 200, response.text
+    return response.cookies[REFRESH_COOKIE], response.json()["access_token"]
+
+
+@pytest.fixture
+def try_login(call):
+    async def _try(email="gv@t1.vn", password=PASSWORD, address="127.0.0.1", **body):
+        return await call("POST", "/auth/login", json={"email": email, "password": password, **body}, address=address)
+
+    return _try
+
+
+@pytest.fixture
+def login(try_login):
+    async def _login(email="gv@t1.vn", password=PASSWORD):
+        return tokens(await try_login(email, password))
+
+    return _login
