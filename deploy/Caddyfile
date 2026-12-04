@@ -1,5 +1,11 @@
-# HTTPS tự động (Let's Encrypt) cho tên miền SITE
+# HTTPS tự động (Let's Encrypt): SITE là bản demo, SCHOOL_SITE là bản của trường
 {$SITE} {
 	encode gzip
 	reverse_proxy backend:8000
+}
+
+{$SCHOOL_SITE} {
+	encode gzip
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy school:8000
 }

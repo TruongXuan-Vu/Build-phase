@@ -188,3 +188,4 @@ Các câu trên đều có trong bộ eval (`eval/datasets/`). Kết quả chạ
 ## Liên kết
 - Repo: https://github.com/AI20K-Build-Phase-Cohort-5/P-069
 - Bản demo chạy trên một máy ảo GCE, đưa lên bằng `deploy/deploy.sh <tag>`; dữ liệu là trường mẫu, tên đều bịa
+- Bản của trường chạy cạnh đó với database riêng, chế độ production, Trợ lý tắt; nạp dữ liệu bằng `scripts/import_school.py` rồi `deploy/seed_school.sh` (dữ liệu thật chỉ nằm ở `data/`, không vào repo)

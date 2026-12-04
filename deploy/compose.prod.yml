@@ -1,6 +1,8 @@
-# Bản DEMO trên một máy ảo: Postgres, ứng dụng (API và giao diện một cổng), Caddy lo HTTPS. Chỉ Caddy mở ra internet.
-# APP_ENV không phải production vì dữ liệu mẫu dùng mật khẩu công khai trong repo (seed từ chối chạy ở production).
-# Không nạp dữ liệu thật của trường vào bản này. Triển khai: deploy/deploy.sh <tag>
+# Hai bản ứng dụng trên một máy ảo, mỗi bản một database và một khóa riêng. Chỉ Caddy mở ra internet.
+# - backend + db: bản DEMO. APP_ENV không phải production vì dữ liệu mẫu dùng mật khẩu công khai trong repo.
+# - school + school-db: bản CỦA TRƯỜNG, dữ liệu thật, nạp bằng deploy/seed_school.sh. Trợ lý tắt cho tới khi trường đồng ý
+#   gửi nội dung chat ra nhà cung cấp mô hình: lúc đó đặt SCHOOL_OPENAI_API_KEY trong .env.prod.
+# Triển khai: deploy/deploy.sh <tag>
 name: p069
 services:
   db:
@@ -31,11 +33,37 @@ services:
     volumes: [appdata:/data]
     depends_on: { db: { condition: service_healthy } }
     restart: unless-stopped
+  school-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: p069
+      POSTGRES_PASSWORD: ${SCHOOL_POSTGRES_PASSWORD:?}
+      POSTGRES_DB: p069
+    volumes: [school_pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U p069 -d p069"], interval: 10s, timeout: 5s, retries: 5 }
+    restart: unless-stopped
+  school:
+    build: { context: .., dockerfile: Dockerfile }
+    environment:
+      APP_ENV: production
+      JWT_SECRET: ${SCHOOL_JWT_SECRET:?}
+      CORS_ORIGINS: https://${SCHOOL_SITE:?}
+      DATABASE_URL: postgresql+psycopg://p069:${SCHOOL_POSTGRES_PASSWORD}@school-db:5432/p069
+      OPENAI_BASE_URL: https://api.kilo.ai/api/gateway
+      OPENAI_API_KEY: ${SCHOOL_OPENAI_API_KEY:-}
+      MODEL_CLASSIFY: baidu/ernie-5.5-flash-preview:free
+      MODEL_GENERATE: baidu/ernie-5.5-flash-preview:free
+      MODEL_FALLBACK: nvidia/nemotron-3.5-lightning:free
+      LLM_STRUCTURED_METHOD: function_calling
+      TZ: Asia/Ho_Chi_Minh
+    volumes: [school_appdata:/data]
+    depends_on: { school-db: { condition: service_healthy } }
+    restart: unless-stopped
   caddy:
     image: caddy:2-alpine
-    environment: { SITE: "${SITE:?}" }
+    environment: { SITE: "${SITE:?}", SCHOOL_SITE: "${SCHOOL_SITE:?}" }
     ports: ["80:80", "443:443"]
     volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
-    depends_on: [backend]
+    depends_on: [backend, school]
     restart: unless-stopped
-volumes: { pgdata: {}, appdata: {}, caddy_data: {}, caddy_config: {} }
+volumes: { pgdata: {}, appdata: {}, school_pgdata: {}, school_appdata: {}, caddy_data: {}, caddy_config: {} }
