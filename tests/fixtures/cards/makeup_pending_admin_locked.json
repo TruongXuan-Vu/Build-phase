@@ -5,6 +5,10 @@
     "delegation_id": null,
     "title": "Nguyễn Văn An xin nghỉ 23/11 – 24/11",
     "subtitle": "Chờ dạy bù",
+    "badge": {
+      "label": "Chờ dạy bù",
+      "tone": "warning"
+    },
     "group": "waiting_others",
     "unread": false,
     "updated_at": "2026-11-18T01:35:00Z",

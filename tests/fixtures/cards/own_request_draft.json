@@ -5,6 +5,10 @@
     "delegation_id": null,
     "title": "Đơn xin nghỉ 23/11 – 24/11",
     "subtitle": "Nháp · Cần gửi duyệt",
+    "badge": {
+      "label": "Nháp",
+      "tone": "neutral"
+    },
     "group": "need_action",
     "unread": false,
     "updated_at": "2026-11-18T01:05:00Z",

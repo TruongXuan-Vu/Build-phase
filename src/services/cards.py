@@ -805,7 +805,7 @@ def _pending_approval(inp: CaseCardInput) -> Card:
                 _action(
                     inp,
                     "approve_partial",
-                    "Duyệt phần đã ổn, giữ lại tiết ngoại lệ",
+                    "Duyệt một phần",
                     "secondary",
                     path=path,
                     body={
@@ -912,13 +912,8 @@ def _pending_approval(inp: CaseCardInput) -> Card:
             "case.deny_cancel",
         },
     ) or _stamp(inp, {"case.submit"})
-    waiting = c.state == AWAITING_APPROVAL or cancel_pending
     if cancel_pending:
         stamp = _stamp(inp, {"case.request_cancel"}) or stamp
-    if stamp and not waiting and stamp.actor_id != inp.viewer.id and c.state != CANCELLED:
-        stamp = Stamp(
-            text=f"{stamp.text}. Đơn đã được xử lý, bạn không cần làm gì thêm", at=stamp.at, actor_id=stamp.actor_id
-        )
     return Card(
         id=f"{case_thread_id(c.id)}/pending_approval",
         type="pending_approval",
@@ -1414,7 +1409,7 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
         for p, prop in mine
     ]
     facts_rows = [Fact(label="Người xin nghỉ", value=_name(inp, c.requester_id))]
-    if inp.exemptions_left is not None:
+    if exemptable and inp.exemptions_left is not None:
         facts_rows.append(Fact(label="Lượt xin miễn còn lại", value=str(inp.exemptions_left)))
     blocks: list[Block] = [FactsBlock(rows=facts_rows), PeriodRowsBlock(title="Các tiết bạn dạy", rows=rows)]
     if on_leave := [p for p, _ in assigned if p.id in inp.on_leave_period_ids]:
@@ -1458,7 +1453,7 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
             at=stamp.at,
             actor_id=stamp.actor_id,
         )
-    n_assigned = sum(1 for p, _ in mine if p.status in (pf.ASSIGNED, pf.EXEMPTION_REQUESTED_PERIOD))
+    n_due = sum(p.status in (pf.ASSIGNED, pf.EXEMPTION_REQUESTED_PERIOD) and p.date <= inp.today for p, _ in mine)
     badge = (
         Badge(label="Đã dạy xong", tone="success")
         if all(p.status == pf.DONE for p, _ in mine)
@@ -1471,7 +1466,7 @@ def _assigned_to_me(inp: CaseCardInput, mine: list[tuple[CasePeriod, SubstituteP
         case_id=c.id,
         version=c.version,
         title=f"Bạn được bố trí dạy thay cho {_name(inp, c.requester_id)}",
-        subtitle=f"{len(mine)} tiết, còn {n_assigned} tiết chưa báo xong" if n_assigned else f"{len(mine)} tiết",
+        subtitle=f"{len(mine)} tiết, còn {n_due} tiết chưa báo xong" if n_due else f"{len(mine)} tiết",
         badge=badge,
         blocks=blocks,
         actions=actions,
@@ -1567,7 +1562,18 @@ def build_case_cards(inp: CaseCardInput) -> list[Card]:
     ]
     if mine:
         cards.append(_assigned_to_me(inp, mine))
+    if _enabled_primary(cards) is None:
+        cards = [_with_nothing_left(inp, card) for card in cards]
     return cards
+
+
+def _with_nothing_left(inp: CaseCardInput, card: Card) -> Card:
+    c, stamp = inp.case, card.stamp
+    undecided = c.state in (AWAITING_APPROVAL, CANCELLED) or (c.cancel_requested_at is not None and c.state in CANCEL_REQUESTABLE_STATES)
+    if card.type != "pending_approval" or stamp is None or undecided or stamp.actor_id == inp.viewer.id:
+        return card
+    text = f"{stamp.text}. Đơn đã được xử lý, bạn không cần làm gì thêm"
+    return card.model_copy(update={"stamp": stamp.model_copy(update={"text": text})})
 
 
 _NEED_HINTS = {
@@ -1622,6 +1628,7 @@ def summarize_case_thread(inp: CaseCardInput, cards: list[Card]) -> ThreadSummar
         case_id=c.id,
         title=_case_title(inp, mine=mine),
         subtitle=f"{state_label} · {hint}" if hint else state_label,
+        badge=_badge(c.state),
         group=group,
         unread=unread,
         updated_at=updated,
