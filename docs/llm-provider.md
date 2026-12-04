@@ -67,7 +67,7 @@ dừng server rồi khởi động lại.
   |---|---|
   | `agent_mode` | `llm` hoặc `disabled` |
   | `llm_provider` | `openai` khi chạy LLM |
-  | `model_generate`, `model_classify`, `model_judge` | chỉ có khi `agent_mode` là `llm` |
+  | `model_generate`, `model_classify`, `model_judge`, `model_fallback` | chỉ có khi `agent_mode` là `llm` |
   | `policy_search` | `vector` hoặc `keyword`, xem `docs/policy-rag.md` |
   | `embedding_model` | model đang dùng để tra quy chế |
 

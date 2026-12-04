@@ -1,56 +1,97 @@
-import { useEffect, useState } from 'react'
-import { subjectLook } from '../data/subjects'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from './Icon'
-import { Logo } from './kit'
+import { Badge, Logo } from './kit'
 
-const DAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu']
-const AWAY = 3
-const WEEK = [
-  ['', 'Văn 8B', 'Văn 7C', 'Văn 7C', 'Văn 9B'],
-  ['Văn 7C', 'Văn 8B', '', 'Văn 6A', 'Văn 9B'],
-  ['Văn 7C', 'Văn 9B', 'Văn 6A', '', ''],
-  ['', 'Văn 9B', 'Văn 6A', '', ''],
-]
-const COVER = ['Mỹ Quyên', 'Kim Thu']
-const STEPS = [
-  { title: 'Giáo viên báo nghỉ', text: '“Em xin nghỉ thứ Năm vì đi khám bệnh.” Trợ lý soạn đơn.', cell: 'cell-pending', chip: 'bg-warn-bg text-warn-fg', icon: 'warn' },
-  { title: 'Tổ trưởng chọn người', text: 'Hệ thống gợi ý đồng nghiệp trống tiết, kèm lý do.', cell: 'cell-proposed', chip: 'bg-proposed-bg text-proposed-fg', icon: 'spark' },
-  { title: 'Ban Giám hiệu duyệt', text: 'Người dạy thay nhận báo và ghi chú bàn giao.', cell: 'cell-committed', chip: 'bg-ok-bg text-ok-fg', icon: 'check' },
-]
-const STEP_MS = 2400
+const STEP_MS = 4000
+const PANEL = 'rounded-[var(--radius-card)] bg-white shadow-[var(--card-shadow)]'
 
-function Lesson({ value, cover, step }: { value: string; cover?: string; step: number }) {
-  if (!value) return <span className="min-h-[clamp(50px,7dvh,64px)]" />
-  const [subject, room] = value.split(' ')
-  const s = STEPS[step]
+const Press = ({ children }: { children: ReactNode }) => (
+  <span className="flex min-h-10 items-center justify-center gap-2 rounded-xl bg-btn-primary px-4 text-sm font-semibold text-white">{children}</span>
+)
+
+function AskScene() {
   return (
-    <span className={`flex min-h-[clamp(50px,7dvh,64px)] flex-col justify-between rounded-[var(--radius-cell)] border border-cell-edge bg-white px-1.5 py-1 transition-colors duration-300 ${cover ? s.cell : ''}`}>
-      <span className="flex items-center gap-1.5 text-sm font-semibold"><span className="size-2.5 shrink-0 rounded-full" style={{ background: subjectLook(subject).dot }} />{subject}<span className="font-medium text-ink-2">{room}</span></span>
-      {cover && <span className={`flex items-center gap-1 rounded-md px-1 text-xs font-semibold ${s.chip}`}><Icon n={s.icon} size={12} className="max-xl:hidden" /><span className="truncate">{step === 0 ? 'Cần người' : cover}</span></span>}
-    </span>
+    <div className="flex h-full flex-col justify-center gap-4">
+      <p className="rise ml-auto max-w-[80%] rounded-[20px] rounded-br-md bg-btn-primary px-5 py-3 text-xl font-medium leading-snug text-white">Em xin nghỉ thứ Năm vì đi khám bệnh</p>
+      <div className={`rise w-[82%] p-4 ${PANEL}`} style={{ animationDelay: '500ms' }}>
+        <p className="flex items-center gap-2 text-sm text-ink-2"><Icon n="spark" size={16} />Trợ lý đã soạn đơn</p>
+        <div className="mt-2 flex items-center justify-between gap-2"><p className="text-xl font-semibold">Nghỉ ốm, thứ Năm 10/12</p><span className="shrink-0 whitespace-nowrap max-xl:hidden"><Badge tone="neutral" icon="edit">Bản nháp</Badge></span></div>
+        <p className="mt-1 text-sm text-ink-2">Hai tiết cần người dạy thay: tiết 1 lớp 7C, tiết 2 lớp 6A</p>
+        <div className="mt-3 flex"><Press><Icon n="send" size={16} />Gửi duyệt</Press></div>
+      </div>
+    </div>
   )
 }
 
+const PEOPLE = [
+  { name: 'Lục Mỹ Quyên', why: ['Cùng môn', 'đã dạy lớp này', 'ít tiết dạy thay trong tháng'] },
+  { name: 'Tạ Kim Thu', why: ['Cùng môn', 'ít tiết dạy thay trong tháng'] },
+  { name: 'Từ Quốc Khôi', why: ['Cùng môn'] },
+]
+
+function PickScene() {
+  return (
+    <div className="flex h-full flex-col justify-center gap-2">
+      <p className="rise mb-1 text-xl font-semibold">Ai dạy thay lớp 7C, tiết 1 thứ Năm?</p>
+      {PEOPLE.map((p, i) => (
+        <div key={p.name} className={`rise flex items-center gap-3 px-4 ${PANEL} ${i ? 'py-2' : 'py-3.5 ring-2 ring-proposed'}`} style={{ animationDelay: `${200 + i * 140}ms` }}>
+          <span className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold ${i ? 'bg-neutral-bg' : 'bg-proposed text-white'}`}>{i + 1}</span>
+          <div className="min-w-0 flex-1">
+            <p className={i ? 'text-sm font-semibold' : 'text-xl font-semibold'}>{p.name}</p>
+            <p className="text-sm text-ink-2">{p.why.join(', ')}</p>
+          </div>
+          {i === 0 && <Badge tone="proposed" icon="spark">Gợi ý</Badge>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function CoverScene() {
+  return (
+    <div className="flex h-full items-center justify-center gap-[clamp(16px,3vw,40px)]">
+      <div className="min-w-0 flex-1 space-y-3">
+        <p className="rise flex items-center gap-2 text-xl font-semibold"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-committed text-white"><Icon n="check" size={18} /></span>Đơn đã duyệt</p>
+        {[['Tiết 1, lớp 7C', 'Lục Mỹ Quyên'], ['Tiết 2, lớp 6A', 'Tạ Kim Thu']].map(([slot, who], i) => (
+          <div key={slot} className="cell-committed rise rounded-[var(--radius-cell)] bg-white px-3 py-2" style={{ animationDelay: `${200 + i * 140}ms` }}>
+            <p className="text-sm text-ink-2">{slot}</p><p className="text-base font-semibold">{who}</p>
+          </div>
+        ))}
+      </div>
+      <div className="rise h-full w-[clamp(210px,42%,260px)] shrink-0 self-end overflow-hidden rounded-t-[32px] border-[6px] border-b-0 border-ink bg-neutral-bg p-3 pt-5" style={{ animationDelay: '500ms' }}>
+        <p className="flex items-center gap-1.5 text-sm font-semibold"><Icon n="bell" size={16} />Bạn được bố trí dạy thay</p>
+        <div className={`mt-2 space-y-2 p-3 ${PANEL}`}>
+          <p className="text-base font-semibold">Thứ Năm, tiết 1, lớp 7C</p>
+          <div className="rounded-xl bg-neutral-bg p-2.5 text-sm leading-snug"><p className="font-semibold">Người nghỉ dặn</p><p className="text-ink-2">Luyện tập viết đoạn văn, chữa bài trong sách.</p></div>
+          <Press>Xác nhận dạy</Press>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const STEPS = [
+  { title: 'Giáo viên báo nghỉ', text: 'Nhắn một câu, Trợ lý soạn đơn và tìm các tiết cần người.', stage: 'bg-warn-bg', Scene: AskScene },
+  { title: 'Tổ trưởng chọn người', text: 'Hệ thống xếp hạng đồng nghiệp trống tiết, nói rõ lý do.', stage: 'bg-proposed-bg', Scene: PickScene },
+  { title: 'Lớp có người dạy', text: 'Ban Giám hiệu duyệt, người dạy thay nhận việc trên điện thoại.', stage: 'bg-ok-bg', Scene: CoverScene },
+]
+
 export function LoginIntro() {
-  const [step, setStep] = useState(() => (matchMedia('(prefers-reduced-motion: reduce)').matches ? STEPS.length - 1 : 0))
-  const [auto, setAuto] = useState(true)
+  const [step, setStep] = useState(0)
+  const [auto, setAuto] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
     if (!auto || step === STEPS.length - 1) return
     const t = setTimeout(() => setStep(step + 1), STEP_MS)
     return () => clearTimeout(t)
   }, [auto, step])
+  const { Scene, stage } = STEPS[step]
   return (
     <section aria-label="Giới thiệu" className="nav-bar hidden lg:block">
       <div className="mx-auto flex h-full min-h-dvh max-w-[920px] flex-col gap-4 px-[clamp(32px,4vw,64px)] py-[clamp(20px,3.5dvh,32px)]">
         <div className="flex items-center gap-2.5"><Logo /><p className="text-xl font-semibold">Trợ lý dạy thay</p></div>
-        <div className="my-auto space-y-[clamp(16px,3dvh,32px)]">
+        <div className="my-auto space-y-[clamp(16px,3dvh,28px)]">
           <h2 className="max-w-[16em] text-display font-semibold leading-[1.1] tracking-[-0.02em]">Báo nghỉ một câu, lớp vẫn có người dạy.</h2>
-          <div className="rounded-[var(--radius-card)] bg-white p-3 text-ink" aria-hidden="true">
-            <div className="grid grid-cols-5 gap-1">
-              {DAYS.map((d, i) => <span key={d} className={`rounded-lg py-1.5 text-center text-sm font-semibold ${i === AWAY ? 'bg-btn-primary text-white' : 'bg-neutral-bg'}`}>{d}</span>)}
-              {WEEK.flatMap((row, r) => row.map((v, c) => <Lesson key={`${r}-${c}`} value={v} cover={c === AWAY ? COVER[r] : undefined} step={step} />))}
-            </div>
-          </div>
+          <div className={`h-[clamp(310px,44dvh,400px)] overflow-hidden rounded-[var(--radius-frame)] px-[clamp(20px,2.5vw,36px)] pt-5 text-ink transition-colors duration-500 ${stage} ${step === 2 ? '' : 'pb-5'}`} aria-hidden="true"><Scene key={step} /></div>
           <ol className="grid grid-cols-3 gap-2">
             {STEPS.map((s, i) => (
               <li key={s.title}>
@@ -62,7 +103,7 @@ export function LoginIntro() {
             ))}
           </ol>
         </div>
-        <p className="text-xs text-white/75">Tên người và thời khóa biểu trong hình là dữ liệu mẫu.</p>
+        <p className="text-xs text-white/75">Tên người và lịch dạy trong hình là dữ liệu mẫu.</p>
       </div>
     </section>
   )

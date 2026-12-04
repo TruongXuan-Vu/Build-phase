@@ -101,6 +101,7 @@ python eval/run_eval.py
 | `MODEL_GENERATE` | Model viết câu trả lời cuối | `gpt-4o` |
 | `MODEL_CLASSIFY` | Model chọn tool ở mỗi bước ReAct | `gpt-4o-mini` |
 | `MODEL_JUDGE` | Model chấm ở eval; phải khác `MODEL_GENERATE` | `gpt-4o-mini` |
+| `MODEL_FALLBACK` | Model trả lời thay khi model chính lỗi hoặc quá tải (429); không dùng cho model chấm | trống |
 | `LLM_TEMPERATURE` | Nhiệt độ sinh (0.0–2.0) | `0.7` |
 | `LLM_REASONING_EFFORT` | `reasoning_effort` gửi kèm request cho model có suy luận; trống = không gửi | trống; ví dụ `high` |
 | `LLM_STRUCTURED_METHOD` | Cách ép schema đầu ra: `json_schema`, `function_calling` (endpoint chỉ hỗ trợ tools), `json_mode` | `json_schema` |

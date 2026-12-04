@@ -181,7 +181,7 @@ Popup chọn người dạy thay dùng danh sách phẳng, vì người chọn c
   - Người duyệt trước thì khóa người kia, theo trạng thái "người khác đã xử lý".
   - Giáo viên thấy đơn "chờ Ban Giám hiệu duyệt". Lịch sử và Nhật ký ghi đúng tên người đã duyệt.
 - **Màn đăng nhập:**
-  - Màn lớn chia hai cột. Bên trái: một tuần thời khóa biểu mẫu, hai ô thứ Năm đi qua ba bước (báo nghỉ, chọn người, duyệt) bằng đúng kiểu ô "cần người", "đề xuất", "đã chốt" của ứng dụng (`src/ui/LoginIntro.tsx`). Ba bước tự chạy một lần rồi dừng, bấm vào bước nào thì xem bước đó; người dùng chọn giảm chuyển động thì hiện ngay bước cuối. Bên phải là form, có nút hiện/ẩn mật khẩu.
+  - Màn lớn chia hai cột. Bên trái là ba cảnh khác nhau của sản phẩm (`src/ui/LoginIntro.tsx`): nhắn một câu và đơn được soạn sẵn; danh sách đồng nghiệp xếp hạng kèm lý do; đơn đã duyệt và màn điện thoại của người dạy thay. Nền mỗi cảnh là màu trạng thái của bước đó (cần người, đề xuất, đã chốt). Các cảnh tự chạy một lần rồi dừng, bấm vào bước nào thì xem bước đó; người dùng chọn giảm chuyển động thì đứng ở cảnh đầu. Bên phải là form, có nút hiện/ẩn mật khẩu.
   - Vừa một màn từ 1024×768, không phải cuộn.
   - Điện thoại chỉ hiện form, kèm một câu giới thiệu.
 - **Phân công dạy thay (sửa 02/12/2026):**

@@ -36,6 +36,7 @@ def mode_info() -> dict[str, object]:
         "model_classify": s.model_classify,
         "model_generate": s.model_generate,
         "model_judge": s.model_judge,
+        "model_fallback": s.model_fallback or None,
         "reasoning_effort": s.llm_reasoning_effort or None,
     }
 
@@ -48,7 +49,7 @@ def provider_label() -> str:
     return f"openai-compatible ({netloc.rpartition('@')[2]})"
 
 
-def get_llm(task_type: TaskType = "generate") -> ChatOpenAI:
+def get_llm(task_type: TaskType = "generate") -> Any:
     settings = get_settings()
 
     if task_type == "judge" and settings.model_judge == settings.model_generate:
@@ -72,7 +73,10 @@ def get_llm(task_type: TaskType = "generate") -> ChatOpenAI:
         kwargs["base_url"] = settings.openai_base_url.strip()
     if settings.llm_reasoning_effort:
         kwargs["reasoning_effort"] = settings.llm_reasoning_effort
-    return ChatOpenAI(**kwargs)
+    if task_type == "judge" or not settings.model_fallback:
+        return ChatOpenAI(**kwargs)
+    primary = ChatOpenAI(**{**kwargs, "max_retries": 0})
+    return primary.with_fallbacks([ChatOpenAI(**{**kwargs, "model": settings.model_fallback})])
 
 
 def get_structured_llm(task_type: TaskType, schema: type) -> Any:

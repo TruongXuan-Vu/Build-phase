@@ -23,9 +23,9 @@ services:
       DATABASE_URL: postgresql+psycopg://p069:${POSTGRES_PASSWORD}@db:5432/p069
       OPENAI_BASE_URL: https://api.kilo.ai/api/gateway
       OPENAI_API_KEY: ${OPENAI_API_KEY:-anonymous}
-      MODEL_CLASSIFY: ${MODEL:-kilo-auto/free}
-      MODEL_GENERATE: ${MODEL:-kilo-auto/free}
-      MODEL_JUDGE: ${MODEL:-kilo-auto/free}
+      MODEL_CLASSIFY: baidu/ernie-5.5-flash-preview:free
+      MODEL_GENERATE: baidu/ernie-5.5-flash-preview:free
+      MODEL_FALLBACK: nvidia/nemotron-3.5-lightning:free
       LLM_STRUCTURED_METHOD: function_calling
       TZ: Asia/Ho_Chi_Minh
     volumes: [appdata:/data]
