@@ -1,6 +1,14 @@
 @theme {
   --font-sans: 'Inter', system-ui, sans-serif;
 
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-xl: 20px;
+  --text-3xl: 28px;
+  --text-display: clamp(32px, 3.2vw, 48px);
+
   --color-ink: #1a1f1c;
   --color-ink-2: #3a413d;
   --color-ink-3: #6b726e;
@@ -26,6 +34,7 @@
   --color-progress: #a3b54a;
   --color-progress-track: #dde2e6;
   --color-brand: #2e6bf0;
+  --color-brand-2: #5b8cff;
   --color-line: #d5dad7;
   --color-divider: #eef0ef;
   --color-now: #c8102e;
@@ -56,7 +65,7 @@
   --glass-light: rgba(255, 255, 255, 0.45);
   --glass-light-edge: rgba(255, 255, 255, 0.7);
   --glass-filter: blur(var(--glass-blur)) saturate(140%);
-  --float-bg: rgba(255, 255, 255, 0.96);
+  --float-bg: #ffffff;
   --glass-dark: #1f2421;
   --card-bg: #ffffff;
   --card-edge: rgba(255, 255, 255, 0.9);

@@ -5,6 +5,10 @@
     "delegation_id": null,
     "title": "Nguyễn Văn An xin nghỉ 23/11 – 24/11",
     "subtitle": "Chờ bố trí · Cần bố trí người thay",
+    "badge": {
+      "label": "Chờ bố trí",
+      "tone": "info"
+    },
     "group": "need_action",
     "unread": true,
     "updated_at": "2026-11-18T01:35:00Z",
@@ -54,7 +58,7 @@
       ],
       "actions": [],
       "stamp": {
-        "text": "Trần Thị Bình đã duyệt đơn lúc 08:35 18/11. Đơn đã được xử lý, bạn không cần làm gì thêm",
+        "text": "Trần Thị Bình đã duyệt đơn lúc 08:35 18/11",
         "at": "2026-11-18T01:35:00Z",
         "actor_id": "u-principal"
       }

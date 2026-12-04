@@ -2520,6 +2520,7 @@ export interface components {
             title: string;
             /** Subtitle */
             subtitle: string;
+            badge: components["schemas"]["Badge"];
             /**
              * Group
              * @enum {string}

@@ -19,7 +19,7 @@ function OwnTodo({ item }: { item: TodoItem }) {
   const p = item.period
   return (
     <li className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5">
-      <p className="min-w-[200px] flex-1 text-[15px] font-semibold text-ink">{LEFT[item.kind] ?? item.kind}<span className="block text-[13.5px] font-medium text-ink-2">Lớp {p.class_id} · {p.subject} · {p.period ? period(p.period).toLowerCase() : ''} {fmtDay(p.date)}</span></p>
+      <p className="min-w-[200px] flex-1 text-base font-semibold text-ink">{LEFT[item.kind] ?? item.kind}<span className="block text-sm font-medium text-ink-2">Lớp {p.class_id} · {p.subject} · {p.period ? period(p.period).toLowerCase() : ''} {fmtDay(p.date)}</span></p>
       {item.kind === 'makeup_unscheduled'
         ? <Button icon="calendar" data-action="makeup_slot" onClick={() => setBooking(true)}>Hẹn giờ dạy bù</Button>
         : <Button icon="edit" onClick={() => go('mine', item.case_id)}>Viết ghi chú</Button>}
@@ -60,7 +60,7 @@ export function TodoPage({ id }: { id?: string | null }) {
       ]
       const list = ([key, title, cs]: (typeof groups)[number]) => cs.length > 0 && (
         <section key={key} className="space-y-2" aria-labelledby={key}>
-          <h2 id={key} className="on-bg text-lg font-semibold">{title}</h2>
+          <h2 id={key} className="on-bg text-xl font-semibold">{title}</h2>
           <ul className={`grid items-start gap-1.5 ${cs.length > 1 ? 'min-[1280px]:grid-cols-2' : ''}`}>{cs.map((c) => <Item key={c.id} card={c} on={c.case_id === id} deadline={deadline.get(c.case_id!)} />)}</ul>
         </section>
       )
@@ -71,7 +71,7 @@ export function TodoPage({ id }: { id?: string | null }) {
           {list(groups[0])}
           {own.length > 0 && (
             <section className="surface p-4" aria-labelledby="td-o">
-              <h2 id="td-o" className="mb-2 text-lg font-semibold">Còn thiếu cho đơn nghỉ của bạn</h2>
+              <h2 id="td-o" className="mb-2 text-xl font-semibold">Còn thiếu cho đơn nghỉ của bạn</h2>
               <ul className="space-y-2">{own.map((i) => <OwnTodo key={i.kind + i.period.id} item={i} />)}</ul>
             </section>
           )}

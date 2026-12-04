@@ -33,7 +33,7 @@ function NowBar({ week }: { week: Week }) {
   const period = (n: number) => week.periods.find((p) => p.period === n)?.label ?? `Tiết ${n}`
   const text = pos.kind === 'in' ? `${period(pos.period)} đang diễn ra, còn ${pos.left} phút` : pos.kind === 'break' ? `Giải lao, ${pos.next.label.toLowerCase()} vào sau ${pos.left} phút` : pos.text
   return (
-    <p className="mb-1.5 flex flex-wrap items-center gap-2 px-1 text-[13px] text-ink-2" data-testid="now-bar">
+    <p className="mb-1.5 flex flex-wrap items-center gap-2 px-1 text-sm text-ink-2" data-testid="now-bar">
       <span className="inline-flex items-center gap-1.5 rounded-full bg-now px-2.5 py-0.5 font-semibold text-white"><span className="size-2 rounded-full bg-white" aria-hidden="true" />Bây giờ {now.hhmm}</span>
       <span className="font-medium text-ink">{fmtDay(today)}: {text}</span>
     </p>
@@ -71,7 +71,7 @@ export function Timetable({ week, who, caption, selected, onSelect, compact, fil
             const isToday = d.date === today
             return (
               <div key={d.date} role="columnheader" className={`rounded-lg px-1 py-1 text-center ${isToday ? 'bg-btn-primary text-white' : 'bg-neutral-bg text-ink'}`}>
-                <div className="text-[13px] font-semibold leading-tight">{(compact ? DAY_SHORT : DAY_NAMES)[weekdayOf(d.date)]}</div>
+                <div className="text-sm font-semibold leading-tight">{(compact ? DAY_SHORT : DAY_NAMES)[weekdayOf(d.date)]}</div>
                 <div className={`text-xs leading-tight ${isToday ? 'text-white' : 'text-ink-2'}`}>{fmtShort(d.date)}{!compact && (d.holiday ? ` · ${d.holiday}` : isToday ? ' · Hôm nay' : '')}</div>
               </div>
             )
@@ -82,8 +82,8 @@ export function Timetable({ week, who, caption, selected, onSelect, compact, fil
           return (
             <div key={p.period} role="row" className="contents">
               <div role="rowheader" className={`flex flex-col items-center justify-center overflow-hidden rounded-lg bg-neutral-bg px-1 text-center leading-tight ${afternoon ? 'mt-1.5' : ''}`}>
-                <span className="text-[13px] font-semibold leading-tight">{compact ? p.short : p.label.replace('Chiều · Tiết ', 'Chiều ')}</span>
-                {!compact && <span className="tt-time text-[11px] font-medium leading-tight text-ink-2">{p.starts_at}</span>}
+                <span className="text-sm font-semibold leading-tight">{compact ? p.short : p.label.replace('Chiều · Tiết ', 'Chiều ')}</span>
+                {!compact && <span className="tt-time text-xs font-medium leading-tight text-ink-2">{p.starts_at}</span>}
               </div>
               {days.map((d, c) => {
                 const cell = cellAt(week, who, d.date, p.period)
@@ -104,10 +104,10 @@ export function Timetable({ week, who, caption, selected, onSelect, compact, fil
                     {cell && look ? (
                       <div className={`tt-body relative z-[1] flex min-w-0 flex-auto flex-col justify-between ${ch ? 'tt-changed' : ''}`}>
                         <div className="tt-what min-w-0">
-                          <div className={`flex items-center gap-1 font-semibold leading-snug ${compact ? 'text-[12px]' : 'text-sm'}`}><span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: look.dot, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.3)' }} aria-hidden="true" /><span className="truncate">{look.short}</span></div>
-                          <div className={`font-medium leading-snug ${compact ? 'line-clamp-2 text-[11px]' : 'truncate text-[13px]'}`}>{cell.detail}</div>
+                          <div className={`flex items-center gap-1 font-semibold leading-snug ${compact ? 'text-xs' : 'text-sm'}`}><span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: look.dot, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.3)' }} aria-hidden="true" /><span className="truncate">{look.short}</span></div>
+                          <div className={`font-medium leading-snug ${compact ? 'line-clamp-2 text-xs' : 'truncate text-sm'}`}>{cell.detail}</div>
                         </div>
-                        {ch && <div className={`flex min-w-0 items-center gap-1 rounded-md px-1 py-px text-[11px] font-bold leading-snug ${STATUS_LOOK[ch.status]}`}><Icon n={STATUS_ICON[ch.status]} size={12} />{!compact && <span className="truncate">{badgeText(ch, who)}</span>}</div>}
+                        {ch && <div className={`flex min-w-0 items-center gap-1 rounded-md px-1 py-px text-xs font-bold leading-snug ${STATUS_LOOK[ch.status]}`}><Icon n={STATUS_ICON[ch.status]} size={12} />{!compact && <span className="truncate">{badgeText(ch, who)}</span>}</div>}
                       </div>
                     ) : <span className="m-auto text-xs font-medium text-ink-3" aria-hidden="true">{d.holiday ? 'Nghỉ' : compact ? '' : 'Trống'}</span>}
                   </div>
@@ -133,9 +133,9 @@ export function DayList({ week, who, date, onSelect }: { week: Week; who: Who; d
         const ch = cell!.change
         const body = (
           <>
-            {now === p.period && <span className="mb-0.5 inline-flex items-center gap-1 rounded-full bg-now px-2 py-px text-[11px] font-bold text-white"><span className="size-1.5 rounded-full bg-white" aria-hidden="true" />Đang diễn ra</span>}
-            <span className="block text-[15px] font-bold leading-snug">{cell!.subject}</span>
-            <span className="block text-[14px] font-medium leading-snug">{who.mode === 'teacher' ? `Lớp ${cell!.detail}` : cell!.detail}</span>
+            {now === p.period && <span className="mb-0.5 inline-flex items-center gap-1 rounded-full bg-now px-2 py-px text-xs font-bold text-white"><span className="size-1.5 rounded-full bg-white" aria-hidden="true" />Đang diễn ra</span>}
+            <span className="block text-base font-bold leading-snug">{cell!.subject}</span>
+            <span className="block text-sm font-medium leading-snug">{who.mode === 'teacher' ? `Lớp ${cell!.detail}` : cell!.detail}</span>
             {ch && <span className={`mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold ${STATUS_LOOK[ch.status]}`}><Icon n={STATUS_ICON[ch.status]} size={12} />{ch.label}</span>}
           </>
         )
@@ -143,7 +143,7 @@ export function DayList({ week, who, date, onSelect }: { week: Week; who: Who; d
         const style = { borderLeft: `8px solid ${subjectLook(cell!.subject).dot}` }
         return (
           <li key={p.period} className="flex gap-2">
-            <span className="grid w-14 shrink-0 place-content-center rounded-xl bg-neutral-bg text-center text-[13px] font-bold leading-tight">{p.label.replace('Chiều · ', 'Chiều ').replace('Tiết ', 'T')}<span className="text-[11px] font-medium text-ink-2">{p.starts_at}</span></span>
+            <span className="grid w-14 shrink-0 place-content-center rounded-xl bg-neutral-bg text-center text-sm font-bold leading-tight">{p.label.replace('Chiều · ', 'Chiều ').replace('Tiết ', 'T')}<span className="text-xs font-medium text-ink-2">{p.starts_at}</span></span>
             {ch && onSelect ? <button type="button" data-period={ch.period_id} onClick={() => onSelect(ch)} className={cls} style={style}>{body}</button> : <div className={cls} style={style}>{body}</div>}
           </li>
         )
@@ -154,7 +154,7 @@ export function DayList({ week, who, date, onSelect }: { week: Week; who: Who; d
 
 export function Legend() {
   return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-medium text-ink-2" aria-label="Chú thích trạng thái ô">
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium text-ink-2" aria-label="Chú thích trạng thái ô">
       {(['pending', 'proposed', 'committed'] as const).map((s) => <li key={s} className="flex items-center gap-1.5"><span className={`cell-${s} inline-grid size-5 place-items-center rounded bg-white`}><Icon n={STATUS_ICON[s]} size={11} /></span>{STATUS_TEXT[s]}</li>)}
     </ul>
   )

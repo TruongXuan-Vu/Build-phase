@@ -55,18 +55,18 @@ export function OpenPeriods() {
   return (
     <section className="surface p-4" aria-labelledby="os-h">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 id="os-h" className="mr-auto text-lg font-semibold">Tiết cần người</h2>
+        <h2 id="os-h" className="mr-auto text-xl font-semibold">Tiết cần người</h2>
         {q.data && <Badge tone={q.data.length ? 'pending' : 'committed'}>{q.data.length ? `${q.data.length} tiết chưa có người` : 'Đã đủ người'}</Badge>}
       </div>
-      <Loaded q={q} label="tiết cần người" height="h-24">{(items) => items.length === 0 ? <p className="text-[14px] text-ink-2">Mọi tiết đã duyệt trong tổ đều có người dạy.</p> : (
+      <Loaded q={q} label="tiết cần người" height="h-24">{(items) => items.length === 0 ? <p className="text-sm text-ink-2">Mọi tiết đã duyệt trong tổ đều có người dạy.</p> : (
         <ul className="space-y-2">
           {items.map((x) => (
             <li key={x.period.id} data-open-period={x.period.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5" style={{ borderLeft: `6px solid ${subjectLook(x.period.subject ?? '').dot}` }}>
               <div className="min-w-[220px] flex-1">
-                <p className="text-[15px] font-semibold text-ink">Lớp {x.period.class_id} · {x.period.subject} · {x.period.period ? period(x.period.period) : 'cả buổi'} · {fmtDay(x.period.date)}</p>
-                <p className="text-[13.5px] text-ink-2">{nameOf(x.requester_id)} nghỉ{x.reopened && `. ${reopenedText(x.reopened, nameOf(x.reopened.by))}`}</p>
-                {x.urgent && !x.passed && <p className="mt-0.5 flex items-center gap-1 text-[13.5px] font-semibold text-danger"><Icon n="clock" size={14} />{untilText(x.starts_at, at)}</p>}
-                {x.passed && <p className="mt-0.5 text-[13.5px] font-semibold text-warn-fg">Tiết đã qua mà chưa có người</p>}
+                <p className="text-base font-semibold text-ink">Lớp {x.period.class_id} · {x.period.subject} · {x.period.period ? period(x.period.period) : 'cả buổi'} · {fmtDay(x.period.date)}</p>
+                <p className="text-sm text-ink-2">{nameOf(x.requester_id)} nghỉ{x.reopened && `. ${reopenedText(x.reopened, nameOf(x.reopened.by))}`}</p>
+                {x.urgent && !x.passed && <p className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-danger"><Icon n="clock" size={14} />{untilText(x.starts_at, at)}</p>}
+                {x.passed && <p className="mt-0.5 text-sm font-semibold text-warn-fg">Tiết đã qua mà chưa có người</p>}
               </div>
               {x.passed
                 ? <ActionBar actions={[coverAction(x.period.id, 'self-study', 'Ghi nhận lớp tự học', 'Ghi nhận lớp đã tự học?', 'Tiết được ghi là lớp tự học và chuyển sang chờ người nghỉ hẹn dạy bù.')]} />
@@ -94,12 +94,12 @@ export function TodayStatus({ mayReport }: { mayReport: boolean }) {
   const text = (x: TodayPeriod) => (x.display === 'upcoming' ? `Sắp dạy, vào lúc ${vnClock(x.starts_at).hhmm}` : DISPLAY[x.display]?.[0] ?? x.display)
   return (
     <section className="surface p-4" aria-labelledby="ts-h">
-      <h2 id="ts-h" className="mb-2 text-lg font-semibold">Dạy thay hôm nay</h2>
+      <h2 id="ts-h" className="mb-2 text-xl font-semibold">Dạy thay hôm nay</h2>
       <Loaded q={q} label="tình trạng hôm nay" height="h-16">{() => (
         <ul className="space-y-2">
           {rows.map((x) => (
             <li key={x.period.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5">
-              <p className="min-w-[220px] flex-1 text-[15px] text-ink"><b>Lớp {x.period.class_id} · {x.period.period ? period(x.period.period) : ''}</b><span className="block text-[13.5px] text-ink-2">{x.teacher_id ? `Dạy thay: ${nameOf(x.teacher_id) || 'giáo viên được phân công'}` : x.period.subject}</span></p>
+              <p className="min-w-[220px] flex-1 text-base text-ink"><b>Lớp {x.period.class_id} · {x.period.period ? period(x.period.period) : ''}</b><span className="block text-sm text-ink-2">{x.teacher_id ? `Dạy thay: ${nameOf(x.teacher_id) || 'giáo viên được phân công'}` : x.period.subject}</span></p>
               <Badge tone={DISPLAY[x.display]?.[1] ?? 'neutral'}>{text(x)}</Badge>
               {mayReport && x.teacher_id && <ActionBar actions={[coverAction(x.period.id, 'no-show', 'Báo người thay vắng', 'Báo người dạy thay không có mặt?', 'Tiết quay lại mục Tiết cần người để bạn chọn người khác. Người được phân công và Nhật ký đều thấy.')]} />}
             </li>

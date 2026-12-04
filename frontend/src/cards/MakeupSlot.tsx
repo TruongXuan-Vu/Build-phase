@@ -29,13 +29,13 @@ export function MakeupSlot({ periodId, className, onClose }: { periodId: string;
       <Button v="primary" data-action="makeup_save" disabled={busy || !pick} onClick={() => void save()}>{busy ? 'Đang lưu…' : 'Hẹn giờ này'}</Button>
     </>}>
       <Loaded q={q} label="giờ dạy bù" height="h-11">{(options) => options.length ? (
-        <label className="grid gap-1 text-[13px] font-semibold text-ink-2">Giờ bạn và lớp cùng trống
+        <label className="grid gap-1 text-sm font-semibold text-ink-2">Giờ bạn và lớp cùng trống
           <select value={pick} onChange={(e) => setPick(e.target.value)} className={`${FIELD} min-h-11`}>
             <option value="">Chọn…</option>
             {options.map((o) => <option key={`${o.date}|${o.period}`} value={`${o.date}|${o.period}`}>{label(o.date, o.period)}</option>)}
           </select>
         </label>
       ) : <p>Không có giờ nào bạn và lớp cùng trống trong thời gian tới.</p>}</Loaded>
-      {error && <p role="alert" className="mt-2 text-[14px] font-semibold text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-danger">{error}</p>}
     </Dialog>, document.body)
 }

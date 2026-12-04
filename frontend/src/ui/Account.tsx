@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { messageOf } from '../cards/useWrite'
 import { roleLabel, useMe, useSession } from '../state/session'
 import { Icon } from './Icon'
-import { Button } from './kit'
+import { LoginIntro } from './LoginIntro'
+import { Button, Logo } from './kit'
 import { useNotify } from './Notice'
 
 export const initials = (name: string) => name.replace(/\(.*?\)/g, ' ').trim().split(/\s+/).slice(-2).map((w) => w[0]?.toUpperCase()).join('')
@@ -22,19 +23,19 @@ function SignInForm() {
   }
   return (
     <form className="space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); void submit() }}>
-      <div className="space-y-1"><h1 id="lg-h" className="text-[28px] font-semibold leading-tight">Chào bạn</h1><p className="text-[15px] text-ink-2">Đăng nhập bằng tài khoản trường để tiếp tục.</p></div>
-      <label className="grid gap-1 text-[13px] font-semibold text-ink-2">Email trường
-        <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="min-h-12 rounded-xl border border-input-edge bg-white px-3 text-[15px] font-normal text-ink" />
+      <div className="space-y-1"><h1 id="lg-h" className="text-3xl font-semibold leading-tight">Chào bạn</h1><p className="text-base text-ink-2">Đăng nhập bằng tài khoản trường để tiếp tục.</p></div>
+      <label className="grid gap-1 text-sm font-semibold text-ink-2">Email trường
+        <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="min-h-12 rounded-xl border border-input-edge bg-white px-3 text-base font-normal text-ink" />
       </label>
-      <div className="grid gap-1 text-[13px] font-semibold text-ink-2"><label htmlFor="lg-pw">Mật khẩu</label>
+      <div className="grid gap-1 text-sm font-semibold text-ink-2"><label htmlFor="lg-pw">Mật khẩu</label>
         <span className="relative">
-          <input id="lg-pw" type={show ? 'text' : 'password'} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} className="min-h-12 w-full rounded-xl border border-input-edge bg-white pl-3 pr-14 text-[15px] font-normal text-ink" />
+          <input id="lg-pw" type={show ? 'text' : 'password'} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} className="min-h-12 w-full rounded-xl border border-input-edge bg-white pl-3 pr-14 text-base font-normal text-ink" />
           <button type="button" onClick={() => setShow((x) => !x)} aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={show} className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-xl text-ink-2 hover:text-ink"><Icon n={show ? 'lock' : 'eye'} size={18} /></button>
         </span>
       </div>
-      {err && <p role="alert" className="text-[14px] font-semibold text-danger">{err}</p>}
+      {err && <p role="alert" className="text-sm font-semibold text-danger">{err}</p>}
       <Button type="submit" v="primary" big disabled={busy} className="w-full">{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</Button>
-      <p className="border-t border-divider pt-4 text-[13px] text-ink-2">Quên mật khẩu thì báo văn phòng trường cấp lại.</p>
+      <p className="border-t border-divider pt-4 text-sm text-ink-2">Quên mật khẩu thì báo văn phòng trường cấp lại.</p>
     </form>
   )
 }
@@ -45,13 +46,13 @@ function RolePicker() {
   const [err, setErr] = useState('')
   return (
     <div className="space-y-3">
-      <h1 id="lg-h" className="text-2xl font-semibold">Bạn vào với vai trò nào?</h1>
-      <p className="text-[14px] text-ink-2">Tài khoản của bạn có {me.roles.length} vai trò. Đổi lại được bất cứ lúc nào ở menu tài khoản góc trên.</p>
+      <h1 id="lg-h" className="text-3xl font-semibold">Bạn vào với vai trò nào?</h1>
+      <p className="text-sm text-ink-2">Tài khoản của bạn có {me.roles.length} vai trò. Đổi lại được bất cứ lúc nào ở menu tài khoản góc trên.</p>
       <div className="grid gap-2">{me.roles.map((r) => (
         <button key={r.role} type="button" onClick={() => void choose(r.role).catch((e) => setErr(messageOf(e)))} className="flex min-h-14 items-center gap-3 rounded-xl border border-line bg-white px-4 text-left font-semibold text-ink hover:border-ink">
           <Icon n="user" />{r.label}<Icon n="right" className="ml-auto text-ink-2" />
         </button>))}</div>
-      {err && <p role="alert" className="text-[14px] font-semibold text-danger">{err}</p>}
+      {err && <p role="alert" className="text-sm font-semibold text-danger">{err}</p>}
     </div>
   )
 }
@@ -60,84 +61,19 @@ export function LoginScreen() {
   const { user } = useSession()
   return (
     <main className="grid min-h-dvh lg:grid-cols-[minmax(0,1.4fr)_minmax(460px,1fr)]">
-      <Intro />
+      <LoginIntro />
       <div className="flex flex-col p-4 sm:p-8">
         <section className="surface-solid rise m-auto w-full max-w-[460px] space-y-5 p-7 sm:p-9" aria-labelledby="lg-h" style={{ animationDelay: '120ms' }}>
           <div className="flex items-center gap-2.5 lg:hidden">
-            <span className="grid size-10 place-items-center rounded-xl bg-btn-primary text-white"><Icon n="spark" size={20} /></span>
-            <p className="text-[17px] font-semibold">Trợ lý dạy thay</p>
+            <Logo />
+            <p className="text-xl font-semibold">Trợ lý dạy thay</p>
           </div>
-          <p className="text-[14px] text-ink-2 lg:hidden">Báo nghỉ một câu, trợ lý soạn đơn và gợi ý người dạy thay theo thời khóa biểu của trường.</p>
+          <p className="text-sm text-ink-2 lg:hidden">Báo nghỉ một câu, trợ lý soạn đơn và gợi ý người dạy thay theo thời khóa biểu của trường.</p>
           {user && user.roles.length > 1 ? <RolePicker /> : <SignInForm />}
         </section>
-        <p className="mt-6 text-center text-[12px] text-ink-2">Dữ liệu của trường chỉ người trong trường xem được · Mọi thay đổi được ghi vào Nhật ký</p>
+        <p className="mt-6 text-center text-xs text-ink-2">Dữ liệu của trường chỉ người trong trường xem được · Mọi thay đổi được ghi vào Nhật ký</p>
       </div>
     </main>
-  )
-}
-
-const SLIDES = [
-  { k: 'teacher', role: 'Giáo viên', icon: 'user', title: 'Nói một câu, trợ lý soạn đơn', text: 'Trợ lý soạn đơn từ câu bạn viết và trích quy chế. Bạn xem lại, sửa rồi mới gửi.' },
-  { k: 'head', role: 'Tổ trưởng', icon: 'users', title: 'Chỉ xử lý việc gấp và ngoại lệ', text: 'Tiết hôm nay chưa có người hiện trên cùng, kèm gợi ý người dạy thay và lý do.' },
-  { k: 'vice', role: 'Ban Giám hiệu', icon: 'check', title: 'Duyệt ngay trên thời khóa biểu', text: 'Mỗi tiết có người dạy thay dự kiến và lý do. Duyệt cả gói, hoặc duyệt phần đã ổn.' },
-  { k: 'admin', role: 'Quản trị', icon: 'upload', title: 'Sửa dữ liệu bằng lời', text: 'Gõ một câu đổi phân công, xem trước trùng giờ và định mức rồi mới áp dụng.' },
-] as const
-const SLIDE_MS = 6000
-
-function Intro() {
-  const [i, setI] = useState(0)
-  const [paused, setPaused] = useState(false)
-  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  useEffect(() => {
-    if (paused || still) return
-    const t = setTimeout(() => setI((x) => (x + 1) % SLIDES.length), SLIDE_MS)
-    return () => clearTimeout(t)
-  }, [i, paused, still])
-  const sl = SLIDES[i]
-  return (
-    <section aria-label="Giới thiệu" className="relative hidden overflow-hidden bg-[#141816] text-white lg:block">
-      <span aria-hidden="true" className="login-glow pointer-events-none absolute -left-40 -top-40 size-[640px] rounded-full bg-[#2f6fed]/25 blur-3xl" />
-      <span aria-hidden="true" className="login-glow pointer-events-none absolute -bottom-48 right-[-120px] size-[560px] rounded-full bg-[#10b981]/15 blur-3xl" style={{ animationDelay: '-9s' }} />
-      <div className="relative mx-auto flex h-full min-h-dvh w-full max-w-[1000px] flex-col gap-6 px-[clamp(32px,4vw,72px)] py-8">
-        <div className="rise flex items-center gap-2.5">
-          <span className="relative inline-block h-7 w-9 shrink-0" aria-hidden="true"><span className="absolute left-0 top-0 size-6 rounded-full bg-brand" /><span className="absolute left-3 top-1 size-6 rounded-full bg-[#5b8cff] opacity-90" /></span>
-          <p className="text-[17px] font-semibold">Trợ lý dạy thay</p>
-        </div>
-        <div className="my-auto space-y-6">
-          <div className="rise space-y-4" style={{ animationDelay: '80ms' }}>
-            <h2 className="text-[clamp(36px,3.2vw,56px)] font-semibold leading-[1.06] tracking-[-0.02em]">Báo nghỉ một câu.<br /><span className="bg-gradient-to-r from-[#8fb3ff] to-[#7ee2b8] bg-clip-text text-transparent">Trợ lý lo phần còn lại.</span></h2>
-            <p className="max-w-[640px] text-[clamp(15px,1.05vw,18px)] leading-relaxed text-white/75">Gợi ý người dạy thay hoặc dạy bù cho từng tiết theo thời khóa biểu của trường, kèm căn cứ quy chế. Người có quyền chỉ cần xem và duyệt.</p>
-          </div>
-          <figure className="rise space-y-4" style={{ animationDelay: '160ms' }} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
-            <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#0d100f] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.7)]" style={{ maxWidth: 'max(320px, calc((100dvh - 640px) * 1.6))' }}>
-              <div className="flex items-center gap-1.5 border-b border-white/10 px-3 py-2" aria-hidden="true">
-                {['#ff5f57', '#febc2e', '#28c840'].map((c) => <span key={c} className="size-2.5 rounded-full" style={{ background: c }} />)}
-                <span className="ml-3 rounded-md bg-white/10 px-3 py-0.5 text-[11px] text-white/60">trolydaythay · {sl.role}</span>
-              </div>
-              <div className="relative aspect-[16/10]">
-                {SLIDES.map((x, n) => (
-                  <img key={x.k} src={`${import.meta.env.BASE_URL}login/${x.k}.jpg`} alt={n === i ? `Ảnh minh họa màn hình của vai ${x.role}: ${x.title}` : ''} aria-hidden={n !== i}
-                    className={`absolute inset-0 size-full object-cover object-top transition-[opacity,transform] duration-700 ease-out ${n === i ? 'scale-100 opacity-100' : 'scale-[1.03] opacity-0'}`} />
-                ))}
-              </div>
-            </div>
-            <figcaption className="min-h-[52px]" aria-live="polite">
-              <p className="text-[17px] font-semibold">{sl.title}</p>
-              <p className="text-[14px] text-white/70">{sl.text}</p>
-            </figcaption>
-            <div role="tablist" aria-label="Xem theo vai" className="grid max-w-[760px] grid-cols-4 gap-2">
-              {SLIDES.map((x, n) => (
-                <button key={x.k} type="button" role="tab" aria-selected={n === i} onClick={() => setI(n)} className={`relative min-h-11 overflow-hidden rounded-xl border px-3 text-left text-[13px] font-semibold transition-colors ${n === i ? 'border-white/40 bg-white/10 text-white' : 'border-white/10 text-white/65 hover:text-white'}`}>
-                  <span className="flex items-center gap-1.5"><Icon n={x.icon} size={15} />{x.role}</span>
-                  {n === i && <span key={`${i}-${paused}`} aria-hidden="true" className="login-progress absolute inset-x-0 bottom-0 h-0.5 bg-white/80" style={{ animationDuration: `${SLIDE_MS}ms`, animationPlayState: paused || still ? 'paused' : 'running', transform: still ? 'scaleX(1)' : undefined }} />}
-                </button>
-              ))}
-            </div>
-          </figure>
-        </div>
-        <p className="text-[12px] text-white/70">Ảnh minh họa: tên người, tên trường và số liệu trong ảnh là dữ liệu mẫu.</p>
-      </div>
-    </section>
   )
 }
 
@@ -158,26 +94,26 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   return (
     <div ref={ref} className="relative">
       <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label={`Tài khoản: ${me.name}, ${title}`}
-        className={mobile ? 'grid size-11 place-items-center rounded-full bg-white text-[13px] font-semibold text-ink ring-1 ring-line' : 'flex min-h-10 items-center gap-2 rounded-full border border-white/25 bg-white/10 p-0.5 text-white hover:bg-white/20 min-[1280px]:pr-3'}>
+        className={mobile ? 'grid size-11 place-items-center rounded-full bg-white text-sm font-semibold text-ink ring-1 ring-line' : 'flex min-h-10 items-center gap-2 rounded-full border border-white/25 bg-white/10 p-0.5 text-white hover:bg-white/20 min-[1280px]:pr-3'}>
         {mobile ? <span aria-hidden="true">{letters}</span> : <>
-          <span className="grid size-9 place-items-center rounded-full bg-white text-[13px] font-semibold text-ink" aria-hidden="true">{letters}</span>
-          <span className="hidden text-left leading-tight min-[1280px]:block"><span className="block whitespace-nowrap text-[13px] font-semibold">{me.name}</span><span className="hidden max-w-[180px] truncate text-xs text-white/75 min-[1500px]:block">{title}</span></span>
+          <span className="grid size-9 place-items-center rounded-full bg-white text-sm font-semibold text-ink" aria-hidden="true">{letters}</span>
+          <span className="hidden text-left leading-tight min-[1280px]:block"><span className="block whitespace-nowrap text-sm font-semibold">{me.name}</span><span className="hidden max-w-[180px] truncate text-xs text-white/75 min-[1500px]:block">{title}</span></span>
           <Icon n="down" size={14} className="hidden min-[1280px]:block" />
         </>}
       </button>
       {open && (
         <div role="menu" aria-label="Tài khoản" className="surface-solid absolute right-0 z-50 mt-2 w-72 space-y-2 p-3 text-ink shadow-xl">
-          <p className="px-1 leading-tight"><b className="block">{me.name}</b><span className="text-[13px] text-ink-2">{title}</span></p>
+          <p className="px-1 leading-tight"><b className="block">{me.name}</b><span className="text-sm text-ink-2">{title}</span></p>
           {me.roles.length > 1 && (
             <div role="group" aria-label="Đổi vai trò" className="border-t border-divider pt-2">
-              <p className="px-1 pb-1 text-xs font-bold uppercase tracking-wide text-ink-2">Vai trò</p>
+              <p className="px-1 pb-1 text-xs font-bold text-ink-2">Vai trò</p>
               {me.roles.map((r) => (
-                <button key={r.role} type="button" role="menuitemradio" aria-checked={me.role === r.role} onClick={() => void choose(r.role).catch((e) => notify('bad', messageOf(e)))} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-[14px] font-semibold hover:bg-neutral-bg">
+                <button key={r.role} type="button" role="menuitemradio" aria-checked={me.role === r.role} onClick={() => void choose(r.role).catch((e) => notify('bad', messageOf(e)))} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-semibold hover:bg-neutral-bg">
                   <span className="grid size-5 place-items-center rounded-full border-2 border-ink">{me.role === r.role && <span className="size-2.5 rounded-full bg-ink" />}</span>{r.label}
                 </button>))}
             </div>
           )}
-          <button type="button" role="menuitem" onClick={() => void logout()} className="flex min-h-11 w-full items-center gap-2 rounded-lg border-t border-divider px-2 text-left text-[14px] font-semibold hover:bg-neutral-bg">
+          <button type="button" role="menuitem" onClick={() => void logout()} className="flex min-h-11 w-full items-center gap-2 rounded-lg border-t border-divider px-2 text-left text-sm font-semibold hover:bg-neutral-bg">
             <Icon n="left" size={16} />Đăng xuất
           </button>
         </div>

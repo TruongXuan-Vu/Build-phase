@@ -228,7 +228,7 @@ def _draft_thread(viewer: str, draft: dict) -> ThreadDetail:
     """Thẻ nháp đơn chỉ phát trên /chat/stream (không có trong DB); bọc vào ThreadDetail của luồng chat để dùng chung fixture."""
     card = svc.leave_draft_card(user(viewer), get_approval_config(), draft, "demo")
     summary = ThreadSummary(
-        id=card.thread_id, title="Trợ lý", subtitle=card.title, group="need_action", unread=False, updated_at=T0
+        id=card.thread_id, title="Trợ lý", subtitle=card.title, badge=card.badge, group="need_action", unread=False, updated_at=T0
     )
     return ThreadDetail(thread=summary, cards=[card])
 
@@ -279,7 +279,7 @@ def _handover_draft_thread(viewer: str) -> ThreadDetail:
     )
     card = svc.handover_draft_card(draft, user(viewer), get_approval_config())
     summary = ThreadSummary(
-        id=card.thread_id, title="Trợ lý", subtitle=card.title, group="need_action", unread=False, updated_at=T0
+        id=card.thread_id, title="Trợ lý", subtitle=card.title, badge=card.badge, group="need_action", unread=False, updated_at=T0
     )
     return ThreadDetail(thread=summary, cards=[card])
 

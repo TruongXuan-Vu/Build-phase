@@ -46,6 +46,7 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 
 ### Điện thoại (390px): một thiết kế riêng
 
+- Thanh tab của giáo viên có Tổng quan, Đơn, Trả lời; của tổ trưởng có Tổng quan, Trong tổ, Trả lời. Thời khóa biểu đã có ở Tổng quan nên nằm trong "Thêm" (`phoneNav` ở `src/state/nav.ts`). Thẻ phân công có tối đa hai nút thì nút ghim ở đáy.
 - Một cột thẻ trắng đặc; thanh tab tối đặc ở đáy; vùng chạm ≥ 44px (đo tự động: 0 điều khiển nhỏ hơn).
 - Chat là **sheet từ dưới lên** (tab "Trợ lý"), không phải nút nổi, vì nút nổi từng che thanh hành động.
 - **Được phân công dạy thay là việc của mọi giáo viên, không phải vai riêng.** Thẻ phân công nằm ở trang **Việc cần trả lời**; Tổng quan và chuông dẫn tới đó.
@@ -85,9 +86,11 @@ Mọi màu nằm trong một file; component chỉ đọc token. Bốn lớp:
 | ô thời khóa biểu | nền trắng, viền `#E6E9E7`; ô không phải tiết học `#F0F0F0`; cột hôm nay: đầu cột đen đặc | môn học là chấm màu 10px cạnh tên môn, không tô kín ô |
 | ô trống | không viền, chữ "Trống" `#6B726E` | xem mục 7 |
 
-**Chữ**: Inter 400/500/600 (có bộ chữ tiếng Việt). Tiêu đề trang 44px/600, giãn chữ −0,02em; số lớn 28px/600; nội dung 13–15px.
+**Chữ**: Inter 400/500/600 (có bộ chữ tiếng Việt). Sáu cỡ, khai báo ở `tokens.css`: 12px (giờ, huy hiệu, dòng phụ), 14px (nội dung), 16px (tên thẻ, ô nhập), 20px (tên mục), 28px (số lớn, tên trang trên điện thoại), và cỡ tiêu đề màn đăng nhập. Không viết hoa cả dòng. `tests/type-scale.test.ts` chặn cỡ chữ lẻ.
 
 **Chuyển động**: thẻ hiện lên 280ms. `prefers-reduced-motion` tắt hết.
+
+**Màu trạng thái**: một trạng thái một màu, ở danh sách và trong đơn (server gửi `badge`). Việc đang chờ người xem có chấm đỏ trước tên đơn và dòng việc cần làm in đậm.
 
 ## 5. Đọc được chữ trên kính
 
@@ -178,8 +181,8 @@ Popup chọn người dạy thay dùng danh sách phẳng, vì người chọn c
   - Người duyệt trước thì khóa người kia, theo trạng thái "người khác đã xử lý".
   - Giáo viên thấy đơn "chờ Ban Giám hiệu duyệt". Lịch sử và Nhật ký ghi đúng tên người đã duyệt.
 - **Màn đăng nhập:**
-  - Màn lớn chia hai cột. Bên trái: tiêu đề, số liệu trường đã nạp, và ảnh chụp thật của giao diện theo 4 vai (trường mẫu, sinh bằng `scripts/login-assets.mjs`). Ảnh tự chuyển mỗi 6 giây, có thanh tiến độ; dừng khi rê chuột hoặc focus; tắt khi người dùng chọn giảm chuyển động. Bên phải là form: hiện/ẩn mật khẩu, giữ đăng nhập.
-  - Ảnh co theo chiều cao màn, nên vừa một màn từ 1024×768 tới 2560×1440, không phải cuộn.
+  - Màn lớn chia hai cột. Bên trái: một tuần thời khóa biểu mẫu, hai ô thứ Năm đi qua ba bước (báo nghỉ, chọn người, duyệt) bằng đúng kiểu ô "cần người", "đề xuất", "đã chốt" của ứng dụng (`src/ui/LoginIntro.tsx`). Ba bước tự chạy một lần rồi dừng, bấm vào bước nào thì xem bước đó; người dùng chọn giảm chuyển động thì hiện ngay bước cuối. Bên phải là form, có nút hiện/ẩn mật khẩu.
+  - Vừa một màn từ 1024×768, không phải cuộn.
   - Điện thoại chỉ hiện form, kèm một câu giới thiệu.
 - **Phân công dạy thay (sửa 02/12/2026):**
   - Tổ trưởng luôn *phân công*, không "nhờ".

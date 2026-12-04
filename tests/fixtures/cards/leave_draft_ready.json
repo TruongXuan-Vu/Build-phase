@@ -5,6 +5,10 @@
     "delegation_id": null,
     "title": "Trợ lý",
     "subtitle": "Bản nháp đơn xin nghỉ",
+    "badge": {
+      "label": "Bản nháp",
+      "tone": "neutral"
+    },
     "group": "need_action",
     "unread": false,
     "updated_at": "2026-11-18T01:05:00Z",

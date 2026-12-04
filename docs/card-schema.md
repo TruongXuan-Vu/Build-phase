@@ -32,7 +32,7 @@ Khi tài liệu này khác code thì **code thắng**. Quy trình v2 đã xác n
 }
 ```
 
-`stamp` là dấu "ai làm gì lúc nào" của lần thay đổi gần nhất liên quan tới thẻ, **kể cả khi người khác đã xử lý trước người xem**: "Trần Thị Bình đã duyệt đơn lúc 08:35 18/11. Đơn đã được xử lý, bạn không cần làm gì thêm"; "Phạm Quốc Dũng đã bố trí bạn dạy thay 2 tiết lúc 09:05 18/11". Người xem là chính người làm thì chủ ngữ là "Bạn". Giờ hiển thị theo giờ Việt Nam; `at` là ISO 8601 UTC.
+`stamp` là dấu "ai làm gì lúc nào" của lần thay đổi gần nhất liên quan tới thẻ, **kể cả khi người khác đã xử lý trước người xem**: "Trần Thị Bình đã duyệt đơn lúc 08:35 18/11". Người xem không còn nút chính nào bấm được ở đơn đó thì thêm câu "Đơn đã được xử lý, bạn không cần làm gì thêm". Ví dụ khác: "Phạm Quốc Dũng đã bố trí bạn dạy thay 2 tiết lúc 09:05 18/11". Người xem là chính người làm thì chủ ngữ là "Bạn". Giờ hiển thị theo giờ Việt Nam; `at` là ISO 8601 UTC.
 
 ### 2.1 Mười loại thẻ
 
@@ -178,7 +178,7 @@ Thẻ duyệt (`pending_approval`, `own_request`) có thêm dòng `facts` khi c�
 | `makeup` Dạy bù | Xác nhận đã dạy bù (thẻ `makeup_pending`, cần `makeup_date`) | n/a | quản trị: nút khóa; T không xác nhận |
 | `done` Đã xong | không | không | không |
 
-Số lượt xin miễn còn lại của người thay hiện ở `assigned_to_me` ("Lượt xin miễn còn lại"); mặc định 1 lần mỗi ca (`substitute.max_exemption_requests` trong pack, chờ phỏng vấn).
+Số lượt xin miễn còn lại của người thay hiện ở `assigned_to_me` ("Lượt xin miễn còn lại") khi có tiết đã hết hạn trả lời hoặc đã nhận; còn hạn thì người thay từ chối, không trừ lượt; mặc định 1 lần mỗi ca (`substitute.max_exemption_requests` trong pack, chờ phỏng vấn).
 
 ## 6. Luồng ở sidebar
 
@@ -186,11 +186,12 @@ Mỗi ca liên quan tới người dùng là một luồng.
 
 ### `GET /api/v1/threads?group=&limit=`
 
-Trả mảng `ThreadSummary`: `{id, case_id, delegation_id, title, subtitle, group, unread, urgent, updated_at}`.
+Trả mảng `ThreadSummary`: `{id, case_id, delegation_id, title, subtitle, badge, group, unread, urgent, updated_at}`.
 
 - `id`: `case:<case_id>`; `delegation_id` luôn `null` (đã bỏ ủy quyền 02/12/2026).
 - `group`: `need_action` (có ít nhất một nút **chính** bấm được dành cho bạn) | `waiting_others` | `done` (ca ở trạng thái cuối, hoặc người thay đã báo xong mọi tiết của mình).
 - `subtitle`: nhãn trạng thái tiếng Việt, kèm gợi ý việc cần làm khi `need_action` (vd "Chờ duyệt · Cần bạn duyệt").
+- `badge`: trạng thái đơn, cùng nhãn và màu với `badge` của thẻ đơn. Việc của người xem báo bằng `group`, không bằng màu trạng thái.
 - `unread`: có việc cần bạn mà **người làm gần nhất là người khác**. Chưa lưu mốc "đã đọc" (việc sau), nên đây là xấp xỉ.
 - `urgent`: cờ nghỉ đột xuất của ca. Giao diện hiện chip "Đột xuất". Khi `approval.urgent.pin_to_top` bật (mặc định), luồng đột xuất trong nhóm `need_action` đứng đầu nhóm (C-15); không đổi luồng duyệt.
 - Xếp theo nhóm (cần làm, chờ người khác, đã xong), rồi `updated_at` mới nhất trước. Luồng đã xong chỉ hiện 14 ngày kể từ lần thay đổi cuối. Lọc nhóm, lọc luồng đã xong cũ và xếp thứ tự đều làm **trước** khi cắt `limit` (tối đa 200 luồng trả về), nên ca cũ còn cần xử lý không bị ca mới hơn đẩy khỏi sidebar. Dữ liệu nạp theo lô (vài truy vấn cho mọi ca), tối đa 2000 ca mới nhất. `group` không hợp lệ: `400`.

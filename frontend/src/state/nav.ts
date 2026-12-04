@@ -20,6 +20,11 @@ const NAV: Record<string, NavItem[]> = {
   principal: approver.filter((x) => x !== mine),
   admin: [item('data', 'Dữ liệu trường', 'Dữ liệu', 'upload'), timetable, report, audit],
 }
+const PHONE_TABS: Record<string, View[]> = { teacher: ['overview', 'mine', 'todo'], dept_head: ['overview', 'leave', 'todo'], bgh: ['overview', 'timetable', 'leave'], principal: ['overview', 'timetable', 'leave'] }
+export function phoneNav(role: string): { bar: NavItem[]; rest: NavItem[] } {
+  const nav = navFor(role), tabs = PHONE_TABS[role]
+  return tabs ? { bar: nav.filter((x) => tabs.includes(x.v)), rest: nav.filter((x) => !tabs.includes(x.v)) } : { bar: nav, rest: [] }
+}
 export const navFor = (role: string): NavItem[] => NAV[role] ?? [overview, timetable]
 export const rolesWith = (v: View): string[] => Object.keys(NAV).filter((r) => NAV[r].some((x) => x.v === v))
 

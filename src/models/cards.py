@@ -208,6 +208,7 @@ class ThreadSummary(_Model):
     delegation_id: str | None = None
     title: str
     subtitle: str
+    badge: Badge
     group: ThreadGroup
     unread: bool
     updated_at: datetime

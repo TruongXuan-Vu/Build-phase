@@ -37,7 +37,7 @@ export function ChangeDialog({ change: c, onClose }: { change: Change; onClose: 
 function Segments<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string, string][]; onChange: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex rounded-xl bg-neutral-bg p-1">
-      {options.map(([v, l, icon]) => <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-bold md:min-h-10 ${value === v ? 'bg-ink text-white' : 'text-ink-2'}`}><Icon n={icon} size={15} />{l}</button>)}
+      {options.map(([v, l, icon]) => <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-bold md:min-h-10 ${value === v ? 'bg-ink text-white' : 'text-ink-2'}`}><Icon n={icon} size={15} />{l}</button>)}
     </div>
   )
 }
@@ -81,7 +81,7 @@ function Board({ school, mobile, paging }: { school: School; mobile?: boolean; p
   return (
     <section className={`${mobile ? 'surface-solid space-y-3 p-3' : 'surface flex flex-auto flex-col gap-1.5 px-3 py-2'}`} aria-label="Thời khóa biểu">
       <div className="flex flex-wrap items-center gap-2 px-1">
-        {!paging && !mobile && <h2 className="text-[15px] font-bold">Tuần {weekLabel(monday, lastDay)}</h2>}
+        {!paging && !mobile && <h2 className="text-base font-bold">Tuần {weekLabel(monday, lastDay)}</h2>}
         {!paging && !mobile && <div className="mr-auto"><Legend /></div>}
         <div className={mobile ? 'w-full' : ''}><Segments label="Xem lịch" value={pick} options={options} onChange={setPick} /></div>
         {pick === 'class' && <select aria-label="Chọn lớp" value={classId} onChange={(e) => setClassId(e.target.value)} className={`${SELECT} ${mobile ? 'flex-1' : ''}`}>{school.classes.map((c) => <option key={c} value={c}>Lớp {c}</option>)}</select>}
@@ -90,7 +90,7 @@ function Board({ school, mobile, paging }: { school: School; mobile?: boolean; p
         {paging && (
           <div className={`flex items-center gap-1 ${mobile ? 'w-full justify-between' : ''}`} role="group" aria-label="Chuyển tuần">
             <button type="button" aria-label="Tuần trước" onClick={() => move(-7)} className="grid size-11 place-items-center rounded-xl border border-line bg-white"><Icon n="left" /></button>
-            <button type="button" onClick={() => { setMonday(thisWeek); setDay(today) }} aria-label={`${weekName} ${weekLabel(monday, lastDay)}. Về tuần này`} className="min-h-11 min-w-36 rounded-xl text-center text-[13px] font-bold">{weekName}<br /><span className="font-medium text-ink-2">{weekLabel(monday, lastDay)}</span></button>
+            <button type="button" onClick={() => { setMonday(thisWeek); setDay(today) }} aria-label={`${weekName} ${weekLabel(monday, lastDay)}. Về tuần này`} className="min-h-11 min-w-36 rounded-xl text-center text-sm font-bold">{weekName}<br /><span className="font-medium text-ink-2">{weekLabel(monday, lastDay)}</span></button>
             <button type="button" aria-label="Tuần sau" onClick={() => move(7)} className="grid size-11 place-items-center rounded-xl border border-line bg-white"><Icon n="right" /></button>
           </div>
         )}
@@ -101,7 +101,7 @@ function Board({ school, mobile, paging }: { school: School; mobile?: boolean; p
         <Loaded q={q} label="thời khóa biểu" height="h-[560px]">{(week) => mobile && byDay ? (
           <>
             <div role="tablist" aria-label="Chọn ngày" className="flex gap-1.5">
-              {week.days.map((d) => <button key={d.date} role="tab" type="button" aria-selected={day === d.date} onClick={() => setDay(d.date)} className={`min-h-12 flex-1 rounded-xl text-[13px] font-bold ${day === d.date ? 'bg-btn-primary text-white' : 'bg-white ring-1 ring-line'}`}>{DAY_SHORT[weekdayOf(d.date)]}<span className="block text-[11px] font-semibold">{fmtShort(d.date)}</span></button>)}
+              {week.days.map((d) => <button key={d.date} role="tab" type="button" aria-selected={day === d.date} onClick={() => setDay(d.date)} className={`min-h-12 flex-1 rounded-xl text-sm font-bold ${day === d.date ? 'bg-btn-primary text-white' : 'bg-white ring-1 ring-line'}`}>{DAY_SHORT[weekdayOf(d.date)]}<span className="block text-xs font-semibold">{fmtShort(d.date)}</span></button>)}
             </div>
             <DayList week={week} who={who} date={week.days.some((d) => d.date === day) ? day : week.days[0].date} onSelect={setOpen} />
           </>

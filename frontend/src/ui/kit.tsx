@@ -1,10 +1,12 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Icon } from './Icon'
 
+export const Logo = () => <span className="relative inline-block h-6 w-8 shrink-0" aria-hidden="true"><span className="absolute left-0 top-0 size-5 rounded-full bg-brand" /><span className="absolute left-2.5 top-1 size-5 rounded-full bg-brand-2 opacity-90" /></span>
+
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { v?: 'primary' | 'secondary' | 'ghost' | 'danger'; icon?: string; big?: boolean }
 export function Button({ v = 'secondary', icon, big, className = '', children, ...p }: BtnProps) {
   const base = 'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-[transform,background-color,box-shadow] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100'
-  const size = big ? 'min-h-12 px-5 text-[15px]' : 'min-h-11 px-4 text-sm'
+  const size = big ? 'min-h-12 px-5 text-base' : 'min-h-11 px-4 text-sm'
   const look = {
     primary: 'bg-btn-primary text-white shadow-[0_8px_20px_rgba(0,0,0,0.28)] hover:bg-black',
     secondary: 'bg-white text-ink border border-input-edge hover:bg-neutral-bg',
@@ -74,8 +76,8 @@ export function Dialog({ title, onClose, children, actions, sheet, wide, aside }
   return (
     <div className={`fixed inset-0 z-50 flex justify-center ${sheet ? 'items-end' : 'items-center p-4'}`} style={{ background: 'rgba(15,23,42,0.62)' }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="dlg-t" tabIndex={-1} onKeyDown={onKey} className={`glass-dialog rise w-full overflow-y-auto p-5 ${wide ? 'max-w-3xl' : 'max-w-md'} ${sheet ? 'max-h-[92dvh] rounded-t-[24px] rounded-b-none pb-8' : 'max-h-[calc(100dvh-32px)] rounded-[var(--radius-frame)]'}`}>
-        <div className="flex items-start gap-3"><h2 id="dlg-t" className="min-w-0 flex-1 text-lg font-bold text-ink">{title}</h2>{aside}<button type="button" aria-label="Đóng" onClick={onClose} className="-mr-1 -mt-1 grid size-11 shrink-0 place-items-center rounded-full hover:bg-neutral-bg"><Icon n="x" /></button></div>
-        <div className="mt-3 text-[15px] text-ink-2">{children}</div>
+        <div className="flex items-start gap-3"><h2 id="dlg-t" className="min-w-0 flex-1 text-xl font-bold text-ink">{title}</h2>{aside}<button type="button" aria-label="Đóng" onClick={onClose} className="-mr-1 -mt-1 grid size-11 shrink-0 place-items-center rounded-full hover:bg-neutral-bg"><Icon n="x" /></button></div>
+        <div className="mt-3 text-base text-ink-2">{children}</div>
         <div className="mt-5 flex flex-wrap justify-end gap-2">{actions}</div>
       </div>
     </div>
