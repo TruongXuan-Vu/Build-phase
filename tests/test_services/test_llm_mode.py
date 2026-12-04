@@ -61,6 +61,7 @@ def test_default_client_has_no_base_url_or_effort(key, monkeypatch):
 
 
 def test_structured_method_comes_from_settings(key, monkeypatch):
+    from langchain_core.runnables import RunnableLambda
     from pydantic import BaseModel
 
     class Out(BaseModel):
@@ -71,11 +72,11 @@ def test_structured_method_comes_from_settings(key, monkeypatch):
 
     def fake(self, schema, **kw):
         seen.update(kw)
-        return "runnable"
+        return RunnableLambda(lambda _: Out(x=1))
 
     monkeypatch.setattr(llm.ChatOpenAI, "with_structured_output", fake)
     monkeypatch.setattr(get_settings(), "llm_structured_method", "function_calling")
-    assert llm.get_structured_llm("classify", Out) == "runnable" and seen == {"method": "function_calling"}
+    assert llm.get_structured_llm("classify", Out).invoke("?").x == 1 and seen == {"method": "function_calling"}
 
 
 def test_client_has_bounded_timeout_and_retries(key, monkeypatch):
