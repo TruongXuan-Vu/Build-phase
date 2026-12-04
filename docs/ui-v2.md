@@ -88,7 +88,7 @@ Mọi màu nằm trong một file; component chỉ đọc token. Bốn lớp:
 
 **Chữ**: Inter 400/500/600 (có bộ chữ tiếng Việt). Sáu cỡ, khai báo ở `tokens.css`: 12px (giờ, huy hiệu, dòng phụ), 14px (nội dung), 16px (tên thẻ, ô nhập), 20px (tên mục), 28px (số lớn, tên trang trên điện thoại), và cỡ tiêu đề màn đăng nhập. Không viết hoa cả dòng. `tests/type-scale.test.ts` chặn cỡ chữ lẻ.
 
-**Chuyển động**: thẻ hiện lên 280ms. `prefers-reduced-motion` tắt hết.
+**Chuyển động**: thẻ hiện lên 280ms. `prefers-reduced-motion` tắt hết, trừ mờ dần giữa các cảnh đăng nhập.
 
 **Màu trạng thái**: một trạng thái một màu, ở danh sách và trong đơn (server gửi `badge`). Việc đang chờ người xem có chấm đỏ trước tên đơn và dòng việc cần làm in đậm.
 
@@ -181,7 +181,7 @@ Popup chọn người dạy thay dùng danh sách phẳng, vì người chọn c
   - Người duyệt trước thì khóa người kia, theo trạng thái "người khác đã xử lý".
   - Giáo viên thấy đơn "chờ Ban Giám hiệu duyệt". Lịch sử và Nhật ký ghi đúng tên người đã duyệt.
 - **Màn đăng nhập:**
-  - Màn lớn chia hai cột. Bên trái là ba cảnh khác nhau của sản phẩm (`src/ui/LoginIntro.tsx`): nhắn một câu và đơn được soạn sẵn; danh sách đồng nghiệp xếp hạng kèm lý do; đơn đã duyệt và màn điện thoại của người dạy thay. Nền mỗi cảnh là màu trạng thái của bước đó (cần người, đề xuất, đã chốt). Các cảnh tự chạy một lần rồi dừng, bấm vào bước nào thì xem bước đó; người dùng chọn giảm chuyển động thì đứng ở cảnh đầu. Bên phải là form, có nút hiện/ẩn mật khẩu.
+  - Màn lớn chia hai cột. Bên trái là ba cảnh khác nhau của sản phẩm (`src/ui/LoginIntro.tsx`): nhắn một câu và đơn được soạn sẵn; danh sách đồng nghiệp xếp hạng kèm lý do; đơn đã duyệt và màn điện thoại của người dạy thay. Nền mỗi cảnh là màu trạng thái của bước đó (cần người, đề xuất, đã chốt). Ba cảnh nằm trên một dải trượt ngang 600ms, nội dung cảnh mới hiện lần lượt. Các cảnh tự chạy một lần rồi dừng, bấm vào bước nào thì xem bước đó; người dùng chọn giảm chuyển động thì không tự chạy, bấm thì cảnh đổi bằng mờ dần. Bên phải là form, có nút hiện/ẩn mật khẩu.
   - Vừa một màn từ 1024×768, không phải cuộn.
   - Điện thoại chỉ hiện form, kèm một câu giới thiệu.
 - **Phân công dạy thay (sửa 02/12/2026):**

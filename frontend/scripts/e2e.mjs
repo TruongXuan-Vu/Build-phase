@@ -169,6 +169,7 @@ try {
 
   await step(approver, 'Người khác đăng nhập trên cùng máy thì về trang đầu của họ, không mở trang của người trước', async () => {
     const leave = async () => {
+      await approver.waitForLoadState('networkidle')
       await approver.getByRole('button', { name: /^(?!.*Thông báo).*(Phó hiệu trưởng|Giáo viên|Ban Giám hiệu)/ }).first().click()
       await approver.getByText('Đăng xuất', { exact: true }).click()
       await approver.getByLabel('Email trường').waitFor()
