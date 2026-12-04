@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Magpie trên máy ảo: nơi giữ tài khoản nhà cung cấp mô hình, Trợ lý của cả hai bản gọi qua đó.
 #   deploy/magpie.sh install              cài hoặc cập nhật (dùng đúng bản magpie đang có trên máy này)
+#   deploy/magpie.sh login                đăng nhập tài khoản Kilo: in ra một đường dẫn để mở trong trình duyệt
 #   deploy/magpie.sh open                 mở trang quản lý để đăng nhập tài khoản; Ctrl+C để đóng
 #   deploy/magpie.sh models [chữ]         các mô hình đang gọi được
 #   deploy/magpie.sh use <chính> <dự phòng>   thử hai mô hình rồi cho Trợ lý dùng chúng
@@ -31,6 +32,9 @@ grep -q "^MAGPIE_KEY=" ~/p069/.env.prod || {
 }
 systemctl is-active magpie'
     ;;
+  login)
+    gcloud compute ssh "$VM" --zone "$ZONE" --quiet -- -t 'cd /; sudo -u magpie env HOME=/var/lib/magpie /usr/local/bin/magpie plugin login kilo 1 --no-open'
+    ;;
   open)
     KEY="$(vm 'sudo sed -n "s/^MAGPIE_WEB_KEY=//p" /etc/magpie.env')"
     printf '\nMở trang này trong trình duyệt rồi đăng nhập tài khoản nhà cung cấp (đừng gửi đường dẫn cho ai):\n  http://127.0.0.1:%s/?k=%s\n\nCtrl+C để đóng.\n' "$LOCAL_PORT" "$KEY"
@@ -59,7 +63,7 @@ mv .env.new .env.prod
 sudo SITE=$SITE SCHOOL_SITE=truong-$SITE docker compose -f app/deploy/compose.prod.yml --env-file .env.prod up -d backend school"
     ;;
   *)
-    sed -n '2,6p' "$(basename "${BASH_SOURCE[0]}")"
+    sed -n '2,7p' "$(basename "${BASH_SOURCE[0]}")"
     exit 1
     ;;
 esac
