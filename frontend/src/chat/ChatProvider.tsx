@@ -6,6 +6,7 @@ import { messageOf, useWrite } from '../cards/useWrite'
 import { useMe } from '../state/session'
 import { go, navFor } from '../state/nav'
 import { useViewing } from '../state/viewing'
+import { paced } from './pace.ts'
 import { landing, placesOf } from './places.ts'
 import { applyEvent, newTurn, type Extras, type Turn } from './turn'
 
@@ -37,7 +38,8 @@ function useChatState() {
     let t = newTurn(text, Date.now())
     setTurn(t)
     try {
-      for await (const evt of await api.stream('/api/v1/chat/stream', { message: text, viewing_thread_id: viewing?.threadId ?? null }, ctl.signal)) {
+      const events = await api.stream('/api/v1/chat/stream', { message: text, viewing_thread_id: viewing?.threadId ?? null }, ctl.signal)
+      for await (const evt of paced(events, { signal: ctl.signal })) {
         t = applyEvent(t, evt)
         setTurn(t)
         const card = evt.event === 'card' ? t.cards.at(-1) : undefined
