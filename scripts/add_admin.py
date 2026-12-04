@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from scripts.seed_school import DATA_DIR, new_password, save_credentials  # noqa: E402
-from src.core.security import hash_password  # noqa: E402
+from scripts.seed_school import DATA_DIR, save_credentials  # noqa: E402
+from src.core.security import hash_password, new_password  # noqa: E402
 from src.db.base import get_engine  # noqa: E402
 from src.db.models import User  # noqa: E402
 
