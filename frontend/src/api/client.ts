@@ -142,6 +142,7 @@ export function createClient(doFetch: typeof fetch) {
     json,
     renew,
     login: (email: string, password: string) => signIn('login', { email, password }, true),
+    changePassword: (current_password: string, new_password: string) => signIn('change-password', { current_password, new_password }, false),
     switchRole: (role: string) => signIn('switch-role', { role }, false),
     async logout() {
       await raw('POST', `${AUTH}/logout`, { anonymous: true }).catch(() => undefined)

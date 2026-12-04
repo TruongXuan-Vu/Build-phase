@@ -5,6 +5,7 @@ import { Icon } from './Icon'
 import { LoginIntro } from './LoginIntro'
 import { Button, Logo } from './kit'
 import { useNotify } from './Notice'
+import { ChangePasswordDialog, PasswordField } from './Password'
 
 export const initials = (name: string) => name.replace(/\(.*?\)/g, ' ').trim().split(/\s+/).slice(-2).map((w) => w[0]?.toUpperCase()).join('')
 
@@ -14,7 +15,6 @@ function SignInForm() {
   const [pw, setPw] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [show, setShow] = useState(false)
   const submit = async () => {
     if (!email.trim() || !pw) { setErr('Bạn nhập email trường và mật khẩu.'); return }
     setErr('')
@@ -27,12 +27,7 @@ function SignInForm() {
       <label className="grid gap-1 text-sm font-semibold text-ink-2">Email trường
         <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="min-h-12 rounded-xl border border-input-edge bg-white px-3 text-base font-normal text-ink" />
       </label>
-      <div className="grid gap-1 text-sm font-semibold text-ink-2"><label htmlFor="lg-pw">Mật khẩu</label>
-        <span className="relative">
-          <input id="lg-pw" type={show ? 'text' : 'password'} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} className="min-h-12 w-full rounded-xl border border-input-edge bg-white pl-3 pr-14 text-base font-normal text-ink" />
-          <button type="button" onClick={() => setShow((x) => !x)} aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} aria-pressed={show} className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-xl text-ink-2 hover:text-ink"><Icon n={show ? 'lock' : 'eye'} size={18} /></button>
-        </span>
-      </div>
+      <PasswordField label="Mật khẩu" autoComplete="current-password" value={pw} onChange={setPw} />
       {err && <p role="alert" className="text-sm font-semibold text-danger">{err}</p>}
       <Button type="submit" v="primary" big disabled={busy} className="w-full">{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</Button>
       <p className="border-t border-divider pt-4 text-sm text-ink-2">Quên mật khẩu thì báo văn phòng trường cấp lại.</p>
@@ -77,12 +72,16 @@ export function LoginScreen() {
   )
 }
 
+const ITEM = 'flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-semibold hover:bg-neutral-bg'
+
 export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   const me = useMe()
   const { choose, logout } = useSession()
   const notify = useNotify()
   const [open, setOpen] = useState(false)
+  const [changing, setChanging] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const title = roleLabel(me)
   const letters = initials(me.name)
   useEffect(() => {
@@ -93,7 +92,7 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
   }, [open])
   return (
     <div ref={ref} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label={`Tài khoản: ${me.name}, ${title}`}
+      <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} aria-label={`Tài khoản: ${me.name}, ${title}`}
         className={mobile ? 'grid size-11 place-items-center rounded-full bg-white text-sm font-semibold text-ink ring-1 ring-line' : 'flex min-h-10 items-center gap-2 rounded-full border border-white/25 bg-white/10 p-0.5 text-white hover:bg-white/20 min-[1280px]:pr-3'}>
         {mobile ? <span aria-hidden="true">{letters}</span> : <>
           <span className="grid size-9 place-items-center rounded-full bg-white text-sm font-semibold text-ink" aria-hidden="true">{letters}</span>
@@ -108,16 +107,18 @@ export function AccountMenu({ mobile = false }: { mobile?: boolean }) {
             <div role="group" aria-label="Đổi vai trò" className="border-t border-divider pt-2">
               <p className="px-1 pb-1 text-xs font-bold text-ink-2">Vai trò</p>
               {me.roles.map((r) => (
-                <button key={r.role} type="button" role="menuitemradio" aria-checked={me.role === r.role} onClick={() => void choose(r.role).catch((e) => notify('bad', messageOf(e)))} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-semibold hover:bg-neutral-bg">
+                <button key={r.role} type="button" role="menuitemradio" aria-checked={me.role === r.role} onClick={() => void choose(r.role).catch((e) => notify('bad', messageOf(e)))} className={ITEM}>
                   <span className="grid size-5 place-items-center rounded-full border-2 border-ink">{me.role === r.role && <span className="size-2.5 rounded-full bg-ink" />}</span>{r.label}
                 </button>))}
             </div>
           )}
-          <button type="button" role="menuitem" onClick={() => void logout()} className="flex min-h-11 w-full items-center gap-2 rounded-lg border-t border-divider px-2 text-left text-sm font-semibold hover:bg-neutral-bg">
-            <Icon n="left" size={16} />Đăng xuất
-          </button>
+          <div className="border-t border-divider pt-2">
+            <button type="button" role="menuitem" onClick={() => { trigger.current?.focus(); setOpen(false); setChanging(true) }} className={ITEM}><Icon n="lock" size={16} />Đổi mật khẩu</button>
+            <button type="button" role="menuitem" onClick={() => void logout()} className={ITEM}><Icon n="left" size={16} />Đăng xuất</button>
+          </div>
         </div>
       )}
+      {changing && <ChangePasswordDialog onClose={() => setChanging(false)} />}
     </div>
   )
 }
