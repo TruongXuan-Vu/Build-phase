@@ -1,7 +1,7 @@
 # Hai bản ứng dụng trên một máy ảo, mỗi bản một database và một khóa riêng. Chỉ Caddy mở ra internet.
 # - backend + db: bản DEMO. APP_ENV không phải production vì dữ liệu mẫu dùng mật khẩu công khai trong repo.
-# - school + school-db: bản CỦA TRƯỜNG, dữ liệu thật, nạp bằng deploy/seed_school.sh. Trợ lý tắt cho tới khi trường đồng ý
-#   gửi nội dung chat ra nhà cung cấp mô hình: lúc đó đặt SCHOOL_OPENAI_API_KEY trong .env.prod.
+# - school + school-db: bản CỦA TRƯỜNG, dữ liệu thật, nạp bằng deploy/seed_school.sh. Trợ lý chỉ bật khi .env.prod có
+#   SCHOOL_OPENAI_API_KEY (Kilo miễn phí: "anonymous"); bật là nội dung chat, gồm tên và lý do nghỉ, được gửi tới Kilo.
 # Triển khai: deploy/deploy.sh <tag>
 name: p069
 services:
@@ -29,6 +29,7 @@ services:
       MODEL_GENERATE: baidu/ernie-5.5-flash-preview:free
       MODEL_FALLBACK: nvidia/nemotron-3.5-lightning:free
       LLM_STRUCTURED_METHOD: function_calling
+      LLM_TIMEOUT_SECONDS: "20"
       TZ: Asia/Ho_Chi_Minh
     volumes: [appdata:/data]
     depends_on: { db: { condition: service_healthy } }
@@ -55,6 +56,7 @@ services:
       MODEL_GENERATE: baidu/ernie-5.5-flash-preview:free
       MODEL_FALLBACK: nvidia/nemotron-3.5-lightning:free
       LLM_STRUCTURED_METHOD: function_calling
+      LLM_TIMEOUT_SECONDS: "20"
       TZ: Asia/Ho_Chi_Minh
     volumes: [school_appdata:/data]
     depends_on: { school-db: { condition: service_healthy } }
