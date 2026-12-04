@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -14,6 +15,8 @@ from src.core.errors import Unauthenticated
 
 _REQUIRED_CLAIMS = ("exp", "iat", "user_id", "tenant_id", "role", "sid", "sst")
 _hasher = PasswordHasher()
+# Bỏ các chữ dễ đọc nhầm khi chép tay (0/O, 1/l/I)
+_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
 _REFRESH = "refresh"
@@ -39,6 +42,10 @@ def new_login(now: datetime | None = None) -> LoginSession:
 
 def login_hard_stop(login: LoginSession, settings: Settings | None = None) -> datetime:
     return login.started + timedelta(days=(settings or get_settings()).refresh_max_days)
+
+
+def new_password() -> str:
+    return "".join(secrets.choice(_PASSWORD_ALPHABET) for _ in range(12))
 
 
 def hash_password(password: str) -> str:
