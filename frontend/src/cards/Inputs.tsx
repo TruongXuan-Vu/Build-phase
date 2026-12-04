@@ -6,7 +6,7 @@ import type { InputValue } from './fill'
 import { messageOf } from './useWrite'
 
 export const FIELD = 'w-full rounded-xl border border-input-edge bg-white px-3 text-base font-normal text-ink disabled:bg-neutral-bg'
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
+export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
 
 export function TeacherPicker({ value, onChange, roles, campusId, label, required }: { value: string; onChange: (id: string) => void; roles?: string[] | null; campusId?: string | null; label: string; required?: boolean }) {
   const q = useApi('/api/v1/users', { query: { limit: 200 } })

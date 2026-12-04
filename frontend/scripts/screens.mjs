@@ -7,7 +7,7 @@ const PAGES = {
   dept_head: ['overview', 'timetable', 'leave', 'mine', 'todo', 'history', 'report'],
   bgh: ['overview', 'timetable', 'leave', 'mine', 'history', 'report', 'audit'],
   principal: ['overview', 'timetable', 'leave', 'history', 'report', 'audit'],
-  admin: ['data', 'timetable', 'report', 'audit'],
+  admin: ['data', 'timetable', 'accounts', 'report', 'audit'],
 }
 const MIN_TAP = 43.5
 

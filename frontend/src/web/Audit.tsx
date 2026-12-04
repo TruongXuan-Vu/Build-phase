@@ -15,7 +15,8 @@ const FIELD = 'min-h-11 rounded-xl border border-line bg-white px-3 text-sm text
 const PAGE = 50
 
 function detail(e: AuditItem, nameOf: (id: string) => string): string {
-  const r = (e.tool_result ?? {}) as { periods?: { teacher_id?: string }[]; reason?: string; note?: string }
+  const r = (e.tool_result ?? {}) as { periods?: { teacher_id?: string }[]; reason?: string; note?: string; name?: string }
+  if (e.action.startsWith('account.')) return `Tài khoản của ${r.name}`
   const n = r.periods?.length ?? 0
   const people = [...new Set((r.periods ?? []).flatMap((p) => (p.teacher_id && nameOf(p.teacher_id) ? [nameOf(p.teacher_id)] : [])))]
   return [n ? `${n} tiết${people.length ? `: ${people.join(', ')}` : ''}` : '', r.reason ?? r.note ?? ''].filter(Boolean).join('. ')
