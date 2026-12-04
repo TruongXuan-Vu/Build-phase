@@ -29,9 +29,11 @@ class CurrentUser:
     campus_id: str | None = None
 
 
-def require_open_login(session: Session, login: LoginSession) -> None:
+def require_open_login(session: Session, user: User, login: LoginSession) -> None:
     if session.get(RevokedLogin, login.id) is not None:
         raise Unauthenticated("Phiên này đã đăng xuất, hãy đăng nhập lại")
+    if login.password_version != user.password_version:
+        raise Unauthenticated("Mật khẩu đã đổi, hãy đăng nhập lại")
 
 
 def get_token_claims(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> TokenClaims:
@@ -43,10 +45,10 @@ def get_token_claims(credentials: HTTPAuthorizationCredentials | None = Depends(
 def get_current_user(
     claims: TokenClaims = Depends(get_token_claims), session: Session = Depends(get_session)
 ) -> CurrentUser:
-    require_open_login(session, claims.login)
     user = session.get(User, claims.user_id)
     if user is None:
         raise Unauthenticated("Tài khoản không tồn tại")
+    require_open_login(session, user, claims.login)
     if user.tenant_id != claims.tenant_id:
         raise Forbidden("Sai tenant")
     if claims.role not in user.all_roles:

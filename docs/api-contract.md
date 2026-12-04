@@ -8,7 +8,7 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 
 ## Quy ước chung
 - Tiền tố `/api/v1`, JSON UTF-8, thời gian ISO 8601, ngày `YYYY-MM-DD`.
-- Xác thực: `Authorization: Bearer <JWT>`. JWT chứa `user_id`, `tenant_id`, `role`, và mã cùng giờ bắt đầu của phiên đăng nhập (`sid`, `sst`).
+- Xác thực: `Authorization: Bearer <JWT>`. JWT chứa `user_id`, `tenant_id`, `role`, mã cùng giờ bắt đầu của phiên đăng nhập (`sid`, `sst`), và số lần mật khẩu đã đổi tính tới lúc đăng nhập (`pv`).
 - Mọi truy vấn tự lọc theo `tenant_id` trong JWT; client không gửi `tenant_id`.
 - **Vai trò của route đọc từ domain pack** (`PACK_PATH`, mặc định `packs/truong-thcs.yaml`), tại thời điểm request: tạo/sửa/gửi/hủy đơn = `approval.requester_roles`; `/assignment`, `/exemption/resolve`, `/makeup`, `/substitutes` = `approval.coordinator_roles`; `/decision` và `/cancel-request/decision` = `approver_role` và `co_approver_role`; `/plan`, `/resubmit` = `approval.coordinator_roles`. Tên vai trò trong tài liệu này (`teacher`, `dept_head`, `bgh`, `principal`) là của pack Trường mẫu; đổi tên chỉ cần sửa YAML, tên cũ nhận `403`. Pack thiếu khóa vai trò bắt buộc hoặc sai thì server **không khởi động** (lỗi nêu đường dẫn khóa). Pack không có khối `substitute` (vd `packs/bo07.yaml`) thì `coordinator_roles` rỗng: các route bố trí trả `403` cho mọi người.
 - Ca ngoài phạm vi xem (khác tenant, khác tổ với tổ trưởng, đơn của người khác với giáo viên) trả `404`, không lộ việc ca có tồn tại. Ban Giám hiệu (`approver_role`, `co_approver_role`) và admin xem cả trường (một cơ sở).
@@ -24,11 +24,12 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 | HTTP | `code` | Khi nào |
 |---|---|---|
 | 400 | `validation_failed` | Thiếu hoặc sai trường |
-| 401 | `unauthenticated` | Chưa đăng nhập, token hết hạn, hoặc phiên đã đăng xuất (kể cả `/chat` và `/chat/resume`) |
+| 401 | `unauthenticated` | Chưa đăng nhập, token hết hạn, phiên đã đăng xuất, hoặc mật khẩu đã đổi sau khi đăng nhập (kể cả `/chat` và `/chat/resume`) |
 | 403 | `forbidden` | Sai vai trò (route), hiệu trưởng cố tạo/gửi đơn, tổ trưởng cố duyệt, đơn của BGH mà người duyệt không phải hiệu trưởng, tự duyệt hoặc tự bố trí đơn của mình, không phải người tạo đơn khi sửa/gửi/hủy, không phải người thay được bố trí, hoặc token lệch tenant |
 | 404 | `not_found` | Không có ca hoặc không được xem (khác tenant, khác tổ, đơn của người khác); `session_id` của `/chat` hoặc `/chat/resume` không phải thread của chính người gọi (kể cả không tồn tại) |
 | 409 | `version_conflict` / `invalid_transition` | Lệch `version` (kể cả người duyệt thứ hai khi đã có người duyệt trước), hoặc chuyển trạng thái không hợp lệ (kể cả sửa ca không còn ở `draft`/`changes_requested`, hủy ca đã duyệt xong, thao tác sai trạng thái) |
 | 422 | `citation_unverified` | Verifier chặn trích dẫn không khớp |
+| 429 | `too_many_attempts` | Nhập sai mật khẩu quá nhiều lần, xem "Giới hạn dò mật khẩu" |
 | 503 | `llm_unavailable` | Hết quota và model dự phòng cũng lỗi; ca không mất |
 
 ## Endpoint
@@ -36,11 +37,24 @@ Backend và frontend dùng contract này làm chuẩn để làm song song. Khi 
 ### Xác thực
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/auth/login` | Nhận `{email, password, role?}`, trả `{access_token, user}`. `user` gồm `id`, `tenant_id`, `email`, `name`, `role` (vai trò ĐANG DÙNG trong phiên), `roles` (`[{role, label}]`, mọi vai trò của người này, vai trò chính trước; người có hơn một vai trò thì màn S0 cho chọn), `teacher_id`, `department`, `campus_id`. Bỏ trống `role` = vai trò chính; gửi vai trò người này không có: `403`. Sai email hoặc mật khẩu: `401` cùng một thông điệp |
+| POST | `/auth/login` | Nhận `{email, password, role?}`, trả `{access_token, user}`. `user` gồm `id`, `tenant_id`, `email`, `name`, `role` (vai trò ĐANG DÙNG trong phiên), `roles` (`[{role, label}]`, mọi vai trò của người này, vai trò chính trước; người có hơn một vai trò thì màn S0 cho chọn), `teacher_id`, `department`, `campus_id`. Bỏ trống `role` = vai trò chính; gửi vai trò người này không có: `403`. Sai email hoặc mật khẩu: `401` cùng một thông điệp; sai quá nhiều lần: `429` |
+| POST | `/auth/change-password` | **Cần Bearer token.** `{current_password, new_password}`: tự đổi mật khẩu, trả như `/auth/login` kèm cookie mới (phiên mới, cùng vai trò đang dùng). Mọi phiên mở trước đó của người này nhận `401`, cả access token và token làm mới. Mật khẩu mới ít nhất 10 ký tự, khác mật khẩu hiện tại, không có quy tắc nào khác. Sai quy tắc hoặc sai mật khẩu hiện tại: `400 validation_failed`, `fields` là `new_password` hoặc `current_password` (không phải `401`, để client không hiểu là hết phiên). Sai mật khẩu hiện tại tính là một lần nhập sai |
 | POST | `/auth/switch-role` | **Cần Bearer token.** `{role}`: cấp token mới cho một vai trò khác của chính người này (không nhập lại mật khẩu), trả như `/auth/login`. Vai trò không có: `403`. Vai trò phụ bị gỡ thì token của vai trò đó nhận `401` |
 | POST | `/auth/refresh` | **Không cần Bearer token; cần cookie và header `X-Requested-With`.** Giữ đăng nhập qua tải lại trang: `/auth/login` và `/auth/switch-role` đặt thêm cookie httpOnly `p069_refresh` (`Path=/api/v1/auth`, `SameSite` theo `AUTH_COOKIE_SAMESITE`, `Secure` khi production hoặc `SameSite=none`) chứa token làm mới; body của hai endpoint đó không đổi. `/auth/refresh` đọc cookie, trả `{access_token, user}` như `/auth/login` cho đúng vai trò đang dùng và thay cookie bằng token mới (gia hạn `REFRESH_EXPIRE_HOURS`, không quá `REFRESH_MAX_DAYS` kể từ lúc đăng nhập). Không có cookie, cookie hết hạn, phiên đã đăng xuất, tài khoản không còn, hoặc vai trò đã bị gỡ: `401 unauthenticated`. Thiếu header `X-Requested-With`: `403 forbidden` (chống CSRF). Token làm mới không dùng làm Bearer được và ngược lại. Hai tab làm mới cùng lúc bằng một cookie đều được: cookie cũ vẫn dùng được tới khi hết hạn hoặc phiên đăng xuất |
 | POST | `/auth/logout` | **Không cần Bearer token; cần header `X-Requested-With`** (thiếu: `403`). Kết thúc phiên đăng nhập của cookie và xóa cookie, trả `204`. Phiên là một lần `/auth/login`; `/auth/refresh` và `/auth/switch-role` cấp token trong cùng phiên. Từ lúc đó mọi token của phiên, gồm access token và các bản bị chép, nhận `401`; phiên khác của cùng người vẫn dùng được. Cookie đã hết hạn vẫn kết thúc được phiên của nó. Không có cookie thì không biết phiên nào, server chỉ trả `204`. Gọi lại nhiều lần vẫn `204`. Server lưu phiên đã đăng xuất ở bảng `revoked_logins` tới hạn tổng của phiên (`REFRESH_MAX_DAYS` kể từ lúc đăng nhập); dòng quá hạn bị xóa ở lần đăng xuất sau. Token phát trước bản có bảng này không có `sid`, nên sau khi nâng cấp mọi người phải đăng nhập lại một lần |
 | GET | `/me` | Thông tin người dùng và vai trò (cùng các trường như `user` ở trên, gồm `roles`, `department`, `campus_id`) |
+
+**Giới hạn dò mật khẩu.** Trong 15 phút, 5 lần sai cho cùng một tên đăng nhập từ cùng một địa chỉ, hoặc 20 lần sai cho cùng một tên đăng nhập từ mọi địa chỉ, thì `/auth/login` và `/auth/change-password` trả `429 too_many_attempts` cho tên đó, kể cả khi mật khẩu đúng; `message` ghi còn bao nhiêu phút. Lần bị từ chối không tính thêm. Không giới hạn theo địa chỉ, vì cả trường dùng chung một địa chỉ. Tên đăng nhập không tồn tại trả lời y như tên có thật. Đăng nhập được hoặc tự đổi mật khẩu được thì xóa các lần sai của tên đó ở địa chỉ đó; quản trị cấp lại mật khẩu thì xóa ở mọi địa chỉ. Các lần sai nằm ở bảng `login_failures`, dùng chung cho mọi tiến trình.
+
+### Tài khoản
+Chỉ `admin`, trong trường của mình; vai trò khác: `403`.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/accounts` | `[{id, name, role_labels, department, email, last_login_at}]`, mọi tài khoản của trường, xếp theo tên. `email` là tên đăng nhập. `last_login_at` là lần `/auth/login` thành công gần nhất, `null` là chưa đăng nhập |
+| POST | `/users/{id}/reset-password` | Máy chủ tạo mật khẩu 12 ký tự không có chữ dễ đọc nhầm và trả `{password}` đúng một lần, chỉ lưu bản băm. Mọi phiên của người đó nhận `401`. Người của trường khác hoặc không có: `404`. Chính mình: `403` (dùng `/auth/change-password`) |
+
+Nhật ký ghi `account.change_password` và `account.reset_password`, `tool_result` là `{user_id, name}` của tài khoản bị đổi; không có mật khẩu hay bản băm.
 
 ### Danh bạ trong trường (T-045) — chọn theo tên thay vì gõ id
 | Method | Path | Vai trò | Mô tả |

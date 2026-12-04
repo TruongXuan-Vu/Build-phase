@@ -26,6 +26,7 @@ _REFRESH = "refresh"
 class LoginSession:
     id: str
     started: datetime
+    password_version: int = 0
 
 
 @dataclass(frozen=True)
@@ -36,8 +37,8 @@ class TokenClaims:
     login: LoginSession
 
 
-def new_login(now: datetime | None = None) -> LoginSession:
-    return LoginSession(uuid4().hex, (now or datetime.now(UTC)).replace(microsecond=0))
+def new_login(now: datetime | None = None, *, password_version: int = 0) -> LoginSession:
+    return LoginSession(uuid4().hex, (now or datetime.now(UTC)).replace(microsecond=0), password_version)
 
 
 def login_hard_stop(login: LoginSession, settings: Settings | None = None) -> datetime:
@@ -81,6 +82,7 @@ def create_access_token(
         "role": role,
         "sid": login.id,
         "sst": int(login.started.timestamp()),
+        "pv": login.password_version,
         "iat": issued,
         "exp": min(issued + timedelta(minutes=s.jwt_expire_minutes), login_hard_stop(login, s)),
     }
@@ -98,9 +100,14 @@ def _decode(
         options={"require": list(_REQUIRED_CLAIMS), "verify_exp": verify_exp},
     )
     names = [data[k] for k in ("user_id", "tenant_id", "role", "sid")]
-    if data.get("typ") != typ or not all(isinstance(v, str) and v for v in names) or not isinstance(data["sst"], int):
+    numbers = [data["sst"], data.get("pv", 0)]
+    if (
+        data.get("typ") != typ
+        or not all(isinstance(v, str) and v for v in names)
+        or not all(isinstance(v, int) for v in numbers)
+    ):
         raise jwt.InvalidTokenError
-    login = LoginSession(data["sid"], datetime.fromtimestamp(data["sst"], UTC))
+    login = LoginSession(data["sid"], datetime.fromtimestamp(numbers[0], UTC), numbers[1])
     if login_hard_stop(login, s) <= (now or datetime.now(UTC)):
         raise jwt.ExpiredSignatureError
     return TokenClaims(data["user_id"], data["tenant_id"], data["role"], login)
@@ -139,6 +146,7 @@ def create_refresh_token(
         "role": role,
         "sid": login.id,
         "sst": int(login.started.timestamp()),
+        "pv": login.password_version,
         "iat": issued,
         "exp": issued + refresh_lifetime(login, s, issued),
     }

@@ -7,7 +7,7 @@ from src.core.fsm import Action
 from src.core.labels import AUDIT_ACTION_LABELS
 
 SRC = Path(__file__).resolve().parents[1] / "src"
-WRITTEN = re.compile(r"""action=["']((?:case|cover|handover|datachange)\.[a-z_]+)["']""")
+WRITTEN = re.compile(r"""action=["']((?:case|cover|handover|datachange|account)\.[a-z_]+)["']""")
 RECORDED = {m for f in SRC.rglob("*.py") for m in WRITTEN.findall(f.read_text(encoding="utf-8"))}
 
 

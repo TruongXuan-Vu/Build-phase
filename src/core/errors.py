@@ -61,6 +61,11 @@ class CitationUnverified(ApiError):
     code = "citation_unverified"
 
 
+class TooManyAttempts(ApiError):
+    status_code = 429
+    code = "too_many_attempts"
+
+
 class LlmUnavailable(ApiError):
     status_code = 503
     code = "llm_unavailable"
