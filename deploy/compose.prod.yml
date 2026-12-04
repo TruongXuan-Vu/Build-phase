@@ -1,7 +1,8 @@
 # Hai bản ứng dụng trên một máy ảo, mỗi bản một database và một khóa riêng. Chỉ Caddy mở ra internet.
 # - backend + db: bản DEMO. APP_ENV không phải production vì dữ liệu mẫu dùng mật khẩu công khai trong repo.
-# - school + school-db: bản CỦA TRƯỜNG, dữ liệu thật, nạp bằng deploy/seed_school.sh. Trợ lý chỉ bật khi .env.prod có
-#   SCHOOL_OPENAI_API_KEY (Kilo miễn phí: "anonymous"); bật là nội dung chat, gồm tên và lý do nghỉ, được gửi tới Kilo.
+# - school + school-db: bản CỦA TRƯỜNG, dữ liệu thật, nạp bằng deploy/with_school_db.sh. Trợ lý chỉ bật khi .env.prod có
+#   SCHOOL_OPENAI_API_KEY; bật là nội dung chat, gồm tên và lý do nghỉ, được gửi tới nhà cung cấp mô hình.
+# Mô hình: mặc định gọi thẳng Kilo không tài khoản (bị giới hạn lượt theo địa chỉ máy); deploy/magpie.sh chuyển sang Magpie.
 # Triển khai: deploy/deploy.sh <tag>
 name: p069
 services:
@@ -23,14 +24,15 @@ services:
       AUTH_COOKIE_SECURE: "true"
       CORS_ORIGINS: https://${SITE:?}
       DATABASE_URL: postgresql+psycopg://p069:${POSTGRES_PASSWORD}@db:5432/p069
-      OPENAI_BASE_URL: https://api.kilo.ai/api/gateway
+      OPENAI_BASE_URL: ${LLM_BASE_URL:-https://api.kilo.ai/api/gateway}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-anonymous}
-      MODEL_CLASSIFY: baidu/ernie-5.5-flash-preview:free
-      MODEL_GENERATE: baidu/ernie-5.5-flash-preview:free
-      MODEL_FALLBACK: nvidia/nemotron-3.5-lightning:free
+      MODEL_CLASSIFY: ${MODEL:-baidu/ernie-5.5-flash-preview:free}
+      MODEL_GENERATE: ${MODEL:-baidu/ernie-5.5-flash-preview:free}
+      MODEL_FALLBACK: ${MODEL_FALLBACK:-nvidia/nemotron-3.5-lightning:free}
       LLM_STRUCTURED_METHOD: function_calling
       LLM_TIMEOUT_SECONDS: "20"
       TZ: Asia/Ho_Chi_Minh
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [appdata:/data]
     depends_on: { db: { condition: service_healthy } }
     restart: unless-stopped
@@ -50,14 +52,15 @@ services:
       JWT_SECRET: ${SCHOOL_JWT_SECRET:?}
       CORS_ORIGINS: https://${SCHOOL_SITE:?}
       DATABASE_URL: postgresql+psycopg://p069:${SCHOOL_POSTGRES_PASSWORD}@school-db:5432/p069
-      OPENAI_BASE_URL: https://api.kilo.ai/api/gateway
+      OPENAI_BASE_URL: ${LLM_BASE_URL:-https://api.kilo.ai/api/gateway}
       OPENAI_API_KEY: ${SCHOOL_OPENAI_API_KEY:-}
-      MODEL_CLASSIFY: baidu/ernie-5.5-flash-preview:free
-      MODEL_GENERATE: baidu/ernie-5.5-flash-preview:free
-      MODEL_FALLBACK: nvidia/nemotron-3.5-lightning:free
+      MODEL_CLASSIFY: ${MODEL:-baidu/ernie-5.5-flash-preview:free}
+      MODEL_GENERATE: ${MODEL:-baidu/ernie-5.5-flash-preview:free}
+      MODEL_FALLBACK: ${MODEL_FALLBACK:-nvidia/nemotron-3.5-lightning:free}
       LLM_STRUCTURED_METHOD: function_calling
       LLM_TIMEOUT_SECONDS: "20"
       TZ: Asia/Ho_Chi_Minh
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [school_appdata:/data]
     depends_on: { school-db: { condition: service_healthy } }
     restart: unless-stopped

@@ -1,0 +1,16 @@
+# Gateway LLM Magpie trên máy ảo, cài bằng deploy/magpie.sh install. Cổng gọi mô hình (3425) nghe ở mạng docker của máy, trang quản lý
+# (3430) nghe ở 127.0.0.1: không cổng nào mở ra internet.
+[Unit]
+Description=Magpie LLM gateway
+After=network-online.target docker.service
+Wants=network-online.target
+[Service]
+User=magpie
+Environment=MAGPIE_ADDR=172.17.0.1:3425
+EnvironmentFile=/etc/magpie.env
+ExecStart=/usr/local/bin/magpie web --no-open --gateway --addr 127.0.0.1:3430
+Restart=always
+RestartSec=5
+MemoryMax=600M
+[Install]
+WantedBy=multi-user.target

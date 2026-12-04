@@ -7,6 +7,7 @@
 #   gcloud compute instances delete p069-vm --zone asia-southeast1-b
 #   gcloud compute addresses delete p069-ip --region asia-southeast1
 #   gcloud compute firewall-rules delete p069-web
+#   gcloud compute resource-policies delete p069-daily --region asia-southeast1   (và các ảnh chụp: gcloud compute snapshots list)
 set -euo pipefail
 
 TAG="${1:?thiếu tag, ví dụ: deploy/deploy.sh v1.0.0}"
@@ -45,7 +46,16 @@ git archive "$TAG" | vm 'rm -rf ~/p069/app.new && mkdir ~/p069/app.new && tar -x
 vm "set -e
 cd ~/p069 && rm -rf app && mv app.new app
 sudo SITE=$SITE SCHOOL_SITE=$SCHOOL_SITE docker compose -f app/deploy/compose.prod.yml --env-file .env.prod up -d --build --remove-orphans
-sudo docker image prune -f >/dev/null"
+sudo docker image prune -f >/dev/null
+printf '[Unit]\nDescription=Sao luu database cua truong\n[Service]\nType=oneshot\nExecStart=%s/p069/app/deploy/backup.sh\n' \"\$HOME\" | sudo tee /etc/systemd/system/p069-backup.service >/dev/null
+printf '[Timer]\nOnCalendar=*-*-* 01:30:00 Asia/Ho_Chi_Minh\nPersistent=true\n[Install]\nWantedBy=timers.target\n' | sudo tee /etc/systemd/system/p069-backup.timer >/dev/null
+sudo systemctl daemon-reload && sudo systemctl enable --now p069-backup.timer"
+
+gcloud compute resource-policies describe p069-daily --region "$REGION" >/dev/null 2>&1 ||
+  gcloud compute resource-policies create snapshot-schedule p069-daily --region "$REGION" --daily-schedule --start-time 19:00 \
+    --max-retention-days 14 --on-source-disk-delete keep-auto-snapshots
+gcloud compute disks describe "$VM" --zone "$ZONE" --format 'value(resourcePolicies)' | grep -q p069-daily ||
+  gcloud compute disks add-resource-policies "$VM" --zone "$ZONE" --resource-policies p069-daily
 
 for site in "$SITE" "$SCHOOL_SITE"; do
   for _ in $(seq 60); do curl -fsS -o /dev/null "https://$site/health" 2>/dev/null && break; sleep 5; done

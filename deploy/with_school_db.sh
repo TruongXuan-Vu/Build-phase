@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Nạp dữ liệu THẬT (JSON của scripts/import_school.py) vào bản của trường trên máy ảo: deploy/seed_school.sh data/school_<ngày>.json
-# Đi qua đường hầm SSH: file JSON và file mật khẩu chỉ nằm trên máy này. Chạy lại an toàn, xem scripts/seed_school.py.
+# Chạy một script trên database THẬT của trường qua đường hầm SSH; file tên và mật khẩu chỉ nằm trên máy này.
+#   deploy/with_school_db.sh scripts/seed_school.py data/school_<ngày>.json      nạp JSON của scripts/import_school.py
+#   deploy/with_school_db.sh scripts/add_admin.py --email quantri@demo.vn --name "Quản trị"
 set -euo pipefail
 
-JSON="${1:?thiếu file JSON}"
+[ $# -gt 0 ] || { echo "thiếu script cần chạy" >&2; exit 1; }
 ZONE=asia-southeast1-b
 VM=p069-vm
 PORT="${TUNNEL_PORT:-5599}"
@@ -20,4 +21,4 @@ trap 'pkill -P $TUNNEL 2>/dev/null || true; kill $TUNNEL 2>/dev/null || true' EX
 for _ in $(seq 30); do (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null && break; sleep 1; done
 
 umask 077
-DATABASE_URL="postgresql+psycopg://p069:$PASSWORD@127.0.0.1:$PORT/p069" "$PYTHON" scripts/seed_school.py "$JSON"
+DATABASE_URL="postgresql+psycopg://p069:$PASSWORD@127.0.0.1:$PORT/p069" "$PYTHON" "$@"
