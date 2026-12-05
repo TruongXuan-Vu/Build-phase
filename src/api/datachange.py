@@ -26,6 +26,7 @@ class DataChangeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str | None = Field(default=None, max_length=500)
+    reason: str | None = Field(default=None, max_length=500)
     kind: Literal["reassign", "move_period", "add_teacher"] | None = None
     effective_from: date | None = None
     class_id: str | None = Field(default=None, max_length=32)
@@ -48,6 +49,7 @@ class DataChangeOut(BaseModel):
     status: str
     effective_from: date
     source_text: str | None
+    reason: str | None
     params: dict[str, Any]
     diff: list[dict[str, str]]
     checks: dict[str, Any]
@@ -62,13 +64,14 @@ class DataChangeOut(BaseModel):
     closed_at: datetime | None
 
 
-def _out(c: DataChange) -> DataChangeOut:
+def _out(c: DataChange, *, show_reason: bool = True) -> DataChangeOut:
     return DataChangeOut(
         id=c.id,
         kind=c.kind,
         status=c.status,
         effective_from=c.effective_from,
         source_text=c.source_text,
+        reason=c.reason if show_reason else None,
         params=c.params or {},
         diff=c.diff or [],
         checks=c.checks or {},
@@ -107,7 +110,7 @@ def notices(
     user: CurrentUser = Depends(get_current_user), session: Session = Depends(get_session)
 ) -> list[DataChangeOut]:
     """Mọi người đăng nhập: chỉ thấy thay đổi đã áp dụng mà mình được báo."""
-    return [_out(c) for c in svc.notices_for(session, user)]
+    return [_out(c, show_reason=False) for c in svc.notices_for(session, user)]
 
 
 @router.get("/{change_id}", response_model=DataChangeOut)

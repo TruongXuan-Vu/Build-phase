@@ -1820,6 +1820,8 @@ export interface components {
         DataChangeIn: {
             /** Text */
             text?: string | null;
+            /** Reason */
+            reason?: string | null;
             /** Kind */
             kind?: ("reassign" | "move_period" | "add_teacher") | null;
             /** Effective From */
@@ -1864,6 +1866,8 @@ export interface components {
             effective_from: string;
             /** Source Text */
             source_text: string | null;
+            /** Reason */
+            reason: string | null;
             /** Params */
             params: {
                 [key: string]: unknown;

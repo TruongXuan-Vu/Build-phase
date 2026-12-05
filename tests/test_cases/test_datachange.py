@@ -103,6 +103,7 @@ async def test_proposal_has_before_after_and_checks(client, auth):
     assert c["checks"]["can_apply"] is True and c["checks"]["clashes"] == []
     assert c["checks"]["workload"] == {"teacher_id": "u-teacher2", "before": 1, "after": 3, "limit": 19, "over": False}
     assert c["params"]["to_teacher_id"] == "u-teacher2" and c["source_text"] == TEXT
+    assert c["reason"] is None
 
 
 async def test_clash_with_the_new_teachers_timetable_blocks_apply(client, auth, timetable):
@@ -135,17 +136,26 @@ def test_weekly_limit_comes_from_the_pack_with_19_as_default():
 
 
 async def test_apply_changes_the_timetable_from_the_effective_date_and_notifies(client, auth, engine):
-    c = await propose(client, auth)
+    reason = "Cập nhật phân công chuyên môn"
+    c = await propose(client, auth, {"text": TEXT, "reason": f" {reason} "})
+    assert c["reason"] == reason
+    assert "reason" not in c["params"]
     r = await client.post(f"{DC}/{c['id']}/apply", headers=auth("u-admin"))
     assert r.status_code == 200, r.text
     applied = r.json()
     assert applied["status"] == "applied" and applied["can_revert"] is True
+    assert applied["reason"] == reason
+    history = await client.get(DC, headers=auth("u-admin"))
+    assert history.status_code == 200 and history.json()[0]["reason"] == reason
     assert set(applied["notified"]) == {"u-teacher", "u-teacher2"}
     assert slots_on(engine, date(2026, 12, 13)) == [("u-teacher", 1, 1), ("u-teacher", 3, 2)]
     assert slots_on(engine, date(2026, 12, 14)) == [("u-teacher2", 1, 1), ("u-teacher2", 3, 2)]
     # giáo viên liên quan thấy thông báo; người không liên quan thì không
     mine = (await client.get(f"{DC}/notices", headers=auth("u-teacher2"))).json()
     assert [n["id"] for n in mine] == [c["id"]]
+    assert mine[0]["reason"] is None and "reason" not in mine[0]["params"]
+    private_record = await client.get(f"{DC}/{c['id']}", headers=auth("u-teacher2"))
+    assert private_record.status_code == 403
     assert (await client.get(f"{DC}/notices", headers=auth("u-teacher3"))).json() == []
     actions = [i["action"] for i in (await client.get(f"{API}/audit", headers=auth("u-admin"))).json()["items"]]
     assert actions[:2] == ["datachange.apply", "datachange.propose"]

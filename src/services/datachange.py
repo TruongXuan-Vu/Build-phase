@@ -495,7 +495,9 @@ def preview(session: Session, user: CurrentUser, pack: Any, params: dict[str, An
 
 
 def propose(session: Session, user: CurrentUser, pack: Any, raw: dict[str, Any]) -> DataChange:
-    params, text = normalize(session, user, raw)
+    change_input = dict(raw)
+    reason = (change_input.pop("reason", None) or "").strip() or None
+    params, text = normalize(session, user, change_input)
     pv = preview(session, user, pack, params)
     change = DataChange(
         id=uuid.uuid4().hex,
@@ -504,6 +506,7 @@ def propose(session: Session, user: CurrentUser, pack: Any, raw: dict[str, Any])
         status="proposed",
         effective_from=params["effective_from"],
         source_text=text[:500] if text else None,
+        reason=reason,
         params=_jsonable(params),
         diff=pv.diff,
         checks=pv.checks(),
