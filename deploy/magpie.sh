@@ -47,8 +47,6 @@ systemctl is-active magpie'
   use)
     MODEL="${2:?thiếu mô hình chính}" FALLBACK="${3:?thiếu mô hình dự phòng}"
     [[ "$MODEL$FALLBACK" =~ ^[A-Za-z0-9._:/@-]+$ ]] || { echo "tên mô hình lạ" >&2; exit 1; }
-    IP="$(gcloud compute addresses describe p069-ip --region "${ZONE%-*}" --format 'value(address)')"
-    SITE="${IP//./-}.sslip.io"
     vm "set -e; umask 077; cd ~/p069; . ./.env.prod
 for m in '$MODEL' '$FALLBACK'; do
   code=\$(curl -s -m 60 -o /tmp/magpie-thu -w '%{http_code}' -H \"Authorization: Bearer \$MAGPIE_KEY\" -H 'Content-Type: application/json' \
@@ -60,7 +58,7 @@ rm -f /tmp/magpie-thu
 grep -vE '^(LLM_BASE_URL|OPENAI_API_KEY|SCHOOL_OPENAI_API_KEY|MODEL|MODEL_FALLBACK)=' .env.prod >.env.new
 printf 'LLM_BASE_URL=http://host.docker.internal:3425/v1\nOPENAI_API_KEY=%s\nSCHOOL_OPENAI_API_KEY=%s\nMODEL=%s\nMODEL_FALLBACK=%s\n' \"\$MAGPIE_KEY\" \"\$MAGPIE_KEY\" '$MODEL' '$FALLBACK' >>.env.new
 mv .env.new .env.prod
-sudo SITE=$SITE SCHOOL_SITE=truong-$SITE docker compose -f app/deploy/compose.prod.yml --env-file .env.prod up -d backend school"
+sudo docker compose -f app/deploy/compose.prod.yml --env-file .env.prod up -d backend school"
     ;;
   *)
     sed -n '2,7p' "$(basename "${BASH_SOURCE[0]}")"

@@ -68,7 +68,7 @@ services:
     restart: unless-stopped
   caddy:
     image: caddy:2-alpine
-    environment: { SITE: "${SITE:?}", SCHOOL_SITE: "${SCHOOL_SITE:?}" }
+    environment: { SITE: "${SITE:?}", SCHOOL_SITE: "${SCHOOL_SITE:?}", OLD_SITE: "${OLD_SITE:?}", OLD_SCHOOL_SITE: "${OLD_SCHOOL_SITE:?}" }
     ports: ["80:80", "443:443"]
     volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
     depends_on: [backend, school]
