@@ -177,14 +177,14 @@ function LeaveFlow({ cases, draft, openId, typeName, create }: { cases: CaseOut[
   const draftId = draft?.id
   useEffect(() => { if (draftId) setAt(DRAFT) }, [draftId])
   return (
-    <section className="surface p-3" aria-label="Các đơn nghỉ của bạn">
-      <div className="rounded-2xl bg-neutral-bg p-3">
-        <CoverFlow items={items} idx={idx} setIdx={(n) => setAt(items[n].id)} keyOf={(it) => it.id} labelOf={name} label="Các đơn nghỉ của bạn" height="clamp(320px, calc(100dvh - 290px), 460px)" width={480}
+    <section className="surface flex min-h-0 flex-1 flex-col p-3" aria-label="Các đơn nghỉ của bạn">
+      <div className="flex min-h-0 flex-1 flex-col justify-center rounded-2xl bg-neutral-bg p-3">
+        <CoverFlow items={items} idx={idx} setIdx={(n) => setAt(items[n].id)} keyOf={(it) => it.id} labelOf={name} label="Các đơn nghỉ của bạn" height="clamp(320px, calc(100dvh - 290px), 560px)" width={480}
           render={(it, i) => (
             <button type="button" data-mine={it.id} onClick={() => go('mine', it.id)} aria-label={it.draft ? `${name(it)}. Xem, sửa và tạo đơn` : `${name(it)}, ${badgeOf(it.c)[0]}. Mở chi tiết`} className="block h-full w-full rounded-2xl text-left">{it.draft ? <DraftFace card={it.draft} /> : <LeaveFace c={it.c} type={typeName(it.c)} near={Math.abs(i - idx) <= 1} />}</button>
           )} />
       </div>
-      <div className="mt-3 flex justify-center">{create}</div>
+      <div className="mt-3 flex shrink-0 justify-center">{create}</div>
       {opened && createPortal(
         <Dialog wide title={`${typeName(opened)} · ${fmtRange(opened.date_from, opened.date_to)}`} onClose={() => go('mine')} actions={<Button onClick={() => go('mine')}>Đóng</Button>}>
           <div className="space-y-3"><Stepper state={opened.state} /><ThreadCards key={opened.id} threadId={threadOf(opened)} /></div>
@@ -232,7 +232,7 @@ export function MinePage({ id, mobile }: { id: string | null; mobile?: boolean }
   const draft = made && !made.caseId && !made.dropped ? made.card : null
   const create = <Button v="primary" icon="edit" data-action="new_leave" onClick={() => setCreating(true)}>Tạo đơn</Button>
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 flex-col gap-3">
       <Loaded q={q} label="đơn của bạn" height="h-96">{(all) => {
         const items = all.filter((c) => c.requester_id === me.id).sort((a, b) => a.date_from.localeCompare(b.date_from) || a.created_at.localeCompare(b.created_at))
         if (!items.length && !draft) return <EmptyState icon="file" title="Bạn chưa có đơn nghỉ nào" text='Nói với Trợ lý một câu, ví dụ "Em xin nghỉ thứ Ba tuần sau vì đi khám bệnh", hoặc tạo đơn ở đây.' action={create} />
