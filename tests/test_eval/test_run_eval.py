@@ -131,8 +131,15 @@ async def test_llm_run_asks_the_servers_agent(monkeypatch, tmp_path):
     monkeypatch.setattr(graph, "default_fns", lambda: (spy, echo_generate))
     _paths(monkeypatch, tmp_path)
     assert await run_eval.main("bo07", strict=False, llm=True) == 0
-    cases = (ROOT / "eval" / "datasets" / "bo07_assistant_cases.jsonl").read_text(encoding="utf-8").splitlines()
-    assert len(asked) >= 3 * len(cases)  # 3 lượt, mỗi ca ít nhất một vòng suy luận
+    cases = [
+        json.loads(line)
+        for line in (ROOT / "eval" / "datasets" / "bo07_assistant_cases.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    non_injection = [c for c in cases if c["category"] != "injection"]
+    injection_queries = {c["query"] for c in cases if c["category"] == "injection"}
+    assert len(asked) >= 3 * len(non_injection)
+    assert not (set(asked) & injection_queries)
     assert "| bo07: Trợ lý dưới pack doanh nghiệp |" in (tmp_path / "report_llm.md").read_text(encoding="utf-8")
 
 

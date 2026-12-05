@@ -110,8 +110,8 @@ async def chat(
             await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, response.response)
         return response
     except Exception as exc:
-        logger.error("FAILED /chat — %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        logger.exception("FAILED /chat session=%s", session_id)
+        raise HTTPException(status_code=500, detail=chat_stream.ERROR_MESSAGE) from exc
 
 
 @router.post("/chat/stream")
