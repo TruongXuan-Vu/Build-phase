@@ -130,18 +130,22 @@ async def test_tracing_enabled_exports_env_and_health_hides_key(client, monkeypa
     monkeypatch.setattr(s, "langchain_project", "p069-demo")
     monkeypatch.setattr(s, "langchain_endpoint", "https://eu.api.smith.langchain.com")
 
-    assert llm.configure_tracing(s) is True
-    assert os.environ["LANGCHAIN_TRACING_V2"] == "true"
-    assert os.environ["LANGSMITH_TRACING"] == "true"
-    assert os.environ["LANGCHAIN_API_KEY"] == "lsv2_pt_secret_key_12345"
-    assert os.environ["LANGSMITH_PROJECT"] == "p069-demo"
-    assert os.environ["LANGCHAIN_ENDPOINT"] == "https://eu.api.smith.langchain.com"
-    assert os.environ["LANGSMITH_ENDPOINT"] == "https://eu.api.smith.langchain.com"
+    try:
+        assert llm.configure_tracing(s) is True
+        assert os.environ["LANGCHAIN_TRACING_V2"] == "true"
+        assert os.environ["LANGSMITH_TRACING"] == "true"
+        assert os.environ["LANGCHAIN_API_KEY"] == "lsv2_pt_secret_key_12345"
+        assert os.environ["LANGSMITH_PROJECT"] == "p069-demo"
+        assert os.environ["LANGCHAIN_ENDPOINT"] == "https://eu.api.smith.langchain.com"
+        assert os.environ["LANGSMITH_ENDPOINT"] == "https://eu.api.smith.langchain.com"
 
-    body = (await client.get("/health")).json()
-    assert body["tracing"] == "langsmith"
-    assert body["tracing_project"] == "p069-demo"
-    assert "lsv2_pt_secret" not in str(body)
+        body = (await client.get("/health")).json()
+        assert body["tracing"] == "langsmith"
+        assert body["tracing_project"] == "p069-demo"
+        assert "lsv2_pt_secret" not in str(body)
+    finally:
+        monkeypatch.setattr(s, "langchain_tracing_v2", False)
+        llm.configure_tracing(s)
 
 
 def test_chat_config_sets_run_name_tags_and_non_pii_metadata():
