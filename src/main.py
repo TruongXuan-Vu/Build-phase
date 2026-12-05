@@ -18,7 +18,7 @@ from src.api.timetable import router as timetable_router
 from src.config import get_settings
 from src.core.approval_config import get_approval_config
 from src.core.errors import register_error_handlers
-from src.services.llm import is_placeholder, mode_info
+from src.services.llm import configure_tracing, is_placeholder, mode_info, tracing_info
 
 
 @asynccontextmanager
@@ -34,8 +34,11 @@ async def lifespan(app: FastAPI):
         )
     else:
         print("Trợ lý: tắt (chưa có OPENAI_API_KEY thật); phần còn lại của ứng dụng chạy bình thường")
+    tracing_on = configure_tracing(settings)
     if settings.langchain_tracing_v2 and is_placeholder(settings.langchain_api_key):
         print("Cảnh báo: LANGCHAIN_TRACING_V2=true nhưng LANGCHAIN_API_KEY là chuỗi mẫu; đặt LANGCHAIN_TRACING_V2=false")
+    elif tracing_on:
+        print(f"Tracing: LangSmith (project={settings.langchain_project.strip() or 'ai20k-agent'})")
     from src.services import policy_index
 
     asyncio.get_running_loop().run_in_executor(None, policy_index.active_index)
@@ -89,7 +92,7 @@ async def health():
     from src.packs import get_pack
     from src.services import policy_index
 
-    return {"status": "ok", "env": settings.app_env, **mode_info(), **policy_index.status(get_pack())}
+    return {"status": "ok", "env": get_settings().app_env, **mode_info(), **tracing_info(), **policy_index.status(get_pack())}
 
 
 def mount_frontend(application: FastAPI, dist: str | None) -> bool:

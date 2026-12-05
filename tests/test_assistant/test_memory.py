@@ -433,6 +433,7 @@ async def test_remember_and_habit_messages_are_saved_immediately(client, auth, e
 
 
 async def test_opening_conversation_compacts_overdue_messages(client, auth, engine, monkeypatch):
+    monkeypatch.setattr("src.services.llm.llm_enabled", lambda: False)
     old = datetime.now(UTC) - timedelta(days=10)
     seed(
         engine,

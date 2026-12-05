@@ -1,9 +1,10 @@
+import os
 from typing import Any, Literal
 from urllib.parse import urlparse
 
 from langchain_openai import ChatOpenAI
 
-from src.config import get_settings
+from src.config import Settings, get_settings
 
 TaskType = Literal["classify", "generate", "judge"]
 
@@ -24,6 +25,50 @@ def is_placeholder(key: str) -> bool:
 
 def llm_enabled() -> bool:
     return not is_placeholder(get_settings().openai_api_key)
+
+
+def tracing_enabled(settings: Settings | None = None) -> bool:
+    s = settings or get_settings()
+    return bool(s.langchain_tracing_v2 and not is_placeholder(s.langchain_api_key))
+
+
+def _clear_langsmith_env_cache() -> None:
+    try:
+        from langsmith.utils import get_env_var
+
+        if hasattr(get_env_var, "cache_clear"):
+            get_env_var.cache_clear()
+    except ImportError:
+        pass
+
+
+def configure_tracing(settings: Settings | None = None) -> bool:
+    s = settings or get_settings()
+    if not tracing_enabled(s):
+        os.environ["LANGCHAIN_TRACING_V2"] = "false"
+        os.environ["LANGSMITH_TRACING"] = "false"
+        _clear_langsmith_env_cache()
+        return False
+    key = s.langchain_api_key.strip()
+    project = s.langchain_project.strip() or "ai20k-agent"
+    os.environ["LANGCHAIN_TRACING_V2"] = "true"
+    os.environ["LANGSMITH_TRACING"] = "true"
+    os.environ["LANGCHAIN_API_KEY"] = key
+    os.environ["LANGSMITH_API_KEY"] = key
+    os.environ["LANGCHAIN_PROJECT"] = project
+    os.environ["LANGSMITH_PROJECT"] = project
+    if endpoint := s.langchain_endpoint.strip():
+        os.environ["LANGCHAIN_ENDPOINT"] = endpoint
+        os.environ["LANGSMITH_ENDPOINT"] = endpoint
+    _clear_langsmith_env_cache()
+    return True
+
+
+def tracing_info(settings: Settings | None = None) -> dict[str, object]:
+    s = settings or get_settings()
+    if not tracing_enabled(s):
+        return {"tracing": "disabled", "tracing_project": None}
+    return {"tracing": "langsmith", "tracing_project": s.langchain_project.strip() or "ai20k-agent"}
 
 
 def mode_info() -> dict[str, object]:

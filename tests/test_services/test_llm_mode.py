@@ -91,3 +91,85 @@ def test_health_label_never_shows_credentials_in_the_base_url(monkeypatch):
     assert llm.provider_label() == "openai-compatible (llm.example.com:8443)"
     monkeypatch.setattr(get_settings(), "openai_base_url", "nguoi:matkhau@llm.example.com")
     assert "matkhau" not in llm.provider_label()
+
+
+def test_tracing_disabled_when_flag_false_or_placeholder_key(monkeypatch):
+    import os
+
+    s = get_settings()
+    monkeypatch.setenv("LANGCHAIN_TRACING_V2", "true")
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setattr(s, "langchain_tracing_v2", False)
+    monkeypatch.setattr(s, "langchain_api_key", "lsv2_pt_real_looking_key")
+    assert llm.configure_tracing(s) is False
+    assert os.environ["LANGCHAIN_TRACING_V2"] == "false"
+    assert os.environ["LANGSMITH_TRACING"] == "false"
+    assert llm.tracing_info(s) == {"tracing": "disabled", "tracing_project": None}
+
+    monkeypatch.setattr(s, "langchain_tracing_v2", True)
+    monkeypatch.setattr(s, "langchain_api_key", "your-key-here")
+    assert llm.configure_tracing(s) is False
+    assert os.environ["LANGCHAIN_TRACING_V2"] == "false"
+    assert llm.tracing_info(s) == {"tracing": "disabled", "tracing_project": None}
+
+
+async def test_tracing_enabled_exports_env_and_health_hides_key(client, monkeypatch):
+    import os
+
+    s = get_settings()
+    monkeypatch.delenv("LANGCHAIN_TRACING_V2", raising=False)
+    monkeypatch.delenv("LANGSMITH_TRACING", raising=False)
+    monkeypatch.delenv("LANGCHAIN_API_KEY", raising=False)
+    monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
+    monkeypatch.delenv("LANGCHAIN_PROJECT", raising=False)
+    monkeypatch.delenv("LANGSMITH_PROJECT", raising=False)
+    monkeypatch.delenv("LANGCHAIN_ENDPOINT", raising=False)
+    monkeypatch.delenv("LANGSMITH_ENDPOINT", raising=False)
+    monkeypatch.setattr(s, "langchain_tracing_v2", True)
+    monkeypatch.setattr(s, "langchain_api_key", "lsv2_pt_secret_key_12345")
+    monkeypatch.setattr(s, "langchain_project", "p069-demo")
+    monkeypatch.setattr(s, "langchain_endpoint", "https://eu.api.smith.langchain.com")
+
+    assert llm.configure_tracing(s) is True
+    assert os.environ["LANGCHAIN_TRACING_V2"] == "true"
+    assert os.environ["LANGSMITH_TRACING"] == "true"
+    assert os.environ["LANGCHAIN_API_KEY"] == "lsv2_pt_secret_key_12345"
+    assert os.environ["LANGSMITH_PROJECT"] == "p069-demo"
+    assert os.environ["LANGCHAIN_ENDPOINT"] == "https://eu.api.smith.langchain.com"
+    assert os.environ["LANGSMITH_ENDPOINT"] == "https://eu.api.smith.langchain.com"
+
+    body = (await client.get("/health")).json()
+    assert body["tracing"] == "langsmith"
+    assert body["tracing_project"] == "p069-demo"
+    assert "lsv2_pt_secret" not in str(body)
+
+
+def test_chat_config_sets_run_name_tags_and_non_pii_metadata():
+    from src.agents.tools.context import ToolContext
+    from src.api import routes
+    from src.core.approval_config import get_approval_config
+    from src.core.auth import CurrentUser
+    from src.packs import get_pack
+
+    user = CurrentUser(
+        id="u-teacher",
+        tenant_id="truong-thcs",
+        email="an@school.local",
+        name="Nguyễn Văn An",
+        role="teacher",
+        teacher_id="u-teacher",
+    )
+    ctx = ToolContext(user=user, cfg=get_approval_config(), pack=get_pack(), session_factory=lambda: None)
+    cfg = routes._config("sess-1", ctx, endpoint="chat_stream")
+    assert cfg["run_name"] == "p069.chat_stream"
+    assert cfg["tags"] == ["role:teacher", "endpoint:chat_stream"]
+    assert cfg["metadata"] == {
+        "tenant_id": "truong-thcs",
+        "role": "teacher",
+        "pack": ctx.pack.pack_id,
+        "endpoint": "chat_stream",
+    }
+    assert "an@school.local" not in str(cfg["metadata"])
+    assert "Nguyễn Văn An" not in str(cfg["metadata"])
+    assert "an@school.local" not in str(cfg["tags"])
+    assert "Nguyễn Văn An" not in str(cfg["tags"])
