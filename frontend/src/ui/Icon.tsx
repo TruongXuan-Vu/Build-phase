@@ -26,6 +26,8 @@ const P: Record<string, string> = {
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z',
   grid: 'M4 4h7v7H4V4zM13 4h7v7h-7V4zM4 13h7v7H4v-7zM13 13h7v7h-7v-7z',
   lock: 'M6 11h12v9H6v-9zM8 11V8a4 4 0 118 0v3',
+  sun: 'M12 4v2M12 18v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M4 12h2M18 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41M12 16a4 4 0 100-8 4 4 0 000 8z',
+  moon: 'M20 14.5A8 8 0 019.5 4a7 7 0 1010.5 10.5z',
 }
 export function Icon({ n, size = 18, className = '' }: { n: keyof typeof P | string; size?: number; className?: string }) {
   return (

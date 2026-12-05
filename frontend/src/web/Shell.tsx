@@ -3,7 +3,7 @@ import { ChatPanel } from '../chat/ChatPanel'
 import { go, navFor, rolesWith, useRoute, type NavItem, type View } from '../state/nav'
 import { useSchool } from '../state/school'
 import { useMe } from '../state/session'
-import { AccountMenu, Forbidden } from '../ui/Account'
+import { AccountMenu, Forbidden, ThemeToggle } from '../ui/Account'
 import { Icon } from '../ui/Icon'
 import { Logo } from '../ui/kit'
 import { useBell } from './bell'
@@ -74,7 +74,7 @@ function PageBar({ items, view, go }: { items: NavItem[]; view: View; go: (v: Vi
 
   return (
     <nav ref={navRef} aria-label="Các trang" className="surface no-scrollbar relative flex shrink-0 gap-1 overflow-x-auto p-1">
-      <span ref={pillRef} aria-hidden="true" data-slide="off" className="page-bar-pill pointer-events-none absolute inset-y-1 left-0 z-0 rounded-xl border border-line bg-neutral-bg shadow-[inset_0_-2px_0_#1a1f1c]" />
+      <span ref={pillRef} aria-hidden="true" data-slide="off" className="page-bar-pill pointer-events-none absolute inset-y-1 left-0 z-0 rounded-xl border border-line bg-neutral-bg shadow-[inset_0_-2px_0_var(--color-ink)]" />
       {items.map((x) => {
         const on = view === x.v
         return (
@@ -132,6 +132,7 @@ export function WebShell() {
           <p className="leading-tight"><span className="block whitespace-nowrap text-base font-semibold">Trợ lý dạy thay</span>{school && <span className="hidden whitespace-nowrap text-xs font-medium text-white/75 min-[1280px]:block">{school.name}</span>}</p>
         </div>
         <div className="flex items-center gap-2">
+          <ThemeToggle variant="bar" />
           <button type="button" onClick={() => go(target)} aria-label={n ? `Thông báo: ${n} việc chờ bạn. Mở` : 'Không có việc mới. Mở Lịch sử'} className="relative grid size-10 place-items-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20">
             <Icon n="bell" size={18} />{n > 0 && <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-white px-1 text-xs font-semibold leading-5 text-ink">{n}</span>}
           </button>

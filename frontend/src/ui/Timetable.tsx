@@ -116,7 +116,7 @@ function MobileTimetable({ week, who, caption, selected, onSelect }: Omit<Props,
                                 aria-pressed={isSel || undefined} title={ch.label}
                                 onClick={() => onSelect(ch)}
                                 className={cls}
-                                style={{ boxShadow: isSel ? '0 0 0 3px #1a1f1c, 0 0 0 5px #fff' : undefined }}>
+                                style={{ boxShadow: isSel ? '0 0 0 3px var(--color-ink), 0 0 0 5px var(--card-bg)' : undefined }}>
                                 {content}
                               </button>
                             ) : (
@@ -196,7 +196,7 @@ export function Timetable({ week, who, caption, selected, onSelect, compact, fil
                     aria-selected={onSelect ? isSel : undefined} title={ch?.label}
                     onFocus={() => setPos({ r, c })} onClick={() => pick && onSelect(ch)} onKeyDown={(e) => onKey(e, r, c, ch)}
                     className={`tt-cell relative flex scroll-mb-40 flex-col overflow-hidden rounded-[var(--radius-cell)] px-1.5 py-1 text-left text-ink ${afternoon ? 'mt-1.5' : ''} ${ch ? `cell-${ch.status}` : ''} ${pick ? 'cursor-pointer' : ''} ${cell ? 'border border-cell-edge bg-white' : d.holiday ? 'bg-neutral-bg' : ''} ${isNow ? 'ring-2 ring-inset ring-now' : ''}`}
-                    style={{ boxShadow: isSel ? '0 0 0 3px #1a1f1c, 0 0 0 5px #fff' : undefined }}>
+                    style={{ boxShadow: isSel ? '0 0 0 3px var(--color-ink), 0 0 0 5px var(--card-bg)' : undefined }}>
                     {line !== null && <span className="pointer-events-none absolute inset-x-0 z-0 h-0.5 bg-now" style={{ top: `calc(${(line * 100).toFixed(1)}% - 1px)` }} aria-hidden="true"><span className="absolute -top-[3px] left-0 size-2 rounded-full bg-now" /></span>}
                     {cell && look ? (
                       <div className={`tt-body relative z-[1] flex min-w-0 flex-auto flex-col justify-between ${ch ? 'tt-changed' : ''}`}>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChatPanel } from '../chat/ChatPanel'
 import { go, goChat, phoneNav, useRoute } from '../state/nav'
 import { roleLabel, useMe } from '../state/session'
-import { AccountMenu } from '../ui/Account'
+import { AccountMenu, ThemeToggle } from '../ui/Account'
 import { Icon } from '../ui/Icon'
 import { Logo } from '../ui/kit'
 import { useBell } from '../web/bell'
@@ -23,6 +23,7 @@ export function MobileShell() {
       <header className="on-bg flex shrink-0 items-center gap-2 px-4 pb-2 pt-3">
         <Logo />
         <div className="min-w-0 flex-1 leading-tight"><p className="truncate text-base font-extrabold">Trợ lý dạy thay</p><p className="on-bg-2 truncate text-xs font-medium">{me.name} · {roleLabel(me)}</p></div>
+        <ThemeToggle variant="mobile" />
         <button type="button" onClick={() => { setMore(false); go(target) }} aria-label={n ? `Thông báo: ${n} việc chờ bạn. Mở` : 'Lịch sử và thông báo'} className="relative grid size-11 place-items-center rounded-full bg-btn-primary text-white">
           <Icon n="bell" size={18} />{n > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full bg-white px-1 text-xs font-semibold leading-5 text-ink ring-1 ring-ink">{n}</span>}
         </button>
