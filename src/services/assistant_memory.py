@@ -370,13 +370,17 @@ def recent_texts(session: Session, user: CurrentUser) -> list[str]:
 def start_turn(bind, user: CurrentUser, message: str) -> tuple[list[str], list[str]]:
     """(điều trợ lý nhớ, các tin gần đây trước tin này)."""
     try:
+        policy = HistoryPolicy.from_settings()
         with Session(bind=bind, expire_on_commit=False) as s:
             try:
-                compact(s, user)
+                compact(s, user, policy=policy)
             except CompactionRacedError:
                 s.rollback()
             recent = recent_texts(s, user)
             add_message(s, user, USER, message)
+            extracted = rule_summarize([AssistantMessage(role=USER, text=message)], memory_texts(s, user))
+            if extracted:
+                remember(s, user, extracted, policy.max_items)
             items = memory_texts(s, user)
             s.commit()
             return items, recent

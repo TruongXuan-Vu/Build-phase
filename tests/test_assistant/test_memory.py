@@ -417,3 +417,31 @@ def test_llm_summary_cannot_store_private_or_other_peoples_matters(engine, monke
     with Session(engine) as s:
         memo.remember(s, user, memo.default_summarizer()([], []), 30)
         assert [m.text for m in memo.memory_items(s, user)] == ["Bạn dạy môn Toán. Thường dạy bù vào buổi chiều"]
+
+
+async def test_remember_and_habit_messages_are_saved_immediately(client, auth, engine, monkeypatch):
+    monkeypatch.setattr(routes, "agent", make_test_graph(CapturingReasoner()))
+    await client.post(CHAT, json={"message": "Xin nghỉ ốm ngày mai vì sốt"}, headers=auth("u-teacher"))
+    conv1 = (await client.get(CONV, headers=auth("u-teacher"))).json()
+    assert conv1["memory_count"] == 0
+
+    await client.post(CHAT, json={"message": "Hãy nhớ tôi ưu tiên dạy bù buổi chiều"}, headers=auth("u-teacher"))
+    conv2 = (await client.get(CONV, headers=auth("u-teacher"))).json()
+    assert conv2["memory_count"] == 1
+    mem = (await client.get(MEM, headers=auth("u-teacher"))).json()
+    assert [m["text"] for m in mem] == ["Bạn ưu tiên dạy bù buổi chiều"]
+
+
+async def test_opening_conversation_compacts_overdue_messages(client, auth, engine, monkeypatch):
+    old = datetime.now(UTC) - timedelta(days=10)
+    seed(
+        engine,
+        "u-teacher",
+        [("user", "Tôi thường gợi ý dạy bù vào buổi chiều."), ("assistant", "Đã ghi nhận.")],
+        start=old,
+    )
+    conv = (await client.get(CONV, headers=auth("u-teacher"))).json()
+    assert [m["role"] for m in conv["messages"]] == ["summary"]
+    assert conv["memory_count"] == 1
+    mem = (await client.get(MEM, headers=auth("u-teacher"))).json()
+    assert [m["text"] for m in mem] == ["Bạn thường gợi ý dạy bù vào buổi chiều"]
