@@ -37,6 +37,18 @@
   .nav-item { color: var(--nav-item); border: 1px solid transparent; border-radius: 12px; }
   .nav-item:hover { background: var(--nav-item-hover); }
   .nav-item[aria-current='page'] { color: #fff; background: var(--nav-active-bg); border-color: var(--nav-active-edge); }
+  .page-bar-pill { opacity: 0; }
+  .page-bar-pill[data-slide='on'] {
+    transition: transform 180ms var(--ease-out), width 180ms var(--ease-out), opacity 140ms var(--ease-out);
+  }
+  .page-bar-tab { transition: transform 150ms var(--ease-out), color 140ms var(--ease-out); }
+  .page-bar-tab:not([aria-current='page']):active { transform: scale(0.98); }
+  @media (hover: hover) and (pointer: fine) {
+    .page-bar-tab:not([aria-current='page']) {
+      transition: transform 150ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+    .page-bar-tab:not([aria-current='page']):hover { background: color-mix(in srgb, var(--color-neutral-bg) 60%, transparent); }
+  }
   .glass-dark { background: var(--glass-dark); color: #fff; }
   .glass-light {
     background: var(--glass-light);
@@ -95,4 +107,5 @@
   .skeleton { animation: none; }
   .cf-stage { perspective: none; }
   .cf-card { transform: none !important; }
+  .page-bar-tab:active { transform: none; }
 }

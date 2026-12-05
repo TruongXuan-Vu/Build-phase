@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ChatPanel } from '../chat/ChatPanel'
 import { go, navFor, rolesWith, useRoute, type NavItem, type View } from '../state/nav'
 import { useSchool } from '../state/school'
@@ -24,13 +24,62 @@ function useChatWidth() {
 }
 
 function PageBar({ items, view, go }: { items: NavItem[]; view: View; go: (v: View) => void }) {
+  const navRef = useRef<HTMLElement | null>(null)
+  const pillRef = useRef<HTMLSpanElement | null>(null)
+  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const prevView = useRef<View | null>(null)
+  const prevKey = useRef('')
+  const itemsKey = items.map((x) => x.v).join(',')
+
+  const viewRef = useRef(view)
+  viewRef.current = view
+
+  const place = (target: View, animate: boolean) => {
+    const pill = pillRef.current
+    const btn = btnRefs.current[target]
+    if (!pill) return
+    if (!btn) {
+      pill.style.opacity = '0'
+      return
+    }
+    pill.dataset.slide = animate ? 'on' : 'off'
+    pill.style.width = `${btn.offsetWidth}px`
+    pill.style.transform = `translate3d(${btn.offsetLeft}px, 0, 0)`
+    pill.style.opacity = '1'
+  }
+
+  useLayoutEffect(() => {
+    const sameList = prevKey.current === itemsKey
+    const shouldSlide = sameList && prevView.current !== null && prevView.current !== view
+    place(view, shouldSlide)
+    if (shouldSlide && navRef.current && navRef.current.scrollWidth > navRef.current.clientWidth) {
+      btnRefs.current[view]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+    }
+    prevView.current = view
+    prevKey.current = itemsKey
+  }, [view, itemsKey])
+
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    let lastWidth = nav.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (nav.clientWidth === lastWidth) return
+      lastWidth = nav.clientWidth
+      place(viewRef.current, false)
+    })
+    ro.observe(nav)
+    return () => ro.disconnect()
+  }, [itemsKey])
+
   return (
-    <nav aria-label="Các trang" className="surface no-scrollbar flex shrink-0 gap-1 overflow-x-auto p-1">
+    <nav ref={navRef} aria-label="Các trang" className="surface no-scrollbar relative flex shrink-0 gap-1 overflow-x-auto p-1">
+      <span ref={pillRef} aria-hidden="true" data-slide="off" className="page-bar-pill pointer-events-none absolute inset-y-1 left-0 z-0 rounded-xl border border-line bg-neutral-bg shadow-[inset_0_-2px_0_#1a1f1c]" />
       {items.map((x) => {
         const on = view === x.v
         return (
-          <button key={x.v} type="button" aria-current={on ? 'page' : undefined} onClick={() => go(x.v)}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-base ${on ? 'border-line bg-neutral-bg font-semibold text-ink shadow-[inset_0_-2px_0_#1a1f1c]' : 'border-transparent font-medium text-ink-2 hover:bg-neutral-bg/60'}`}>
+          <button key={x.v} ref={(el) => { btnRefs.current[x.v] = el }} type="button" aria-current={on ? 'page' : undefined} onClick={() => go(x.v)}
+            className={`page-bar-tab relative z-10 flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-transparent px-2.5 text-base ${on ? 'font-semibold text-ink' : 'font-medium text-ink-2'}`}>
             <Icon n={x.i} size={18} />{x.l}
           </button>
         )
