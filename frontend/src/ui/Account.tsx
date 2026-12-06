@@ -75,6 +75,7 @@ export function LoginScreen() {
     <main className="grid min-h-dvh lg:grid-cols-[minmax(0,1.4fr)_minmax(460px,1fr)]">
       <LoginIntro />
       <div className="login-pane flex flex-col p-5 sm:p-8 lg:p-10">
+        <div className="login-mobile-band -mx-5 sm:-mx-8 mb-5 rounded-[var(--radius-frame)]" aria-hidden="true" />
         <div className="flex justify-end"><ThemeToggle variant="surface" /></div>
         <section className="login-card surface-solid m-auto w-full max-w-[460px] space-y-5 p-7 sm:p-9" aria-labelledby="lg-h">
           <div className="flex items-center gap-2.5 lg:hidden">
