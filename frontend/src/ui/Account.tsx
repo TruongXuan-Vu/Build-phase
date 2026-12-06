@@ -74,9 +74,9 @@ export function LoginScreen() {
   return (
     <main className="grid min-h-dvh lg:grid-cols-[minmax(0,1.4fr)_minmax(460px,1fr)]">
       <LoginIntro />
-      <div className="flex flex-col p-4 sm:p-8">
+      <div className="login-pane flex flex-col p-5 sm:p-8 lg:p-10">
         <div className="flex justify-end"><ThemeToggle variant="surface" /></div>
-        <section className="surface-solid rise m-auto w-full max-w-[460px] space-y-5 p-7 sm:p-9" aria-labelledby="lg-h" style={{ animationDelay: '120ms' }}>
+        <section className="login-card surface-solid m-auto w-full max-w-[460px] space-y-5 p-7 sm:p-9" aria-labelledby="lg-h">
           <div className="flex items-center gap-2.5 lg:hidden">
             <Logo />
             <p className="text-xl font-semibold">Trợ lý dạy thay</p>
@@ -84,7 +84,7 @@ export function LoginScreen() {
           <p className="text-sm text-ink-2 lg:hidden">Báo nghỉ một câu, trợ lý soạn đơn và gợi ý người dạy thay theo thời khóa biểu của trường.</p>
           {user && user.roles.length > 1 ? <RolePicker /> : <SignInForm />}
         </section>
-        <p className="mt-6 text-center text-xs text-ink-2">Dữ liệu của trường chỉ người trong trường xem được · Mọi thay đổi được ghi vào Nhật ký</p>
+        <p className="login-enter mt-6 text-center text-xs text-ink-2" style={{ animationDelay: '220ms' }}>Dữ liệu của trường chỉ người trong trường xem được · Mọi thay đổi được ghi vào Nhật ký</p>
       </div>
     </main>
   )
