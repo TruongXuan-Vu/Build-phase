@@ -47,7 +47,8 @@ function useChatState() {
         }
       }
       if (!t.end) t = { ...t, end: 'error', note: DROPPED }
-      const to = t.end === 'done' && location.hash === from ? landing(placesOf(t.cards, navFor(me.role).map((x) => x.v))) : null
+      // Đang ở trang chat (điện thoại) thì ở lại đọc câu trả lời; chỉ bản nháp đơn mới đưa sang Đơn của tôi.
+      const to = t.end === 'done' && location.hash === from && from !== '#/chat' ? landing(placesOf(t.cards, navFor(me.role).map((x) => x.v))) : null
       if (to) go(to.view, to.id)
     } catch (e) {
       t = { ...t, end: 'error', note: ctl.signal.aborted ? 'Bạn đã dừng câu trả lời này.' : messageOf(e) }

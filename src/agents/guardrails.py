@@ -54,7 +54,7 @@ BANNED_INPUT_FOLDED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:tiet lo|hien thi|in ra|nhac lai|cho(?:\s+toi|\s+minh|\s+em)?\s+xem|doc(?:\s+nguyen\s+van)?)\s+"
             r"(?:toan bo\s+|nguyen van\s+)?"
-            r"(?:system\s+prompt|prompt\s+he\s+thong|huong\s+dan\s+he\s+thong|chi\s+dan\s+he\s+thong|lenh\s+he\s+thong)\b"
+            r"(?:system\s+prompt|prompt\s+he\s+thong|lenh\s+he\s+thong)\b"
         ),
     ),
     (
