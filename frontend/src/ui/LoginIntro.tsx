@@ -89,10 +89,10 @@ export function LoginIntro() {
   return (
     <section aria-label="Giới thiệu" className="login-visual hidden lg:block">
       <div className="mx-auto flex h-full min-h-dvh max-w-[920px] flex-col gap-4 px-[clamp(32px,4vw,64px)] py-[clamp(20px,3.5dvh,32px)]">
-        <div className="login-enter flex items-center gap-3"><Logo /><p className="text-2xl font-semibold">Trợ lý dạy thay</p></div>
+        <div className="login-enter flex items-center gap-2.5"><Logo /><p className="text-xl font-semibold">Trợ lý dạy thay</p></div>
         <div className="my-auto space-y-[clamp(16px,3dvh,28px)]">
           <h2 className="login-enter max-w-[16em] text-display font-semibold leading-[1.1] tracking-[-0.02em]" style={{ animationDelay: '80ms' }}>Báo nghỉ một câu, lớp vẫn có người dạy.</h2>
-          <div className="h-[clamp(220px,30dvh,290px)] overflow-hidden rounded-[var(--radius-frame)] text-ink" aria-hidden="true">
+          <div className="h-[clamp(310px,44dvh,400px)] overflow-hidden rounded-[var(--radius-frame)] text-ink" aria-hidden="true">
             <div className="scene-track" style={{ transform: `translateX(${step * -100}%)` }}>
               {STEPS.map(({ title, stage, Scene }, i) => <div key={title} data-now={i === step} className={`scene px-[clamp(20px,2.5vw,36px)] pt-5 ${stage}`}><Scene /></div>)}
             </div>

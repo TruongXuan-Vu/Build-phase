@@ -211,18 +211,3 @@ html[data-theme='dark'] .bg-btn-primary .bg-white { background-color: #ffffff; }
   .scene-item { opacity: 1 !important; transform: none !important; transition: none !important; }
   .page-bar-tab:active { transform: none; }
 }
-
-/* Logo — graduation cap floats gently; monitor, book and name stay still. */
-@keyframes logo-cap-float {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-14px) rotate(-2deg); }
-}
-@keyframes logo-tassel-swing {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(6deg); }
-}
-.logo-cap { transform-box: fill-box; transform-origin: 50% 80%; animation: logo-cap-float 2.8s ease-in-out infinite; }
-.logo-tassel { transform-box: fill-box; transform-origin: 50% 0%; animation: logo-tassel-swing 2.8s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .logo-cap, .logo-tassel { animation: none; }
-}

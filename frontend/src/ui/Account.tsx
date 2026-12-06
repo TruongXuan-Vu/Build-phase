@@ -77,9 +77,9 @@ export function LoginScreen() {
       <div className="login-pane flex flex-col p-5 sm:p-8 lg:p-10">
         <div className="flex justify-end"><ThemeToggle variant="surface" /></div>
         <section className="login-card surface-solid m-auto w-full max-w-[460px] space-y-5 p-7 sm:p-9" aria-labelledby="lg-h">
-          <div className="flex items-center gap-3 lg:hidden">
+          <div className="flex items-center gap-2.5 lg:hidden">
             <Logo />
-            <p className="text-2xl font-semibold">Trợ lý dạy thay</p>
+            <p className="text-xl font-semibold">Trợ lý dạy thay</p>
           </div>
           <p className="text-sm text-ink-2 lg:hidden">Báo nghỉ một câu, trợ lý soạn đơn và gợi ý người dạy thay theo thời khóa biểu của trường.</p>
           {user && user.roles.length > 1 ? <RolePicker /> : <SignInForm />}
