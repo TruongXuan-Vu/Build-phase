@@ -175,6 +175,7 @@ Popup chọn người dạy thay dùng danh sách phẳng, vì người chọn c
 - **Nhật ký:** Ban Giám hiệu và quản trị xem; lọc theo người, hành động, ngày; xuất CSV; chỉ đọc.
 - **Dữ liệu trường sau go-production:**
   - Sửa nhỏ làm qua trợ lý: trợ lý soạn thay đổi, kiểm tra trùng giờ và định mức, cho xem trước; người quản trị áp dụng, và hoàn tác được tới ngày có hiệu lực.
+  - Khi soạn trên trang Dữ liệu trường, quản trị viên có thể ghi lý do nội bộ. Lý do đi cùng bản ghi xem trước và lịch sử thay đổi, chỉ hiện cho người có quyền xem hồ sơ. Thông báo cho giáo viên liên quan chỉ hiển thị lịch đã thay đổi.
   - Nạp lại cả file chỉ dùng khi sang học kỳ mới.
 - **Cập nhật trực tiếp** (người khác duyệt hay nhận thì màn tự đổi) là việc của backend (đẩy sự kiện). Giao diện không có nút tải lại.
 - **Ban Giám hiệu:**

@@ -5,11 +5,12 @@ import type { DataChangeRow } from '../api/types.ts'
 import { ActionBar } from '../cards/Actions'
 import { FIELD } from '../cards/Inputs'
 import { useWrite } from '../cards/useWrite'
-import { addDays, DAY_NAMES, fmtDate, mondayOf, weekdayOf } from '../data/dates'
+import { addDays, DAY_NAMES, fmtAt, fmtDate, mondayOf, weekdayOf } from '../data/dates'
 import { useNow, usePeriodLabel, useSchool } from '../state/school'
 import { Icon } from '../ui/Icon'
 import { Badge, Banner, Button, EmptyState, type Tone } from '../ui/kit'
 import { Loaded } from '../ui/Query'
+import { useNames } from './OpenPeriods'
 
 interface Checks { can_apply?: boolean; problems?: string[]; warnings?: string[] }
 type Kind = 'text' | 'move_period' | 'add_teacher'
@@ -33,7 +34,7 @@ function Diff({ c }: { c: DataChangeRow }) {
   )
 }
 
-function ChangeCard({ c }: { c: DataChangeRow }) {
+function ChangeCard({ c, appliedBy }: { c: DataChangeRow; appliedBy: string }) {
   const checks = c.checks as Checks
   const act = (id: 'apply' | 'discard' | 'revert', text: string, kind: 'primary' | 'secondary', confirm: [string, string] | null, disabled?: string) => ({
     id, label: text, kind, method: 'POST' as const, path: `/api/v1/data-changes/${c.id}/${id}`, body_template: { version: c.version }, inputs: [],
@@ -47,6 +48,8 @@ function ChangeCard({ c }: { c: DataChangeRow }) {
     <article data-change={c.status} className={`space-y-3 rounded-xl border bg-white p-3 ${c.status === 'proposed' ? 'border-2 border-ink' : 'border-line'}`}>
       <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink"><Badge tone={tone}>{text}</Badge>Hiệu lực từ {DAY_NAMES[weekdayOf(c.effective_from)]} {fmtDate(c.effective_from)}</p>
       <Diff c={c} />
+      {c.reason && <p className="whitespace-pre-wrap break-words text-sm"><strong>Lý do thay đổi</strong><br />{c.reason}</p>}
+      {c.applied_at && <p className="text-sm text-ink-2">Đã áp dụng lúc {fmtAt(c.applied_at)}{appliedBy && ` · ${appliedBy}`}</p>}
       {c.status === 'proposed' && (
         <ul className="space-y-1 text-sm text-ink">
           {(checks.problems ?? []).map((x) => <li key={x} className="flex gap-1.5 text-danger"><Icon n="x" size={16} className="mt-0.5" />{x}</li>)}
@@ -79,6 +82,7 @@ function Compose() {
   const [kind, setKind] = useState<Kind>('text')
   const [error, setError] = useState('')
   const [text, setText] = useState('')
+  const [reason, setReason] = useState('')
   const [from, setFrom] = useState(tomorrow)
   const [classId, setClassId] = useState('')
   const [slot, setSlot] = useState('')
@@ -96,9 +100,12 @@ function Compose() {
     setError('')
     const json = body()
     if (typeof json === 'string') return setError(json)
-    const r = await write(() => api.post('/api/v1/data-changes', { json }), 'Đã soạn thay đổi. Xem trước rồi mới áp dụng.')
-    if (r.ok) setText('')
-    else setError(r.error)
+    const payload = { ...json, reason: reason.trim() || undefined }
+    const r = await write(() => api.post('/api/v1/data-changes', { json: payload }), 'Đã soạn thay đổi. Xem trước rồi mới áp dụng.')
+    if (r.ok) {
+      setText('')
+      setReason('')
+    } else setError(r.error)
   }
   const pick = (k: Kind) => { setKind(k); setError('') }
   return (
@@ -126,6 +133,10 @@ function Compose() {
           )}
         </div>
       )}
+      <label className={label}>Lý do thay đổi (không bắt buộc)
+        <textarea className={input} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: Cập nhật phân công chuyên môn theo kế hoạch mới" />
+        <span className="font-normal">Chỉ người có quyền xem hồ sơ thay đổi mới thấy lý do này.</span>
+      </label>
       {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
       <Button v="primary" icon="eye" type="submit" data-action="change_preview" disabled={busy}>{busy ? 'Đang kiểm tra…' : 'Xem trước'}</Button>
     </form>
@@ -134,6 +145,7 @@ function Compose() {
 
 export function DataPage() {
   const q = useApi('/api/v1/data-changes')
+  const nameOf = useNames()
   return (
     <div className="flex flex-col gap-3">
       <section className="surface space-y-3 p-4" aria-labelledby="dc-h">
@@ -146,9 +158,9 @@ export function DataPage() {
         if (!all.length) return <EmptyState icon="file" title="Chưa có thay đổi nào" text="Thay đổi bạn soạn sẽ hiện ở đây để xem trước." />
         return (
           <section className="surface space-y-3 p-4" aria-label="Các thay đổi">
-            {open.map((c) => <ChangeCard key={c.id} c={c} />)}
+            {open.map((c) => <ChangeCard key={c.id} c={c} appliedBy={nameOf(c.applied_by)} />)}
             {past.length > 0 && <h3 className="pt-1 text-sm font-bold text-ink-3">Đã xử lý</h3>}
-            {past.map((c) => <ChangeCard key={c.id} c={c} />)}
+            {past.map((c) => <ChangeCard key={c.id} c={c} appliedBy={nameOf(c.applied_by)} />)}
           </section>
         )
       }}</Loaded>

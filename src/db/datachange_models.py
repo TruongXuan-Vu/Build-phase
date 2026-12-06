@@ -22,6 +22,7 @@ class DataChange(Base):
     status: Mapped[str] = mapped_column(String(16), default="proposed")
     effective_from: Mapped[date] = mapped_column(Date)
     source_text: Mapped[str | None] = mapped_column(String(500))
+    reason: Mapped[str | None] = mapped_column(String(500))
     params: Mapped[dict] = mapped_column(JSON, default=dict)
     diff: Mapped[list] = mapped_column(JSON, default=list)
     checks: Mapped[dict] = mapped_column(JSON, default=dict)
