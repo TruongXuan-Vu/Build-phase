@@ -109,6 +109,14 @@
     radial-gradient(45% 40% at 72% 68%, rgba(66, 104, 224, 0.18) 0%, transparent 70%),
     linear-gradient(155deg, #0b1630 0%, #101d3b 44%, #091328 100%);
 }
+/* Enlarged brand logo sitting on top of the sign-in card (name below). */
+.login-side-logo { z-index: 1; margin-bottom: 22px; }
+.login-side-logo .logo-mark { width: 120px; height: 120px; }
+.login-side-logo p { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; color: var(--color-ink); }
+@media (max-width: 1199px) and (min-width: 1024px) {
+  .login-side-logo .logo-mark { width: 84px; height: 84px; }
+  .login-side-logo p { font-size: 22px; }
+}
 .login-visual::before {
   content: '';
   position: absolute;
@@ -210,4 +218,19 @@ html[data-theme='dark'] .bg-btn-primary .bg-white { background-color: #ffffff; }
   .scene[data-now='true'] { opacity: 1; }
   .scene-item { opacity: 1 !important; transform: none !important; transition: none !important; }
   .page-bar-tab:active { transform: none; }
+}
+
+/* Logo — graduation cap floats gently; monitor, book and name stay still. */
+@keyframes logo-cap-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-14px) rotate(-2deg); }
+}
+@keyframes logo-tassel-swing {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(6deg); }
+}
+.logo-cap { transform-box: fill-box; transform-origin: 50% 80%; animation: logo-cap-float 2.8s ease-in-out infinite; }
+.logo-tassel { transform-box: fill-box; transform-origin: 50% 0%; animation: logo-tassel-swing 2.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .logo-cap, .logo-tassel { animation: none; }
 }
