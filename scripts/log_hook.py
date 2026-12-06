@@ -50,6 +50,36 @@ def detect_tool(data: dict) -> str:
     return "unknown"
 
 
+def _prompt_from_transcript(path: str) -> str:
+    """Extract the user prompt from a ZCode hook transcript JSONL file.
+
+    ZCode writes one JSON line per transcript entry; the first user message
+    carries the current prompt as message.content[].text. The file is deleted
+    by ZCode right after the hook returns, so read it synchronously here.
+    """
+    if not path:
+        return ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                msg = obj.get("message", obj) if isinstance(obj, dict) else {}
+                if msg.get("role") != "user":
+                    continue
+                for part in msg.get("content", []):
+                    if isinstance(part, dict) and part.get("text"):
+                        return str(part["text"])[:1000]
+    except (OSError, UnicodeError):
+        pass
+    return ""
+
+
 def normalize(data: dict, tool: str) -> dict | None:
     """Normalize tool-specific payload to common log entry."""
     event = data.get("hook_event_name") or data.get("event", "")
@@ -65,6 +95,12 @@ def normalize(data: dict, tool: str) -> dict | None:
     repo = origin.rstrip("/").split("/")[-1]
     if repo.endswith(".git"):
         repo = repo[:-4]
+
+    # This logger is installed as a User-scope hook (project hooks are blocked
+    # by ZCode's workspace-trust gate). Only record events for the team's repo
+    # so prompts typed in unrelated projects are not logged.
+    if repo != "P-069":
+        return None
 
     base = {
         "ts": ts,
@@ -89,6 +125,25 @@ def normalize(data: dict, tool: str) -> dict | None:
             prompt = data.get("prompt", "")[:1000]
         # PostToolUse: extract from tool_input
         elif isinstance(data.get("tool_input"), dict):
+            prompt = data["tool_input"].get("prompt") or data["tool_input"].get("content") or ""
+        base.update({
+            "prompt": prompt,
+            "tool_name": data.get("tool_name", ""),
+            "tool_input": data.get("tool_input") if event != "UserPromptSubmit" else None,
+            "tool_response": str(data.get("tool_response", ""))[:500],
+        })
+
+    elif tool == "zcode":
+        # ZCode does NOT put the prompt in a top-level `prompt` field. For
+        # UserPromptSubmit it writes the user text into a temporary JSONL file
+        # and passes its path as `transcript_path` (see createCompatibleHookStdin
+        # in zcode.cjs): {"message":{"content":[{"text":"...","type":"text"}],
+        # "role":"user"}}. Read that file first; fall back to `prompt`/tool_input
+        # for other ZCode versions and for non-prompt events.
+        prompt = (data.get("prompt") or "")[:1000]
+        if not prompt:
+            prompt = _prompt_from_transcript(data.get("transcript_path") or data.get("transcriptPath"))
+        if not prompt and isinstance(data.get("tool_input"), dict):
             prompt = data["tool_input"].get("prompt") or data["tool_input"].get("content") or ""
         base.update({
             "prompt": prompt,
@@ -184,11 +239,20 @@ def main():
     # status object (for example {"status": "logged"}) is rejected as invalid
     # stop-hook JSON even though the entry was written successfully.  An empty
     # object is a valid no-op lifecycle response for both Codex events here.
-    if tool == "codex":
-        print("{}")
-    else:
-        # Output valid JSON (required by some tools like Gemini)
-        print(json.dumps({"status": "logged"}))
+    # Submit immediately so prompts reach the portal without waiting for a
+    # git push. Importing re-reads .env; the process hook runs with cwd = repo,
+    # so load_dotenv() finds it. Never let a network/server error break the
+    # hook (the log stays local and the next push retries it).
+    try:
+        import submit_log
+        submit_log.main()
+    except Exception:
+        pass
+
+    # ZCode parses hook stdout as a strict JSON object. An empty object is a
+    # valid no-op response for every event and keeps the run marked successful
+    # (an unknown key like {"status": "logged"} is rejected and marks it failed).
+    print("{}")
 
 
 if __name__ == "__main__":
