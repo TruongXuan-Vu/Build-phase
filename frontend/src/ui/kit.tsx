@@ -1,7 +1,32 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Icon } from './Icon'
 
-export const Logo = () => <span className="relative inline-block h-6 w-8 shrink-0" aria-hidden="true"><span className="absolute left-0 top-0 size-5 rounded-full bg-brand" /><span className="absolute left-2.5 top-1 size-5 rounded-full bg-brand-2 opacity-90" /></span>
+export const Logo = () => (
+  <svg viewBox="0 0 48 48" className="logo-mark inline-block size-10 shrink-0 overflow-visible" aria-hidden="true">
+    <defs>
+      <linearGradient id="lg-screen" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#eaf7ff" /><stop offset="1" stopColor="#d6ecfa" /></linearGradient>
+      <linearGradient id="lg-frame" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#7fd4f5" /><stop offset="1" stopColor="#3ea9e0" /></linearGradient>
+      <linearGradient id="lg-cap" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#1e93d6" /><stop offset="1" stopColor="#0a5fa8" /></linearGradient>
+    </defs>
+    {/* monitor + stand + open book — completely static */}
+    <g className="logo-static">
+      <path d="M21 33h6v5h-6z" fill="#1a78be" />
+      <path d="M16 38h16a2 2 0 0 1 2 2v1H14v-1a2 2 0 0 1 2-2z" fill="#0f5f9e" />
+      <rect x="8" y="8" width="32" height="26" rx="5" fill="url(#lg-frame)" stroke="#0a5a94" strokeWidth="1.6" />
+      <rect x="11" y="11" width="26" height="19" rx="2.5" fill="url(#lg-screen)" stroke="#1593cc" strokeWidth="1" />
+      <rect x="21.5" y="31.5" width="5" height="1.6" rx="0.8" fill="#1593cc" />
+      <path d="M24 16c-2.2-1.8-5.5-1.8-7.6 0v11c2.1-1.7 5.4-1.7 7.6 0 2.2-1.7 5.5-1.7 7.6 0V16c-2.1-1.8-5.4-1.8-7.6 0z" fill="#fff" stroke="#1e93d6" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M24 16v11M16.4 17.6c2 .1 4 .8 5.2 2M31.6 17.6c-2 .1-4 .8-5.2 2" fill="none" stroke="#7fc9e8" strokeWidth="1" strokeLinecap="round" />
+    </g>
+    {/* graduation cap + tassel — floats gently */}
+    <g className="logo-cap">
+      <path d="M24 5 41 12 24 19 7 12z" fill="url(#lg-cap)" stroke="#0a4f8a" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M15 15.5v5.2c0 1.9 4 3.6 9 3.6s9-1.7 9-3.6v-5.2l-9 4z" fill="#0f6fb4" stroke="#0a4f8a" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M39 13.5v7" stroke="#0a4f8a" strokeWidth="1.3" strokeLinecap="round" />
+      <g className="logo-tassel"><circle cx="39" cy="21" r="1.6" fill="#0a5fa8" /><path d="M39 22.4 37.4 27h3.2z" fill="#0a5fa8" /></g>
+    </g>
+  </svg>
+)
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { v?: 'primary' | 'secondary' | 'ghost' | 'danger'; icon?: string; big?: boolean }
 export function Button({ v = 'secondary', icon, big, className = '', children, ...p }: BtnProps) {
