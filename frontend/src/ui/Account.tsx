@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { messageOf } from '../cards/useWrite'
 import { roleLabel, useMe, useSession } from '../state/session'
+import { toggleTheme, useTheme } from '../state/theme'
 import { Icon } from './Icon'
 import { LoginIntro } from './LoginIntro'
 import { Button, Logo } from './kit'
@@ -52,12 +53,29 @@ function RolePicker() {
   )
 }
 
+export function ThemeToggle({ variant }: { variant: 'bar' | 'mobile' | 'surface' }) {
+  const dark = useTheme() === 'dark'
+  const label = dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
+  const cls = variant === 'bar'
+    ? 'grid size-10 place-items-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20'
+    : variant === 'mobile'
+      ? 'grid size-11 place-items-center rounded-full bg-white text-ink ring-1 ring-line'
+      : 'inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-neutral-bg'
+  return (
+    <button type="button" onClick={toggleTheme} aria-label={label} title={label} className={cls}>
+      <Icon n={dark ? 'sun' : 'moon'} size={18} />
+      {variant === 'surface' && <span>{dark ? 'Giao diện sáng' : 'Giao diện tối'}</span>}
+    </button>
+  )
+}
+
 export function LoginScreen() {
   const { user } = useSession()
   return (
     <main className="grid min-h-dvh lg:grid-cols-[minmax(0,1.4fr)_minmax(460px,1fr)]">
       <LoginIntro />
       <div className="flex flex-col p-4 sm:p-8">
+        <div className="flex justify-end"><ThemeToggle variant="surface" /></div>
         <section className="surface-solid rise m-auto w-full max-w-[460px] space-y-5 p-7 sm:p-9" aria-labelledby="lg-h" style={{ animationDelay: '120ms' }}>
           <div className="flex items-center gap-2.5 lg:hidden">
             <Logo />

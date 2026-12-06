@@ -141,6 +141,7 @@ export function ChatPanel({ className = '', onClose }: { className?: string; onC
   }
   const shown = pending && messages.at(-1)?.text === pending.question ? messages.slice(0, -1) : messages
   const orphan = shown.length < messages.length ? extras[messages.at(-1)!.id] : undefined
+  const hasTalk = shown.some((m) => m.role !== 'summary') || !!turn
   const memories = q.data?.memory_count ?? 0
   return (
     <aside aria-label="Trò chuyện với trợ lý" className={`glass-light flex min-h-0 flex-col rounded-[20px] ${className}`}>
@@ -178,9 +179,9 @@ export function ChatPanel({ className = '', onClose }: { className?: string; onC
           <div className="mt-2 flex flex-wrap gap-2"><Button v="primary" icon="check" disabled={resuming} onClick={() => void answer('approve')}>{resuming ? 'Đang làm…' : 'Đồng ý'}</Button><Button disabled={resuming} onClick={() => void answer('reject')}>Không</Button></div>
         </div>
       )}
-      {enabled && !pending && (
-        <div className="flex flex-wrap gap-2 px-3 pb-2" role="group" aria-label="Gợi ý câu hỏi">
-          {(CHIPS[me.role] ?? []).map((c) => <button key={c} type="button" disabled={busy} onClick={() => submit(c)} className="disabled:opacity-50 min-h-11 rounded-full border border-btn-glass bg-white px-3 text-left text-sm font-medium text-ink hover:bg-neutral-bg md:min-h-9">{c}</button>)}
+      {enabled && !pending && !hasTalk && (
+        <div className="no-scrollbar flex flex-nowrap gap-2 overflow-x-auto px-3 pb-2 md:flex-wrap" role="group" aria-label="Gợi ý câu hỏi">
+          {(CHIPS[me.role] ?? []).map((c) => <button key={c} type="button" disabled={busy} onClick={() => submit(c)} className="min-h-11 shrink-0 whitespace-nowrap rounded-full border border-btn-glass bg-white px-3 text-left text-sm font-medium text-ink hover:bg-neutral-bg disabled:opacity-50 md:min-h-9 md:whitespace-normal">{c}</button>)}
         </div>
       )}
       <form className="border-t border-white/70 p-3" onSubmit={(e) => { e.preventDefault(); submit(text) }}>

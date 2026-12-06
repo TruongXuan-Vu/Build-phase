@@ -27,11 +27,19 @@ logger = logging.getLogger("ai20k.api")
 router = APIRouter()
 
 
-def _config(session_id: str, ctx: ToolContext | None = None) -> dict:
+def _config(session_id: str, ctx: ToolContext | None = None, *, endpoint: str = "chat") -> dict:
     configurable: dict = {"thread_id": session_id}
+    config: dict = {"configurable": configurable, "run_name": f"p069.{endpoint}"}
     if ctx is not None:
         configurable["tool_ctx"] = ctx
-    return {"configurable": configurable}
+        config["tags"] = [f"role:{ctx.user.role}", f"endpoint:{endpoint}"]
+        config["metadata"] = {
+            "tenant_id": ctx.user.tenant_id,
+            "role": ctx.user.role,
+            "pack": ctx.pack.pack_id,
+            "endpoint": endpoint,
+        }
+    return config
 
 
 def _tool_ctx(user: CurrentUser, session: Session, config: ApprovalConfig) -> ToolContext:
@@ -104,14 +112,14 @@ async def chat(
             memory, recent = await run_in_threadpool(memo.start_turn, bind, user, request.message)
             result = await agent.ainvoke(
                 _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory, recent),
-                config=_config(session_id, ctx),
+                config=_config(session_id, ctx, endpoint="chat"),
             )
             response = _to_chat_response(result, session_id)
             await run_in_threadpool(memo.record, bind, user, memo.ASSISTANT, response.response)
         return response
     except Exception as exc:
-        logger.error("FAILED /chat — %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        logger.exception("FAILED /chat session=%s", session_id)
+        raise HTTPException(status_code=500, detail=chat_stream.ERROR_MESSAGE) from exc
 
 
 @router.post("/chat/stream")
@@ -149,7 +157,7 @@ async def chat_stream_endpoint(
                 events = chat_stream.stream_events(
                     agent,
                     _payload(request.message, ctx := _tool_ctx(user, session, config), viewing, memory, recent),
-                    _config(session_id, ctx),
+                    _config(session_id, ctx, endpoint="chat_stream"),
                     session_id,
                     build_cards,
                 )
@@ -191,7 +199,8 @@ async def chat_resume(
             raise NothingPendingError("Không còn việc nào chờ xác nhận")
         try:
             result = await agent.ainvoke(
-                Command(resume=request.resume), config=_config(request.session_id, _tool_ctx(user, session, config))
+                Command(resume=request.resume),
+                config=_config(request.session_id, _tool_ctx(user, session, config), endpoint="chat_resume"),
             )
         except Exception as exc:
             logger.error("FAILED /chat/resume — %s", exc)

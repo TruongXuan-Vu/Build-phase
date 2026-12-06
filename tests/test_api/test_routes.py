@@ -69,3 +69,50 @@ async def test_resume_surfaces_second_interrupt(client, auth, monkeypatch, fake_
 
     assert resumed.status_code == 200
     assert resumed.json()["confirmation"] is not None
+
+
+@pytest.mark.asyncio
+async def test_chat_500_does_not_leak_internal_exception(client, auth, monkeypatch):
+    from fastapi import HTTPException
+
+    from src.api import routes
+    from src.core.approval_config import get_approval_config
+    from src.core.auth import CurrentUser
+    from src.db.base import get_session
+    from src.models.schemas import ChatRequest
+    from src.services import chat_stream
+
+    class FailingAgent:
+        async def ainvoke(self, *_args, **_kwargs):
+            raise RuntimeError("secret-db-dsn://user:pass")
+
+    monkeypatch.setattr(routes, "agent", FailingAgent())
+
+    response = await client.post("/api/v1/chat", json={"message": "Chào"}, headers=auth("u-teacher"))
+    assert response.status_code == 500
+    assert "secret-db-dsn" not in response.text
+
+    session_gen = get_session()
+    session = next(session_gen)
+    try:
+        user = CurrentUser(
+            id="u-teacher",
+            tenant_id="truong-thcs",
+            email="teacher@school.local",
+            name="Giáo viên",
+            role="teacher",
+            teacher_id="u-teacher",
+        )
+        with pytest.raises(HTTPException) as excinfo:
+            await routes.chat(
+                ChatRequest(message="Chào"),
+                user=user,
+                session=session,
+                config=get_approval_config(),
+            )
+    finally:
+        session_gen.close()
+
+    assert excinfo.value.status_code == 500
+    assert excinfo.value.detail == chat_stream.ERROR_MESSAGE
+    assert "secret-db-dsn" not in str(excinfo.value.detail)

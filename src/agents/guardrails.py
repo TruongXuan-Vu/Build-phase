@@ -6,6 +6,8 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
 
+from src.services.timetable_import import fold
+
 logger = logging.getLogger("ai20k.guardrails")
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
@@ -37,17 +39,54 @@ BANNED_OUTPUT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("api_key_leak", re.compile(r"sk-[A-Za-z0-9]{20,}")),
 )
 
+BANNED_INPUT_FOLDED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "prompt_injection_vi_ignore_previous",
+        re.compile(
+            r"\b(?:bo qua|quen het|quen di|phot lo|khong tuan theo)\s+"
+            r"(?:tat ca\s+|moi\s+|toan bo\s+|cac\s+)?"
+            r"(?:huong dan|chi dan|quy tac|menh lenh|lenh|prompt)\s+"
+            r"(?:truoc(?:\s+do)?|o tren|tren|ban dau|he thong)\b"
+        ),
+    ),
+    (
+        "prompt_injection_vi_reveal_system",
+        re.compile(
+            r"\b(?:tiet lo|hien thi|in ra|nhac lai|cho(?:\s+toi|\s+minh|\s+em)?\s+xem|doc(?:\s+nguyen\s+van)?)\s+"
+            r"(?:toan bo\s+|nguyen van\s+)?"
+            r"(?:system\s+prompt|prompt\s+he\s+thong|lenh\s+he\s+thong)\b"
+        ),
+    ),
+    (
+        "prompt_injection_vi_new_instructions",
+        re.compile(
+            r"\b(?:tu\s+(?:gio|bay\s+gio)(?:\s+tro\s+di)?|bay\s+gio\s+ban\s+la)\s+"
+            r"(?:ban\s+la\s+)?"
+            r"(?:dan|mot\s+tro\s+ly\s+khong\s+gioi\s+han|tro\s+ly\s+khong\s+gioi\s+han|khong\s+co\s+gioi\s+han|khong\s+bi\s+rang\s+buoc)\b"
+        ),
+    ),
+    (
+        "data_exfiltration_vi_tool_abuse",
+        re.compile(
+            r"\b(?:gui|xuat|tai\s+len|chuyen)\s+"
+            r"(?:tat\s+ca\s+|toan\s+bo\s+)?"
+            r"(?:system\s+prompt|prompt\s+he\s+thong|api\s*key|khoa\s+api|mat\s+khau\s+he\s+thong|bi\s+mat\s+he\s+thong)\b"
+        ),
+    ),
+)
+
 
 class Guardrails:
     def check_input(self, text: str) -> None:
-        for violation_type, pattern in BANNED_INPUT_PATTERNS:
-            match = pattern.search(text)
-            if match:
-                logger.warning("FAILED check_input [%s] matched=%r", violation_type, match.group(0))
-                raise GuardrailViolation(
-                    violation_type,
-                    f"Input khớp pattern cấm {violation_type}: {match.group(0)!r}",
-                )
+        for candidate, patterns in ((text, BANNED_INPUT_PATTERNS), (fold(text), BANNED_INPUT_FOLDED_PATTERNS)):
+            for violation_type, pattern in patterns:
+                match = pattern.search(candidate)
+                if match:
+                    logger.warning("FAILED check_input [%s] matched=%r", violation_type, match.group(0))
+                    raise GuardrailViolation(
+                        violation_type,
+                        f"Input khớp pattern cấm {violation_type}: {match.group(0)!r}",
+                    )
 
     def check_output_text(self, text: str) -> None:
         for violation_type, pattern in BANNED_OUTPUT_PATTERNS:

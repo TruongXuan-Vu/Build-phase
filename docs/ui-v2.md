@@ -48,7 +48,7 @@ Trợ lý **làm trước, người duyệt sau**. Mỗi việc chia theo mức 
 
 - Thanh tab của giáo viên có Tổng quan, Đơn, Trả lời; của tổ trưởng có Tổng quan, Trong tổ, Trả lời; của quản trị có Dữ liệu, Lịch, Tài khoản. Thời khóa biểu đã có ở Tổng quan nên nằm trong "Thêm" (`phoneNav` ở `src/state/nav.ts`). Thẻ phân công có tối đa hai nút thì nút ghim ở đáy.
 - Một cột thẻ trắng đặc; thanh tab tối đặc ở đáy; vùng chạm ≥ 44px (đo tự động: 0 điều khiển nhỏ hơn).
-- Chat là **sheet từ dưới lên** (tab "Trợ lý"), không phải nút nổi, vì nút nổi từng che thanh hành động.
+- Chat mở thành **một trang riêng** (`#/chat` qua tab "Trợ lý"), không phải popup hay nút nổi, để giữ đủ chỗ đọc và gõ trên màn hình nhỏ.
 - **Được phân công dạy thay là việc của mọi giáo viên, không phải vai riêng.** Thẻ phân công nằm ở trang **Việc cần trả lời**; Tổng quan và chuông dẫn tới đó.
 
 ## 3. Luồng

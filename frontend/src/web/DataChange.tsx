@@ -104,7 +104,7 @@ function Compose() {
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void preview() }}>
       <div role="radiogroup" aria-label="Loại thay đổi" className="flex flex-wrap gap-1 rounded-xl bg-neutral-bg p-1">
-        {([['text', 'Đổi giáo viên dạy'], ['move_period', 'Đổi giờ một tiết'], ['add_teacher', 'Thêm giáo viên']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => pick(k)} className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-bold ${kind === k ? 'bg-ink text-white' : 'text-ink-2'}`}>{l}</button>)}
+        {([['text', 'Đổi giáo viên dạy'], ['move_period', 'Đổi giờ một tiết'], ['add_teacher', 'Thêm giáo viên']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => pick(k)} className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-bold ${kind === k ? 'bg-btn-primary text-white' : 'text-ink-2'}`}>{l}</button>)}
       </div>
       {kind === 'text' ? (
         <label className={label}>Viết một câu<input className={input} value={text} data-field="change_text" onChange={(e) => setText(e.target.value)} placeholder="Từ 14/12, Toán lớp 6A chuyển cho Nguyễn Văn A" /></label>

@@ -65,6 +65,11 @@ async def conversation(
     session_id = chat_threads.session_id_for(user.tenant_id, user.id)
 
     def load() -> tuple[list[MessageOut], int]:
+        try:
+            if memo.compact(session, user):
+                session.commit()
+        except memo.CompactionRacedError:
+            session.rollback()
         rows = memo.history(session, user, limit)
         msgs = [MessageOut(id=m.id, role=m.role, text=m.text, created_at=_utc(m.created_at)) for m in rows]
         return msgs, memo.memory_count(session, user)

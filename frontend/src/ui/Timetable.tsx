@@ -43,11 +43,108 @@ function NowBar({ week }: { week: Week }) {
 const ariaOf = (cell: Cell | null, holiday: string | null) =>
   !cell ? (holiday ? `nghỉ lễ ${holiday}` : 'trống') : `${cell.subject} ${cell.detail}`.trim() + (cell.change ? `. ${STATUS_TEXT[cell.change.status]}: ${cell.change.label}` : '')
 
+function MobileTimetable({ week, who, caption, selected, onSelect }: Omit<Props, 'compact' | 'fill'>) {
+  const { today, pos: np } = useLive(week)
+  const sessions = (
+    [
+      ['morning', 'Buổi sáng', week.periods.filter((p) => p.session === 'morning')],
+      ['afternoon', 'Buổi chiều', week.periods.filter((p) => p.session === 'afternoon')],
+    ] as const
+  ).filter(([, , ps]) => ps.length > 0)
+
+  return (
+    <div className="space-y-4">
+      <NowBar week={week} />
+      {sessions.map(([key, title, ps]) => (
+        <section key={key} className="space-y-1.5" aria-label={`${title}, ${caption}`}>
+          <h3 className="px-1 text-sm font-semibold text-ink">{title}</h3>
+          <div className="scroll-thin -mx-1 overflow-x-auto px-1 pb-1">
+            <table className="w-full border-separate border-spacing-1" aria-label={`${caption}, ${title}`}>
+              <thead>
+                <tr>
+                  <th scope="col" className="sticky left-0 z-20 min-w-[64px] rounded-lg bg-neutral-bg px-1.5 py-1.5 text-center text-xs font-semibold text-ink-2">
+                    Ngày \ Tiết
+                  </th>
+                  {ps.map((p) => (
+                    <th key={p.period} scope="col" className="min-w-[82px] rounded-lg bg-neutral-bg px-1.5 py-1.5 text-center align-middle">
+                      <div className="text-xs font-semibold leading-tight text-ink">{p.label.replace('Chiều · ', '')}</div>
+                      <div className="text-xs font-medium leading-tight text-ink-2">{p.starts_at}</div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {week.days.map((d) => {
+                  const isToday = d.date === today
+                  return (
+                    <tr key={d.date}>
+                      <th scope="row" className={`sticky left-0 z-10 min-w-[64px] rounded-lg px-1.5 py-1.5 text-center align-middle ${isToday ? 'bg-btn-primary text-white' : 'bg-neutral-bg text-ink'}`}>
+                        <div className="text-sm font-semibold leading-tight">{DAY_SHORT[weekdayOf(d.date)]}</div>
+                        <div className={`text-xs font-medium leading-tight ${isToday ? 'text-white' : 'text-ink-2'}`}>{fmtShort(d.date)}</div>
+                      </th>
+                      {ps.map((p) => {
+                        const cell = cellAt(week, who, d.date, p.period)
+                        const ch = cell?.change ?? null
+                        const look = cell && subjectLook(cell.subject)
+                        const line = d.date !== today ? null : np.kind === 'in' && np.period === p.period ? np.frac : np.kind === 'break' && np.after === p.period ? 1 : null
+                        const isNow = line !== null && np.kind === 'in'
+                        const isSel = !!ch && selected === ch.period_id
+                        const pick = !!(ch && onSelect)
+                        const cls = `relative flex min-h-[56px] w-full flex-col justify-between overflow-hidden rounded-[var(--radius-cell)] px-1.5 py-1 text-left text-ink ${ch ? `cell-${ch.status}` : ''} ${pick ? 'cursor-pointer' : ''} ${cell ? 'border border-cell-edge bg-white' : d.holiday ? 'bg-neutral-bg' : 'bg-white/40'} ${isNow ? 'ring-2 ring-inset ring-now' : ''}`
+                        const content = cell && look ? (
+                          <>
+                            <div className="flex items-center gap-1 text-xs font-semibold leading-snug">
+                              <span className="inline-block size-2 shrink-0 rounded-full" style={{ background: look.dot, boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.3)' }} aria-hidden="true" />
+                              <span className="truncate">{look.short}</span>
+                            </div>
+                            <div className="truncate text-xs font-medium leading-snug text-ink-2">{cell.detail}</div>
+                            {ch && (
+                              <div className={`mt-0.5 inline-flex min-w-0 items-center gap-1 rounded px-1 py-px text-xs font-semibold leading-snug ${STATUS_LOOK[ch.status]}`}>
+                                <Icon n={STATUS_ICON[ch.status]} size={11} />
+                                <span className="truncate">{badgeText(ch, who)}</span>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <span className="m-auto text-xs font-medium text-ink-3" aria-hidden="true">{d.holiday ? 'Nghỉ' : ''}</span>
+                        )
+                        return (
+                          <td key={p.period} className="p-0 align-top">
+                            {pick ? (
+                              <button type="button" data-date={d.date} data-period={ch.period_id} data-status={ch.status}
+                                aria-label={`${fmtDay(d.date)}, ${p.label}${who.mode === 'class' ? `, lớp ${who.id}` : ''}: ${ariaOf(cell, d.holiday)}${isNow ? '. Đang diễn ra' : ''}. Nhấn để mở`}
+                                aria-pressed={isSel || undefined} title={ch.label}
+                                onClick={() => onSelect(ch)}
+                                className={cls}
+                                style={{ boxShadow: isSel ? '0 0 0 3px var(--color-ink), 0 0 0 5px var(--card-bg)' : undefined }}>
+                                {content}
+                              </button>
+                            ) : (
+                              <div data-date={d.date} data-period={ch?.period_id} data-status={ch?.status ?? ''} className={cls}>
+                                {content}
+                              </div>
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 export function Timetable({ week, who, caption, selected, onSelect, compact, fill }: Props) {
   const { today, pos: np } = useLive(week)
   const [pos, setPos] = useState({ r: 0, c: Math.max(0, week.days.findIndex((d) => d.date === today)) })
   const ref = useRef<HTMLDivElement>(null)
   const { days, periods } = week
+  if (compact) return <MobileTimetable week={week} who={who} caption={caption} selected={selected} onSelect={onSelect} />
   const focusCell = (r: number, c: number) => {
     const rr = Math.max(0, Math.min(periods.length - 1, r)), cc = Math.max(0, Math.min(days.length - 1, c))
     setPos({ r: rr, c: cc })
@@ -99,7 +196,7 @@ export function Timetable({ week, who, caption, selected, onSelect, compact, fil
                     aria-selected={onSelect ? isSel : undefined} title={ch?.label}
                     onFocus={() => setPos({ r, c })} onClick={() => pick && onSelect(ch)} onKeyDown={(e) => onKey(e, r, c, ch)}
                     className={`tt-cell relative flex scroll-mb-40 flex-col overflow-hidden rounded-[var(--radius-cell)] px-1.5 py-1 text-left text-ink ${afternoon ? 'mt-1.5' : ''} ${ch ? `cell-${ch.status}` : ''} ${pick ? 'cursor-pointer' : ''} ${cell ? 'border border-cell-edge bg-white' : d.holiday ? 'bg-neutral-bg' : ''} ${isNow ? 'ring-2 ring-inset ring-now' : ''}`}
-                    style={{ boxShadow: isSel ? '0 0 0 3px #1a1f1c, 0 0 0 5px #fff' : undefined }}>
+                    style={{ boxShadow: isSel ? '0 0 0 3px var(--color-ink), 0 0 0 5px var(--card-bg)' : undefined }}>
                     {line !== null && <span className="pointer-events-none absolute inset-x-0 z-0 h-0.5 bg-now" style={{ top: `calc(${(line * 100).toFixed(1)}% - 1px)` }} aria-hidden="true"><span className="absolute -top-[3px] left-0 size-2 rounded-full bg-now" /></span>}
                     {cell && look ? (
                       <div className={`tt-body relative z-[1] flex min-w-0 flex-auto flex-col justify-between ${ch ? 'tt-changed' : ''}`}>

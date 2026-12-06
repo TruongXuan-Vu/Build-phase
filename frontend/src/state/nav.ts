@@ -37,6 +37,10 @@ export const go = (view: View, id?: string) => {
   location.hash = `/${view}${id ? `/${encodeURIComponent(id)}` : ''}`
 }
 
+export const goChat = () => {
+  location.hash = '/chat'
+}
+
 export function goHome() {
   window.history.replaceState(null, '', location.pathname + location.search)
   dispatchEvent(new HashChangeEvent('hashchange'))
@@ -44,13 +48,14 @@ export function goHome() {
 
 export function leaveForbiddenPage(role: string) {
   const view = location.hash.replace(/^#\/?/, '').split('/')[0]
-  if (view && !navFor(role).some((x) => x.v === view)) goHome()
+  if (view && view !== 'chat' && !navFor(role).some((x) => x.v === view)) goHome()
 }
 
-export function useRoute(): { view: View | null; id: string | null } {
+export function useRoute(): { view: View | null; id: string | null; chat: boolean } {
   const hash = useSyncExternalStore(subscribe, () => location.hash)
   return useMemo(() => {
-    const [view, id] = hash.replace(/^#\/?/, '').split('/')
-    return { view: (view || null) as View | null, id: id ? decodeURIComponent(id) : null }
+    const [rawView, id] = hash.replace(/^#\/?/, '').split('/')
+    if (rawView === 'chat') return { view: null, id: null, chat: true }
+    return { view: (rawView || null) as View | null, id: id ? decodeURIComponent(id) : null, chat: false }
   }, [hash])
 }

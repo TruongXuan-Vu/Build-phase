@@ -37,7 +37,7 @@ export function ChangeDialog({ change: c, onClose }: { change: Change; onClose: 
 function Segments<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string, string][]; onChange: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex rounded-xl bg-neutral-bg p-1">
-      {options.map(([v, l, icon]) => <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-bold md:min-h-10 ${value === v ? 'bg-ink text-white' : 'text-ink-2'}`}><Icon n={icon} size={15} />{l}</button>)}
+      {options.map(([v, l, icon]) => <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-bold md:min-h-10 ${value === v ? 'bg-btn-primary text-white' : 'text-ink-2'}`}><Icon n={icon} size={15} />{l}</button>)}
     </div>
   )
 }
