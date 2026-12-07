@@ -24,12 +24,12 @@ gcloud compute addresses describe p069-ip --region "$REGION" >/dev/null 2>&1 ||
 gcloud compute firewall-rules describe p069-web >/dev/null 2>&1 ||
   gcloud compute firewall-rules create p069-web --allow tcp:80,tcp:443 --target-tags p069-web
 IP="$(gcloud compute addresses describe p069-ip --region "$REGION" --format 'value(address)')"
-# Tên miền trỏ về IP trên (DuckDNS). Địa chỉ sslip cũ chuyển hướng sang tên mới để link đã gửi không hỏng.
-DOMAIN=vin20kcolor.duckdns.org
-SITE="demo.$DOMAIN"
-SCHOOL_SITE="$DOMAIN"
+# Tên miền trỏ về IP trên (DuckDNS). Địa chỉ cũ chuyển hướng sang tên mới để link đã gửi không hỏng.
+SITE=c5-app-069.duckdns.org
+SCHOOL_SITE=vin20kcolor.duckdns.org
 OLD_SITE="${IP//./-}.sslip.io"
-OLD_SCHOOL_SITE="truong-$OLD_SITE"
+OLD_DEMO_SITE=demo.vin20kcolor.duckdns.org
+OLD_SCHOOL_SITE="truong-${IP//./-}.sslip.io"
 gcloud compute instances describe "$VM" --zone "$ZONE" >/dev/null 2>&1 ||
   gcloud compute instances create "$VM" --zone "$ZONE" --machine-type e2-small --address "$IP" --tags p069-web \
     --image-family debian-12 --image-project debian-cloud --boot-disk-size 20GB --boot-disk-type pd-balanced \
@@ -46,8 +46,8 @@ for k in POSTGRES_PASSWORD JWT_SECRET SCHOOL_POSTGRES_PASSWORD SCHOOL_JWT_SECRET
   grep -q "^$k=" ~/p069/.env.prod || echo "$k=$(openssl rand -hex 32)" >>~/p069/.env.prod
 done'
 vm "set -e; umask 077; cd ~/p069
-grep -vE '^(SITE|SCHOOL_SITE|OLD_SITE|OLD_SCHOOL_SITE)=' .env.prod >.env.new || true
-printf 'SITE=%s\nSCHOOL_SITE=%s\nOLD_SITE=%s\nOLD_SCHOOL_SITE=%s\n' '$SITE' '$SCHOOL_SITE' '$OLD_SITE' '$OLD_SCHOOL_SITE' >>.env.new
+grep -vE '^(SITE|SCHOOL_SITE|OLD_SITE|OLD_DEMO_SITE|OLD_SCHOOL_SITE)=' .env.prod >.env.new || true
+printf 'SITE=%s\nSCHOOL_SITE=%s\nOLD_SITE=%s\nOLD_DEMO_SITE=%s\nOLD_SCHOOL_SITE=%s\n' '$SITE' '$SCHOOL_SITE' '$OLD_SITE' '$OLD_DEMO_SITE' '$OLD_SCHOOL_SITE' >>.env.new
 mv .env.new .env.prod"
 
 git archive "$TAG" | vm 'rm -rf ~/p069/app.new && mkdir ~/p069/app.new && tar -x -C ~/p069/app.new'
