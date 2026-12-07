@@ -74,8 +74,12 @@ export function BlockView({ block }: { block: CardBlock }) {
     case 'facts':
       return (
         <Section title={block.title}>
-          <dl className="grid grid-cols-[minmax(84px,auto)_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-            {block.rows.map((r) => <div key={r.label} className="contents"><dt className="text-ink-2">{r.label}</dt><dd className="m-0 font-medium text-ink">{r.value}</dd></div>)}
+          <dl className="facts-rows m-0 space-y-0 text-sm">
+            {block.rows.map((r) => (
+              <div key={r.label} className="facts-row grid grid-cols-[minmax(84px,auto)_minmax(0,1fr)] gap-x-4 border-b border-divider py-1.5 last:border-b-0">
+                <dt className="text-ink-2">{r.label}</dt><dd className="m-0 font-medium text-ink">{r.value}</dd>
+              </div>
+            ))}
           </dl>
         </Section>
       )
