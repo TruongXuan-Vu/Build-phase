@@ -1,5 +1,5 @@
 # HTTPS tự động (Let's Encrypt): SITE là bản demo, SCHOOL_SITE là bản của trường.
-# Hai địa chỉ sslip cũ chuyển hướng sang tên mới; tên lấy từ ~/p069/.env.prod do deploy.sh ghi.
+# Địa chỉ cũ chuyển hướng sang tên mới; tên lấy từ ~/p069/.env.prod do deploy.sh ghi.
 {$SITE} {
 	encode gzip
 	reverse_proxy backend:8000
@@ -12,6 +12,10 @@
 }
 
 {$OLD_SITE} {
+	redir https://{$SITE}{uri} permanent
+}
+
+{$OLD_DEMO_SITE} {
 	redir https://{$SITE}{uri} permanent
 }
 
