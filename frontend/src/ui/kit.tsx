@@ -2,7 +2,7 @@ import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 're
 import { Icon } from './Icon'
 
 export const Logo = () => (
-  <svg viewBox="0 0 48 48" className="logo-mark inline-block size-6 shrink-0 overflow-visible" aria-hidden="true">
+  <svg viewBox="0 0 48 48" className="logo-mark inline-block size-10 shrink-0 overflow-visible" aria-hidden="true">
     <defs>
       <linearGradient id="lg-screen" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#eaf7ff" /><stop offset="1" stopColor="#d6ecfa" /></linearGradient>
       <linearGradient id="lg-frame" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#7fd4f5" /><stop offset="1" stopColor="#3ea9e0" /></linearGradient>

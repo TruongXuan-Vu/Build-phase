@@ -76,14 +76,20 @@ export function LoginScreen() {
       <LoginIntro />
       <div className="login-pane flex flex-col p-5 sm:p-8 lg:p-10">
         <div className="flex justify-end"><ThemeToggle variant="surface" /></div>
-        <section className="login-card surface-solid m-auto w-full max-w-[460px] space-y-5 p-7 sm:p-9" aria-labelledby="lg-h">
-          <div className="flex items-center gap-2.5 lg:hidden">
+        <div className="m-auto w-full max-w-[460px]">
+          <div className="login-side-logo login-enter hidden flex-col items-center gap-3 text-center lg:flex" style={{ animationDelay: '160ms' }}>
             <Logo />
-            <p className="text-xl font-semibold">Trợ lý dạy thay</p>
+            <p>Trợ lý dạy thay</p>
           </div>
-          <p className="text-sm text-ink-2 lg:hidden">Báo nghỉ một câu, trợ lý soạn đơn và gợi ý người dạy thay theo thời khóa biểu của trường.</p>
-          {user && user.roles.length > 1 ? <RolePicker /> : <SignInForm />}
-        </section>
+          <section className="login-card surface-solid w-full space-y-5 p-7 sm:p-9" aria-labelledby="lg-h">
+            <div className="flex items-center gap-3 lg:hidden">
+              <Logo />
+              <p className="text-2xl font-semibold">Trợ lý dạy thay</p>
+            </div>
+            <p className="text-sm text-ink-2 lg:hidden">Báo nghỉ một câu, trợ lý soạn đơn và gợi ý người dạy thay theo thời khóa biểu của trường.</p>
+            {user && user.roles.length > 1 ? <RolePicker /> : <SignInForm />}
+          </section>
+        </div>
         <p className="login-enter mt-6 text-center text-xs text-ink-2" style={{ animationDelay: '220ms' }}>Dữ liệu của trường chỉ người trong trường xem được · Mọi thay đổi được ghi vào Nhật ký</p>
       </div>
     </main>
